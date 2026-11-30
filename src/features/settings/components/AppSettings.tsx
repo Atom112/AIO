@@ -98,6 +98,7 @@ const COLOR_TARGET_LABEL_KEYS: Record<ColorEditTarget, TranslationKey> = {
  */
 const AppSettings: Component = () => {
   const [autoStart, setAutoStart] = createSignal(false);
+  const [closeBehavior, setCloseBehavior] = createSignal('exit'); // Window close-button behavior: "exit" | "tray"
   const [maxToolRounds, setMaxToolRounds] = createSignal(25); // Max tool-call rounds per agent turn (0 = unlimited; default 25)
   const [maxConcurrentSubagents, setMaxConcurrentSubagents] = createSignal(5); // Max concurrent subagents (0 = unlimited; default 5)
 
@@ -250,6 +251,11 @@ const AppSettings: Component = () => {
       const cfg = await loadAppConfig();
       if (typeof cfg?.autoStartEnabled === 'boolean') {
         setAutoStart(cfg.autoStartEnabled);
+      }
+      if (cfg?.closeBehavior === 'tray') {
+        setCloseBehavior('tray');
+      } else {
+        setCloseBehavior('exit');
       }
       if (typeof cfg?.maxToolRounds === 'number') {
         setMaxToolRounds(cfg.maxToolRounds);
@@ -593,6 +599,35 @@ const AppSettings: Component = () => {
             }}
             variant="glow"
             label={t('app.autoStart.title')}
+          />
+        </div>
+
+        <div class="flex justify-between items-center py-3 border-b border-white/5">
+          <div class="pr-6">
+            <span class="block text-[rgba(var(--text-base-rgb),0.93)] text-[14px]">
+              {t('app.closeBehavior.title')}
+            </span>
+          </div>
+          <Dropdown
+            variant="ghost"
+            class="min-w-[150px]"
+            value={closeBehavior()}
+            onChange={(v) => {
+              const prev = closeBehavior();
+              setCloseBehavior(v);
+              void (async () => {
+                try {
+                  await patchAppConfig({ closeBehavior: v });
+                } catch (err) {
+                  console.warn('Failed to save close-behavior config:', err);
+                  setCloseBehavior(prev); // Roll back
+                }
+              })();
+            }}
+            options={[
+              { value: 'exit', label: t('app.closeBehavior.exit') },
+              { value: 'tray', label: t('app.closeBehavior.tray') },
+            ]}
           />
         </div>
 

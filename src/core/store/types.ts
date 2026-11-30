@@ -272,6 +272,8 @@ export interface AppConfig {
   memoryConsolidateBudget: number;
   /** Launch the app at system startup (default off) */
   autoStartEnabled: boolean;
+  /** Window close-button behavior: "exit" (quit) | "tray" (hide to system tray) */
+  closeBehavior: string;
   /** Max concurrent subagents (-1 = unlimited; 0 forbidden; undefined = default 5) */
   maxConcurrentSubagents?: number;
   /** Max tool-call rounds per agent run (-1 = unlimited; 0 forbidden; undefined = default) */

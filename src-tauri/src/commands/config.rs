@@ -39,6 +39,8 @@ pub async fn load_app_config(app: AppHandle) -> Result<AppConfig, String> {
 pub struct PatchAppConfig {
     max_tool_rounds: Option<i32>,
     max_concurrent_subagents: Option<i32>,
+    /// Close-button behavior: "exit" (quit) or "tray" (hide to tray)
+    close_behavior: Option<String>,
 }
 
 /// Atomically merge a partial app-config update: load → merge `Some` fields → save,
@@ -69,6 +71,15 @@ pub async fn patch_app_config(app: AppHandle, patch: PatchAppConfig) -> Result<A
             } else {
                 v
             });
+        }
+        // Close behavior is a two-value enum; anything but "tray" normalizes to
+        // "exit" so a hand-crafted patch can never invent a third mode.
+        if let Some(v) = patch.close_behavior {
+            cfg.close_behavior = if v == "tray" {
+                "tray".to_string()
+            } else {
+                crate::core::models::default_close_behavior()
+            };
         }
         crate::core::config::save_app_config(&app, &cfg)?;
         Ok(cfg)

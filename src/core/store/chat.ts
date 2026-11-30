@@ -300,6 +300,7 @@ const defaultAppConfig = (): AppConfig => ({
   memoryQueryRewrite: false,
   memoryConsolidateBudget: 20,
   autoStartEnabled: false,
+  closeBehavior: 'exit',
   maxConcurrentSubagents: undefined,
   maxToolRounds: undefined,
 });

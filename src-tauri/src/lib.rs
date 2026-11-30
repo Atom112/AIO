@@ -85,6 +85,11 @@ pub fn run() {
             let _ = window.set_background_color(Some(tauri::webview::Color(10, 14, 26, 255)));
             let conn = core::db::init_db(app.handle())?;
             app.manage(DbState(parking_lot::Mutex::new(conn)));
+            // Create the tray at startup when close-to-tray is configured ("tray");
+            // in "exit" mode (default) no tray is created at all.
+            if let Ok(cfg) = crate::core::config::load_app_config(app.handle()) {
+                crate::core::tray::sync_tray_with_config(app.handle(), &cfg);
+            }
             // Local model download/load needs the app data dir (injected process-wide for static load paths without an AppHandle)
             if let Ok(dir) = app.path().app_data_dir() {
                 crate::plugins::rerank::local_onnx::init_app_data_dir(dir);
@@ -384,6 +389,25 @@ pub fn run() {
             commands::harness::harness_delete_custom_agent,
         ])
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                // Close-button behavior is configurable ("exit" | "tray"): in tray
+                // mode the window hides instead of closing and the app keeps
+                // running (the tray icon is the way back in; see core/tray.rs).
+                if window.label() == "main" {
+                    let cfg = match crate::core::config::load_app_config(window.app_handle()) {
+                        Ok(cfg) => cfg,
+                        Err(e) => {
+                            // Fail-open: a config read failure must not trap the
+                            // user in a window that refuses to close.
+                            tracing::warn!("[tray] config load failed, closing app: {e}");
+                            return;
+                        }
+                    };
+                    if crate::core::tray::intercept_close(window.app_handle(), window, &cfg) {
+                        api.prevent_close();
+                    }
+                }
+            }
             if let tauri::WindowEvent::Destroyed = event {
                 // Clean up local engine child processes (all engines)
                 let state = window.state::<LocalEngineState>();

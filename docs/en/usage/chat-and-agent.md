@@ -12,6 +12,8 @@ A project is not a copy of the directory. The Agent's file, Shell, Git, LSP, and
 
 Use the "+" button at the bottom of the left sidebar to open the `ProjectCreateModal`, which contains a name input and a directory browser. The path is validated on input to ensure the directory is usable. The modal has enter/exit animations.
 
+Creating a project initializes its `.aio/` directory (`skills.json`, `mcp-servers.json`) and, when the directory is not already inside a git repository, runs `git init` so the project starts with version control. An enclosing repository is reused instead of creating a nested one. `.aio/` is added to the repository's `.gitignore`, and a machine without `git` still creates the project.
+
 ### Editing a Project
 
 The `ProjectSettingsModal` supports changing the project name, binding a preferred model, and enabling/disabling MCP Servers and Skills. Once changes are confirmed, the corresponding configuration files in the project's `.aio/` directory are updated accordingly.

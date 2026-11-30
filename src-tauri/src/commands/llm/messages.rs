@@ -10,6 +10,7 @@ use base64::engine::general_purpose;
 use base64::Engine as _;
 use rusqlite::params;
 use serde_json::json;
+use tauri::Manager;
 
 /// LOOP-10: attachment metadata snapshot taken under the DB lock — exactly one
 /// SQLite row read per referenced attachment, NO disk I/O, NO base64. The file
@@ -219,12 +220,26 @@ pub(crate) fn message_for_api(
 ///
 /// # Behavior
 /// Single INSERT (never overwrites existing messages); returns an error string on write failure.
+/// The SQLite write runs on the blocking pool: the send path must not compete
+/// with the async runtime, which is shared by LLM streaming and startup work.
 #[tauri::command]
 pub async fn append_message(
-    state: tauri::State<'_, DbState>,
+    app: tauri::AppHandle,
     topic_id: String,
     message: Message,
 ) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || append_message_blocking(&app, &topic_id, &message))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// The synchronous half of [`append_message`] (runs on the blocking pool).
+fn append_message_blocking(
+    app: &tauri::AppHandle,
+    topic_id: &str,
+    message: &Message,
+) -> Result<(), String> {
+    let state = app.state::<DbState>();
     let conn = (*state).0.lock();
     let message_id = message
         .id

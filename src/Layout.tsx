@@ -153,7 +153,11 @@ const Layout: Component<ParentProps> = (props) => {
       }
     }, 8000);
 
+    // Startup update check: deferred well past first paint and bounded on both
+    // sides (Rust: 15 s; this module: 20 s). A blocked release host must never
+    // compete with chat/startup work — the app is fully usable without it.
     setTimeout(async () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
       try {
         const result = await checkAppUpdate();
 
@@ -175,7 +179,7 @@ const Layout: Component<ParentProps> = (props) => {
         // Handle network failures silently; do not disturb the user
         console.warn('Startup update check failed:', e);
       }
-    }, 1500);
+    }, 12000);
   });
 
   onCleanup(() => {

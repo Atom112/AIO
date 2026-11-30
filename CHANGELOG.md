@@ -4,6 +4,22 @@
 
 ## [Unreleased]
 
+### 关闭按钮行为可配置（关闭应用 / 最小化到托盘）
+
+- **设置 → 应用信息新增「点击关闭按钮行为」**：`关闭应用`（默认，行为不变）或 `最小化到托盘`（窗口隐藏、应用驻留后台，托盘图标成为恢复入口）
+- **系统托盘**：仅在选择 `最小化到托盘` 后创建；左键单击托盘恢复主窗口（unminimize + show + focus），右键菜单提供「显示主页面」「关闭 AIO」两项；托盘图标与任务栏一致（复用打包默认图标），菜单文案跟随应用语言（保存配置时按当前语言重建托盘）
+- **多端适配**：Windows/macOS 全功能；Linux 依赖桌面环境提供 StatusNotifier 托盘宿主，且左键弹出菜单不被支持——统一按「单击恢复主窗口」降级处理。配置读取失败时 fail-open 直接关闭窗口，不会把用户困住
+- 持久化：`config.json` 新增 `closeBehavior` 字段（`exit` | `tray`，缺省 `exit`），经 `patch_app_config` 原子保存，切换即时生效无需重启
+- 测试/验证：`cargo check` / `cargo test --lib`（557 过，含 close-to-tray 判定单测）、`cargo fmt --check`、`tsc --noEmit`、eslint、`check:i18n`、`check:gates`、`check:docs`
+
+### 启动更新检查去阻塞 / 项目自动 git init / 消息链接样式
+
+- **更新检查不再拖住应用**：`tauri-plugin-updater` 默认请求**没有超时**，GitHub Releases 不可达时检查会长期挂起。现在单请求 8s、整体 15s 双重超时（超时归类为 `network`）；启动自动检查延后到 12s（排在模型目录刷新之后），离线时直接跳过；前端 `checkAppUpdate` 另有 20s 兜底。启动检查失败保持静默，只有发现新版本才弹出提示
+- **消息写入移出 async runtime**：`append_message` 的 SQLite 写入改到 blocking pool（与 `save_assistant` / `upsert_topic_messages` 一致），发送消息不再和 LLM 流式/启动任务抢 worker
+- **创建项目自动初始化 Git**：除 `.aio/`（`skills.json`、`mcp-servers.json`）外，目录不在任何仓库内时执行 `git init`；已在仓库内时复用外层仓库、不嵌套；`.aio/` 自动写入 `.gitignore`；未安装 git 时项目仍可创建（仅告警）。`create_project` 改为 async + blocking pool，避免同步命令占主线程
+- **Markdown 链接样式**：模型输出中的裸 URL（GFM autolink）与 Markdown 链接统一为主色可点击样式，hover 显示真正的下划线（原为 1px 底边），点击经 `openSafeUrl` 由系统浏览器打开
+- 测试/验证：`cargo check`、`cargo clippy --all-targets -D warnings`、项目单测 6 过（含真实 `git init` 与幂等）、`tsc --noEmit`、eslint、`check:gates`、`check:docs`
+
 ### 电脑控制工具（computer_snapshot / computer_action）
 
 Agent 主智能体新增两个内置工具，把「看屏幕、点鼠标」做成协议化的无障碍优先能力——文本模型无需视觉能力即可驱动桌面：

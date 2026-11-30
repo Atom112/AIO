@@ -1030,14 +1030,18 @@ input[type='number']::-webkit-inner-spin-button {
   color: rgba(var(--text-base-rgb), 0.6);
 }
 
+/* Model output links (marked autolinks bare URLs too): primary-colored, real
+   underline on hover, one click opens the system browser through openSafeUrl. */
 .markdown-body a {
-  @apply text-[var(--color-pri)] no-underline;
-  border-bottom: 1px solid transparent;
-  transition: border-color 0.15s;
+  @apply text-[var(--color-pri)] no-underline cursor-pointer;
+  text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
+  transition: text-decoration-color 0.15s;
 }
 
 .markdown-body a:hover {
-  border-bottom-color: rgba(var(--primary-rgb), 0.4);
+  text-decoration: underline;
+  text-decoration-color: rgba(var(--primary-rgb), 0.65);
 }
 
 .markdown-body blockquote {

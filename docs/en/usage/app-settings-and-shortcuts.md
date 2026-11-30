@@ -37,6 +37,8 @@ A legacy `.aio/knowledge.json` is automatically migrated into facts the first ti
 - Network error;
 - Other check failure.
 
+The check is bounded (15 seconds, plus an 8-second per-request cap) and runs in the background well after startup, so an unreachable GitHub endpoint never blocks chat, saving, or any other feature. The startup check stays silent on failure; only a found update surfaces a toast.
+
 When an update is found, the app displays the version, release notes, and a download entry in the lower left corner. Official update packages must match the app's embedded public key; locally built installation packages are not equivalent to official releases.
 
 Prereleases (for example `v1.0.0-alpha`) are never offered through the updater; download them manually from the Releases page.

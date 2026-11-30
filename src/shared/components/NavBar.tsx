@@ -144,6 +144,15 @@ const NavBar: Component = () => {
         />
 
         <A
+          href="/apps"
+          title={t('nav.apps')}
+          activeClass="!text-pri font-bold"
+          class="flex items-center gap-2 px-3 py-2 rounded-md transition-all duration-200 cursor-pointer text-theme-secondary hover:text-theme-primary hover:bg-white/[0.06] [app-region:no-drag]"
+        >
+          <Icon src="/icons/app-logo/app-grid.svg" class="w-6 h-6" />
+        </A>
+
+        <A
           href="/harness"
           title={t('nav.harness')}
           activeClass="!text-pri font-bold"

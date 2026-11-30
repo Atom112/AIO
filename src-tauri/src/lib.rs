@@ -40,6 +40,9 @@ fn init_tracing() {
 pub fn run() {
     init_tracing();
     tauri::Builder::default()
+        // Micro-app bundles are served under their own scheme so each app document gets an
+        // origin and a CSP of its own; see `commands::apps::protocol`.
+        .register_uri_scheme_protocol("aio-app", commands::apps::protocol::serve)
         .setup(|app| {
             // The main window is created in code: transparent only on Windows/macOS (rounded panel corners show the desktop);
             // on Linux/WebKitGTK transparency requires whole-window ARGB compositing with a heavy cost, so keep an opaque square-cornered window.
@@ -71,6 +74,9 @@ pub fn run() {
                     || s.starts_with("http://localhost:1420")
                     || s.starts_with("asset://localhost")
                     || s.starts_with("http://asset.localhost")
+                    // Sandboxed micro-app documents (iframe sources; never top-level).
+                    || s.starts_with("aio-app://localhost")
+                    || s.starts_with("http://aio-app.localhost")
                     || s.starts_with("about:");
                 if !allowed {
                     tracing::warn!("[navigation] 拒绝外部导航: {s}");
@@ -84,11 +90,17 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             let _ = window.set_background_color(Some(tauri::webview::Color(10, 14, 26, 255)));
             let conn = core::db::init_db(app.handle())?;
-            app.manage(DbState(parking_lot::Mutex::new(conn)));
             // Create the tray at startup when close-to-tray is configured ("tray");
             // in "exit" mode (default) no tray is created at all.
             if let Ok(cfg) = crate::core::config::load_app_config(app.handle()) {
                 crate::core::tray::sync_tray_with_config(app.handle(), &cfg);
+            }
+            app.manage(DbState(parking_lot::Mutex::new(conn)));
+            // Micro-apps own a separate database (apps.db) and bundle root; the main
+            // database only keeps install/grants/audit metadata.
+            {
+                let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+                app.manage(commands::apps::AppsState::init(&app_data)?);
             }
             // Local model download/load needs the app data dir (injected process-wide for static load paths without an AppHandle)
             if let Ok(dir) = app.path().app_data_dir() {
@@ -346,6 +358,40 @@ pub fn run() {
             commands::cloud::runs::cloud_cancel_run,
             commands::cloud::runs::cloud_resolve_run_approval,
             commands::cloud::runs::cloud_run_artifacts,
+            commands::apps::apps_list,
+            commands::apps::apps_install_local,
+            commands::apps::apps_remove,
+            commands::apps::apps_bridge_call,
+            commands::apps::apps_catalog,
+            commands::apps::apps_install_catalog,
+            commands::apps::apps_registry_config,
+            commands::apps::apps_registry_set_config,
+            commands::apps::apps_registry_status,
+            commands::apps::apps_registry_refresh,
+            commands::apps::apps_registry_catalog,
+            commands::apps::apps_registry_prepare,
+            commands::apps::apps_registry_commit,
+            commands::apps::apps_set_enabled,
+            commands::apps::apps_import_file,
+            commands::apps::apps_export_file,
+            commands::apps::apps_audit,
+            commands::cloud::collab::cloud_collab_room,
+            commands::cloud::collab::cloud_collab_active,
+            commands::cloud::collab::cloud_collab_start,
+            commands::cloud::collab::cloud_collab_stop,
+            commands::cloud::collab::cloud_collab_join,
+            commands::cloud::collab::cloud_collab_leave,
+            commands::cloud::collab::cloud_collab_approve,
+            commands::cloud::collab::cloud_collab_deny,
+            commands::cloud::collab::cloud_collab_revoke,
+            commands::cloud::collab::cloud_collab_participants,
+            commands::cloud::collab::cloud_collab_prompt,
+            commands::cloud::collab::cloud_collab_accept_prompt,
+            commands::cloud::collab::cloud_collab_deny_prompt,
+            commands::cloud::collab::cloud_collab_abort,
+            commands::cloud::collab::cloud_collab_publish,
+            commands::cloud::collab::cloud_collab_start_events,
+            commands::cloud::collab::cloud_collab_stop_events,
             commands::harness::harness_detect_tools,
             commands::harness::harness_list_workspaces,
             commands::harness::harness_add_workspace,
@@ -409,7 +455,6 @@ pub fn run() {
                 }
             }
             if let tauri::WindowEvent::Destroyed = event {
-                // Clean up local engine child processes (all engines)
                 let state = window.state::<LocalEngineState>();
                 {
                     let mut engines = state.lock();

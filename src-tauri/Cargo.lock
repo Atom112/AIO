@@ -146,6 +146,7 @@ dependencies = [
  "rand 0.8.7",
  "regex",
  "reqwest",
+ "ring",
  "rusqlite",
  "serde",
  "serde_json",

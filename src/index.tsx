@@ -101,6 +101,7 @@ render(
         <Route path="/" component={() => <Navigate href="/chat" />} />
         <Route path="/chat" component={lazy(() => import('./features/chat/ChatPage'))} />
         <Route path="/harness" component={lazy(() => import('./features/harness/HarnessPage'))} />
+        <Route path="/apps" component={lazy(() => import('./features/apps/AppsPage'))} />
         <Route path="/settings" component={Settings}>
           <Route path="" component={ProviderList} />
           <Route path="/provider/:providerId" component={ProviderDetail} />

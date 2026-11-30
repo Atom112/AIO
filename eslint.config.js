@@ -37,5 +37,13 @@ export default tseslint.config(
       globals: globals.node,
     },
   },
+  {
+    // Micro-app SDK / UI packages run inside the sandboxed app document (browser context),
+    // and the example bundles are plain browser scripts copied into catalog submissions.
+    files: ['packages/app-sdk/**/*.js', 'packages/app-ui/**/*.js', 'examples/**/*.js'],
+    languageOptions: {
+      globals: globals.browser,
+    },
+  },
   prettier,
 );

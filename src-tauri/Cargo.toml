@@ -66,6 +66,8 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 thiserror = "2"
 sha2 = "0.10"
+# Signature verification for the micro-app registry (already in the tree via rustls).
+ring = "0.17"
 hex = "0.4"
 aes-gcm = "0.10"
 rand = "0.8"

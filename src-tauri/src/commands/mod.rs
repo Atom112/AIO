@@ -2,6 +2,7 @@
 //! Adding a command: implement it in the matching domain file, declare it here, and register it in lib.rs (the check:gates cmd-dispatch gate verifies consistency).
 
 pub mod appearance;
+pub mod apps;
 pub mod attachment;
 pub mod catalog;
 pub mod cloud;

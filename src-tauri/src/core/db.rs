@@ -524,7 +524,62 @@ pub(crate) const CHAT_DB_MIGRATIONS: &[Migration] = &[
         name: "topics.visibility / owner_user_id",
         run: m_topics_visibility,
     },
+    Migration {
+        version: 22,
+        name: "micro-app install bookkeeping（安装/授权/审计元数据）",
+        run: m_micro_apps,
+    },
+    Migration {
+        version: 23,
+        name: "installed_apps.disabled_reason（注册表撤销说明）",
+        run: m_apps_disabled_reason,
+    },
 ];
+
+/// v23: why an app is disabled (registry revocation). Nullable on purpose: local installs
+/// and user-disabled apps have no registry note.
+fn m_apps_disabled_reason(c: &Connection) -> Result<(), String> {
+    add_column_if_missing(c, "installed_apps", "disabled_reason", "TEXT")
+}
+
+/// v22: micro-app bookkeeping.
+///
+/// Only *installation metadata* lives in the main database: which app is installed, which
+/// capabilities the user granted, and an audit trail of bridge calls. App content is stored
+/// in the separate `apps.db` (see `commands::apps::store`), so the main database never holds
+/// third-party data and backup/export/sync cannot leak it.
+fn m_micro_apps(c: &Connection) -> Result<(), String> {
+    c.execute_batch(
+        "CREATE TABLE IF NOT EXISTS installed_apps (
+            id TEXT PRIMARY KEY,
+            version TEXT NOT NULL,
+            name_json TEXT NOT NULL,
+            manifest_json TEXT NOT NULL,
+            capabilities_json TEXT NOT NULL,
+            ui_mode TEXT NOT NULL,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            source TEXT NOT NULL,
+            digest TEXT NOT NULL,
+            installed_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS app_grants (
+            app_id TEXT NOT NULL,
+            capability TEXT NOT NULL,
+            granted_at INTEGER NOT NULL,
+            PRIMARY KEY (app_id, capability)
+        );
+        CREATE TABLE IF NOT EXISTS app_audit (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            app_id TEXT NOT NULL,
+            capability TEXT NOT NULL,
+            method TEXT NOT NULL,
+            ok INTEGER NOT NULL,
+            at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS app_audit_app_idx ON app_audit(app_id, at);",
+    )
+    .map_err(|e| e.to_string())
+}
 
 /// v21: conversation visibility for the team workspace.
 ///

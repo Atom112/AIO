@@ -6,6 +6,7 @@
 //! ones (400/401/404) without parsing messages.
 use serde_json::Value;
 
+use super::collab::{ActiveCollabRoom, CollabParticipant, CollabRoom};
 use super::dto::{
     AcceptedInvitation, AnnouncementList, AttachmentDownloadResponse, AttachmentInitResponse,
     CloudAnnouncement, CloudInvitation, DeviceCodeResponse, DevicePoll, DeviceStart,
@@ -534,4 +535,311 @@ pub(crate) struct UploadCandidate {
     pub size_bytes: i64,
     pub sha256: String,
     pub storage_path: String,
+}
+
+// ----- Collaboration rooms -----
+//
+// One POST/GET primitive pair plus thin wrappers, so every room call shares the same
+// auth, workspace header and error mapping. A `204` answers `Value::Null`: the room
+// commands only need the status, and the frontend re-reads state through `collab_room`.
+
+/// Absolute URL of one collab endpoint.
+fn collab_url(server_url: &str, path: &str) -> String {
+    format!("{}{}", api_base(server_url), path)
+}
+
+/// `GET` one collab URL, returning the parsed JSON body (`Null` for `204`).
+async fn collab_get(
+    client: &reqwest::Client,
+    url: &str,
+    token: &str,
+    workspace_id: &str,
+) -> Result<Value, HttpError> {
+    let response = client
+        .get(url)
+        .bearer_auth(token)
+        .header("x-workspace-id", workspace_id)
+        .send()
+        .await?;
+    if !response.status().is_success() {
+        return Err(to_http_error(response).await);
+    }
+    Ok(response.json().await.unwrap_or(Value::Null))
+}
+
+/// `POST` one collab URL with a JSON body (`{}` when the route takes none),
+/// returning the parsed body (`Null` for `204`).
+async fn collab_post(
+    client: &reqwest::Client,
+    url: &str,
+    token: &str,
+    workspace_id: &str,
+    body: Value,
+) -> Result<Value, HttpError> {
+    let response = client
+        .post(url)
+        .bearer_auth(token)
+        .header("x-workspace-id", workspace_id)
+        .json(&body)
+        .send()
+        .await?;
+    if !response.status().is_success() {
+        return Err(to_http_error(response).await);
+    }
+    Ok(response.json().await.unwrap_or(Value::Null))
+}
+
+/// `GET /v1/collab/rooms?threadId=` — the latest room of a thread, or `None`.
+pub(crate) async fn collab_room(
+    client: &reqwest::Client,
+    server_url: &str,
+    token: &str,
+    workspace_id: &str,
+    thread_id: &str,
+) -> Result<Option<CollabRoom>, HttpError> {
+    let url = with_query(
+        &collab_url(server_url, "/v1/collab/rooms"),
+        &[("threadId", thread_id)],
+    );
+    let value = collab_get(client, &url, token, workspace_id).await?;
+    let room = value.get("room").cloned().unwrap_or(Value::Null);
+    if room.is_null() {
+        return Ok(None);
+    }
+    serde_json::from_value(room)
+        .map(Some)
+        .map_err(|error| HttpError::transport(error.to_string()))
+}
+
+/// `GET /v1/collab/active` — live rooms of this workspace the caller can see.
+pub(crate) async fn collab_active(
+    client: &reqwest::Client,
+    server_url: &str,
+    token: &str,
+    workspace_id: &str,
+) -> Result<Vec<ActiveCollabRoom>, HttpError> {
+    let url = collab_url(server_url, "/v1/collab/active");
+    let value = collab_get(client, &url, token, workspace_id).await?;
+    let items = value
+        .get("items")
+        .cloned()
+        .unwrap_or(Value::Array(Vec::new()));
+    serde_json::from_value(items).map_err(|error| HttpError::transport(error.to_string()))
+}
+
+/// `POST /v1/collab/rooms` — host opens (or reopens) the room of a shared thread.
+pub(crate) async fn collab_start(
+    client: &reqwest::Client,
+    server_url: &str,
+    token: &str,
+    workspace_id: &str,
+    thread_id: &str,
+) -> Result<CollabRoom, HttpError> {
+    let url = collab_url(server_url, "/v1/collab/rooms");
+    let value = collab_post(
+        client,
+        &url,
+        token,
+        workspace_id,
+        serde_json::json!({ "threadId": thread_id }),
+    )
+    .await?;
+    serde_json::from_value(value).map_err(|error| HttpError::transport(error.to_string()))
+}
+
+/// `POST /v1/collab/rooms/:id/stop` — host ends the room.
+pub(crate) async fn collab_stop(
+    client: &reqwest::Client,
+    server_url: &str,
+    token: &str,
+    workspace_id: &str,
+    room_id: &str,
+) -> Result<(), HttpError> {
+    let url = collab_url(server_url, &format!("/v1/collab/rooms/{room_id}/stop"));
+    collab_post(client, &url, token, workspace_id, serde_json::json!({})).await?;
+    Ok(())
+}
+
+/// `POST /v1/collab/rooms/:id/join` — ask to join with the requested access level.
+pub(crate) async fn collab_join(
+    client: &reqwest::Client,
+    server_url: &str,
+    token: &str,
+    workspace_id: &str,
+    room_id: &str,
+    access: &str,
+) -> Result<CollabParticipant, HttpError> {
+    let url = collab_url(server_url, &format!("/v1/collab/rooms/{room_id}/join"));
+    let value = collab_post(
+        client,
+        &url,
+        token,
+        workspace_id,
+        serde_json::json!({ "access": access }),
+    )
+    .await?;
+    serde_json::from_value(value).map_err(|error| HttpError::transport(error.to_string()))
+}
+
+/// `POST /v1/collab/rooms/:id/leave` — guest leaves the room.
+pub(crate) async fn collab_leave(
+    client: &reqwest::Client,
+    server_url: &str,
+    token: &str,
+    workspace_id: &str,
+    room_id: &str,
+) -> Result<(), HttpError> {
+    let url = collab_url(server_url, &format!("/v1/collab/rooms/{room_id}/leave"));
+    collab_post(client, &url, token, workspace_id, serde_json::json!({})).await?;
+    Ok(())
+}
+
+/// Host decision on one participant (`approve` | `deny` | `revoke`).
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one participant decision: endpoint, target user and granted access"
+)]
+pub(crate) async fn collab_decide(
+    client: &reqwest::Client,
+    server_url: &str,
+    token: &str,
+    workspace_id: &str,
+    room_id: &str,
+    user_id: &str,
+    decision: &str,
+    access: Option<&str>,
+) -> Result<CollabParticipant, HttpError> {
+    let url = collab_url(
+        server_url,
+        &format!("/v1/collab/rooms/{room_id}/participants/{user_id}/{decision}"),
+    );
+    let body = match access {
+        Some(access) => serde_json::json!({ "access": access }),
+        None => serde_json::json!({}),
+    };
+    let value = collab_post(client, &url, token, workspace_id, body).await?;
+    serde_json::from_value(value).map_err(|error| HttpError::transport(error.to_string()))
+}
+
+/// `GET /v1/collab/rooms/:id/participants` — host view of the room membership.
+pub(crate) async fn collab_participants(
+    client: &reqwest::Client,
+    server_url: &str,
+    token: &str,
+    workspace_id: &str,
+    room_id: &str,
+) -> Result<Vec<CollabParticipant>, HttpError> {
+    let url = collab_url(
+        server_url,
+        &format!("/v1/collab/rooms/{room_id}/participants"),
+    );
+    let value = collab_get(client, &url, token, workspace_id).await?;
+    let items = value
+        .get("participants")
+        .cloned()
+        .unwrap_or(Value::Array(Vec::new()));
+    serde_json::from_value(items).map_err(|error| HttpError::transport(error.to_string()))
+}
+
+/// `POST /v1/collab/rooms/:id/prompts` — control guest queues a prompt; returns its frame id.
+pub(crate) async fn collab_prompt(
+    client: &reqwest::Client,
+    server_url: &str,
+    token: &str,
+    workspace_id: &str,
+    room_id: &str,
+    text: &str,
+) -> Result<i64, HttpError> {
+    let url = collab_url(server_url, &format!("/v1/collab/rooms/{room_id}/prompts"));
+    let value = collab_post(
+        client,
+        &url,
+        token,
+        workspace_id,
+        serde_json::json!({ "text": text }),
+    )
+    .await?;
+    value
+        .get("frameId")
+        .and_then(Value::as_i64)
+        .ok_or_else(|| HttpError::transport("prompt response has no frameId".to_string()))
+}
+
+/// Host answer to a queued prompt (`accept` = true, `deny` = false).
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one prompt decision: endpoint, target frame and optional reason"
+)]
+pub(crate) async fn collab_resolve_prompt(
+    client: &reqwest::Client,
+    server_url: &str,
+    token: &str,
+    workspace_id: &str,
+    room_id: &str,
+    frame_id: i64,
+    accept: bool,
+    reason: Option<&str>,
+) -> Result<(), HttpError> {
+    let action = if accept { "accept" } else { "deny" };
+    let url = collab_url(
+        server_url,
+        &format!("/v1/collab/rooms/{room_id}/prompts/{frame_id}/{action}"),
+    );
+    let body = match reason {
+        Some(reason) => serde_json::json!({ "reason": reason }),
+        None => serde_json::json!({}),
+    };
+    collab_post(client, &url, token, workspace_id, body).await?;
+    Ok(())
+}
+
+/// `POST /v1/collab/rooms/:id/abort` — advisory abort of the running turn.
+pub(crate) async fn collab_abort(
+    client: &reqwest::Client,
+    server_url: &str,
+    token: &str,
+    workspace_id: &str,
+    room_id: &str,
+) -> Result<(), HttpError> {
+    let url = collab_url(server_url, &format!("/v1/collab/rooms/{room_id}/abort"));
+    collab_post(client, &url, token, workspace_id, serde_json::json!({})).await?;
+    Ok(())
+}
+
+/// `POST /v1/collab/rooms/:id/frames` — host publishes an allowlisted turn frame.
+pub(crate) async fn collab_publish(
+    client: &reqwest::Client,
+    server_url: &str,
+    token: &str,
+    workspace_id: &str,
+    room_id: &str,
+    kind: &str,
+    payload: &Value,
+) -> Result<i64, HttpError> {
+    let url = collab_url(server_url, &format!("/v1/collab/rooms/{room_id}/frames"));
+    let value = collab_post(
+        client,
+        &url,
+        token,
+        workspace_id,
+        serde_json::json!({ "kind": kind, "payload": payload }),
+    )
+    .await?;
+    value
+        .get("frameId")
+        .and_then(Value::as_i64)
+        .ok_or_else(|| HttpError::transport("frame response has no frameId".to_string()))
+}
+
+/// `POST /v1/collab/rooms/:id/heartbeat` — host liveness ping.
+pub(crate) async fn collab_heartbeat(
+    client: &reqwest::Client,
+    server_url: &str,
+    token: &str,
+    workspace_id: &str,
+    room_id: &str,
+) -> Result<(), HttpError> {
+    let url = collab_url(server_url, &format!("/v1/collab/rooms/{room_id}/heartbeat"));
+    collab_post(client, &url, token, workspace_id, serde_json::json!({})).await?;
+    Ok(())
 }

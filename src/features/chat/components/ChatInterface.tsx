@@ -14,6 +14,10 @@ import { Portal } from 'solid-js/web';
 import ModelSelector from './ModelSelector';
 import { cloudSession } from '../../../core/store/cloud';
 import { isTopicReadOnly } from '../../../core/store/topicVisibility';
+import { collabRoleFor, canPromptInCollab } from '../../../core/store/collabPolicy';
+import { collabRoom, collabHostBusy, collabGuestTurn } from '../../../core/store/collab';
+import { CollabRoomStrip, CollabComposerBanner } from './CollabPanel';
+import type { CollabPromptRequest } from '../../../core/store/collab';
 import {
   Topic,
   PendingAttachment,
@@ -124,6 +128,12 @@ interface ChatInterfaceProps {
   checkpointAvailable: boolean;
   /** Resume the interrupted turn from its checkpoint */
   onResumeCheckpoint: () => void;
+  /** Host: run a guest prompt that the user just allowed (owned by useCollabHost). */
+  onApproveCollabPrompt: (request: CollabPromptRequest) => void;
+  /** Host: refuse a guest prompt. */
+  onDenyCollabPrompt: (request: CollabPromptRequest) => void;
+  /** Host: tell guests how a tool approval was decided. */
+  onCollabApprovalDecision: (approvalId: string, approved: boolean) => void;
 }
 
 const ChatInterface: Component<ChatInterfaceProps> = (props) => {
@@ -153,6 +163,19 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
   // dot does not sit permanently on the "connecting" yellow state.
   /** A teammate's shared conversation is visible but not writable here. */
   const teamReadOnly = createMemo(() => isTopicReadOnly(props.activeTopic, cloudSession()));
+  /** The current user's collaboration role in this conversation's room. */
+  const collabRole = createMemo(() =>
+    collabRoleFor(props.activeTopic, cloudSession(), collabRoom()),
+  );
+  /** An approved `control` guest may send prompts while the host is idle. */
+  const collabCanPrompt = createMemo(() =>
+    canPromptInCollab(
+      collabRole(),
+      props.isThinking || collabHostBusy() || collabGuestTurn() === 'running',
+    ),
+  );
+  /** Send is blocked for a foreign shared conversation unless it is a live collab prompt. */
+  const composerDisabled = createMemo(() => teamReadOnly() && !collabCanPrompt());
 
   const fsStatus = createMemo<'connected' | 'connecting' | 'error'>(() =>
     currentProject() ? 'connected' : 'connecting',
@@ -484,21 +507,24 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
             >
               {(currentProject()?.name || props.activeTopic?.name) ?? ''}
             </span>
-            <Show when={props.canShare && props.activeTopic}>
-              <button
-                class="group inline-flex items-center justify-center bg-transparent rounded-lg cursor-pointer w-8 h-8 hover:w-[68px] transition-all duration-200 hover:px-2 hover:bg-[rgba(var(--text-base-rgb),0.06)]"
-                style={{
-                  border: '1px solid var(--border-dim)',
-                  color: 'rgba(var(--text-base-rgb),0.45)',
-                }}
-                onClick={() => props.onOpenShare()}
-              >
-                <Icon src="/icons/app-logo/share.svg" class="w-[15px] h-[15px] shrink-0" />
-                <span class="overflow-hidden whitespace-nowrap text-[11px] max-w-0 opacity-0 transition-all duration-200 group-hover:max-w-[80px] group-hover:opacity-100 group-hover:ml-1">
-                  {t('common.share')}
-                </span>
-              </button>
-            </Show>
+            <div class="flex items-center">
+              <CollabRoomStrip topic={() => props.activeTopic} />
+              <Show when={props.canShare && props.activeTopic}>
+                <button
+                  class="group inline-flex items-center justify-center bg-transparent rounded-lg cursor-pointer w-8 h-8 hover:w-[68px] transition-all duration-200 hover:px-2 hover:bg-[rgba(var(--text-base-rgb),0.06)]"
+                  style={{
+                    border: '1px solid var(--border-dim)',
+                    color: 'rgba(var(--text-base-rgb),0.45)',
+                  }}
+                  onClick={() => props.onOpenShare()}
+                >
+                  <Icon src="/icons/app-logo/share.svg" class="w-[15px] h-[15px] shrink-0" />
+                  <span class="overflow-hidden whitespace-nowrap text-[11px] max-w-0 opacity-0 transition-all duration-200 group-hover:max-w-[80px] group-hover:opacity-100 group-hover:ml-1">
+                    {t('common.share')}
+                  </span>
+                </button>
+              </Show>
+            </div>
           </div>
         }
       >
@@ -737,6 +763,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                         <ToolApprovalBubble
                           approval={approval}
                           onResolved={props.onResolveApproval}
+                          onDecision={props.onCollabApprovalDecision}
                         />
                       )}
                     </For>
@@ -919,7 +946,12 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
             );
           })()}
         </Show>
-        <Show when={teamReadOnly()}>
+        <CollabComposerBanner
+          topic={() => props.activeTopic}
+          onApprovePrompt={(request) => props.onApproveCollabPrompt(request)}
+          onDenyPrompt={(request) => props.onDenyCollabPrompt(request)}
+        />
+        <Show when={teamReadOnly() && !collabCanPrompt()}>
           <div class="mb-2 rounded-lg border border-[var(--border-dim)] bg-white/[0.04] px-3 py-2 text-xs text-white/60">
             {t('chat.topic.readOnly')}
           </div>
@@ -933,13 +965,15 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
             value={props.inputMessage}
             onInput={props.setInputMessage}
             onKeyDown={(e) => {
-              if (teamReadOnly()) return;
+              if (composerDisabled()) return;
               if (e.key === 'Enter' && !e.ctrlKey && !e.shiftKey) {
                 e.preventDefault();
                 props.handleSendMessage();
               }
             }}
-            placeholder={t('chat.input.placeholder')}
+            placeholder={
+              collabRole() === 'controller' ? t('chat.collab.prompt') : t('chat.input.placeholder')
+            }
             commandRange={findLeadingSlashCommand}
             textareaRef={(el) => {
               textareaRef = el;
@@ -1044,9 +1078,9 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
               <button
                 class={`flex items-center justify-center border-none rounded-lg cursor-pointer h-8 w-8 transition-all duration-100 hover:opacity-90 hover:scale-105 active:scale-95 ${props.isThinking ? 'bg-[var(--color-danger)] text-white' : 'text-white'}`}
                 style={!props.isThinking ? { background: 'rgba(var(--primary-rgb),0.3)' } : {}}
-                disabled={teamReadOnly()}
+                disabled={composerDisabled()}
                 onClick={() => {
-                  if (teamReadOnly()) return;
+                  if (composerDisabled()) return;
                   if (props.isThinking) props.handleStopGeneration();
                   else props.handleSendMessage();
                 }}

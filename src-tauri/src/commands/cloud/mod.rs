@@ -12,6 +12,7 @@
 mod apply;
 mod attachments;
 pub(crate) mod client;
+pub(crate) mod collab;
 mod dto;
 pub(crate) mod outbox;
 mod payloads;
@@ -44,6 +45,11 @@ pub struct CloudState {
     events: Mutex<Option<(tokio::task::JoinHandle<()>, CancellationToken)>>,
     /// Active cloud-run event stream: run id plus its task and cancellation token.
     pub(crate) run_events: Mutex<Option<(String, tokio::task::JoinHandle<()>, CancellationToken)>>,
+    /// Collaboration frame stream: room id plus its task and cancellation token.
+    pub(crate) room_events: Mutex<Option<(String, tokio::task::JoinHandle<()>, CancellationToken)>>,
+    /// Collaboration host heartbeat: room id plus its task and cancellation token.
+    pub(crate) room_heartbeat:
+        Mutex<Option<(String, tokio::task::JoinHandle<()>, CancellationToken)>>,
 }
 
 impl CloudState {
@@ -58,6 +64,8 @@ impl CloudState {
             client,
             events: Mutex::new(None),
             run_events: Mutex::new(None),
+            room_events: Mutex::new(None),
+            room_heartbeat: Mutex::new(None),
         }
     }
 }
@@ -482,6 +490,8 @@ pub async fn cloud_logout(app: AppHandle) -> Result<(), String> {
         }
     }
     stop_events(&app);
+    // Realtime collaboration is session-bound: no token, no heartbeat, no stream.
+    collab::stop_collab_tasks(&app);
     let _ = secure_store::delete(&app, &secure_store::accounts::cloud_session_token());
     sync_ops::reset_local(&app)?;
     Ok(())
@@ -809,6 +819,10 @@ pub async fn cloud_stop_events(app: AppHandle) -> Result<(), String> {
 }
 
 fn stop_events(app: &AppHandle) {
+    // Collaboration streams and the host heartbeat share the session's lifetime: stopping
+    // realtime work stops all of it, so a stopped feed never leaves a room heartbeat running
+    // on a token the user just ended.
+    collab::stop_collab_tasks(app);
     let state = app.state::<CloudState>();
     let mut guard = state.events.lock();
     if let Some((handle, token)) = guard.take() {

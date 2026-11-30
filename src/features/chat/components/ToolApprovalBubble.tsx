@@ -18,12 +18,23 @@ export type { PendingApproval };
 interface ToolApprovalBubbleProps {
   approval: PendingApproval;
   onResolved: (approvalId: string) => void;
+  /**
+   * Collaboration guest view: the card documents the host's pending tool call but offers
+   * no actions — only the host's app can answer it.
+   */
+  disabled?: boolean;
+  /**
+   * Reports the host's actual decision. A collaboration host forwards it to the guests as
+   * an `approval.resolved` frame (the entry disappearing alone does not say which way it went).
+   */
+  onDecision?: (approvalId: string, approved: boolean) => void;
 }
 
 const ToolApprovalBubble: Component<ToolApprovalBubbleProps> = (props) => {
   const handleApprove = async () => {
     try {
       await respondToolApproval(props.approval.approvalId, true);
+      props.onDecision?.(props.approval.approvalId, true);
     } catch (e) {
       console.error('Failed to send approval result:', e);
     } finally {
@@ -42,6 +53,7 @@ const ToolApprovalBubble: Component<ToolApprovalBubbleProps> = (props) => {
         true,
         persistable() ? 'always' : 'session',
       );
+      props.onDecision?.(props.approval.approvalId, true);
     } catch (e) {
       console.error('Failed to send always-allow result:', e);
     } finally {
@@ -52,6 +64,7 @@ const ToolApprovalBubble: Component<ToolApprovalBubbleProps> = (props) => {
   const handleReject = async () => {
     try {
       await respondToolApproval(props.approval.approvalId, false);
+      props.onDecision?.(props.approval.approvalId, false);
     } catch (e) {
       console.error('Failed to send denial result:', e);
     } finally {
@@ -161,27 +174,32 @@ const ToolApprovalBubble: Component<ToolApprovalBubbleProps> = (props) => {
         </div>
       </Show>
       <div class="flex gap-2 justify-end">
-        <button type="button" class={btnDangerOutline} onClick={handleReject}>
-          <Icon name="x" size={13} />
-          <span>{t('agent.approval.deny')}</span>
-        </button>
-        <button
-          type="button"
-          class={btnSuccessOutline}
-          onClick={handleAlwaysAllow}
-          title={persistable() ? t('agent.approval.allowAlwaysPersistHint') : undefined}
-        >
-          <Icon name="check" size={13} />
-          <span>
-            {persistable()
-              ? t('agent.approval.allowAlwaysPersist')
-              : t('agent.approval.allowAlways')}
-          </span>
-        </button>
-        <button type="button" class={btnSuccessOutline} onClick={handleApprove}>
-          <Icon name="check" size={13} />
-          <span>{t('agent.approval.approve')}</span>
-        </button>
+        <Show when={props.disabled}>
+          <span class="text-[11px] text-white/45 self-center">{t('chat.collab.hostDeciding')}</span>
+        </Show>
+        <Show when={!props.disabled}>
+          <button type="button" class={btnDangerOutline} onClick={handleReject}>
+            <Icon name="x" size={13} />
+            <span>{t('agent.approval.deny')}</span>
+          </button>
+          <button
+            type="button"
+            class={btnSuccessOutline}
+            onClick={handleAlwaysAllow}
+            title={persistable() ? t('agent.approval.allowAlwaysPersistHint') : undefined}
+          >
+            <Icon name="check" size={13} />
+            <span>
+              {persistable()
+                ? t('agent.approval.allowAlwaysPersist')
+                : t('agent.approval.allowAlways')}
+            </span>
+          </button>
+          <button type="button" class={btnSuccessOutline} onClick={handleApprove}>
+            <Icon name="check" size={13} />
+            <span>{t('agent.approval.approve')}</span>
+          </button>
+        </Show>
       </div>
     </div>
   );

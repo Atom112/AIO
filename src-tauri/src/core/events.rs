@@ -101,6 +101,10 @@ pub const MODELS_CATALOG_UPDATED: &str = "models-catalog-updated";
 pub const CLOUD_SYNC_EVENT: &str = "cloud-sync-event";
 /// One cloud-run event (AG-UI naming): payload `{ runId, seq, type, payload }`.
 pub const CLOUD_RUN_EVENT: &str = "cloud-run-event";
+/// One collaboration room frame: payload `{ roomId, seq, type, payload }`. `type` is the
+/// frame kind (`prompt.submitted`, `turn.status`, …); the desktop transport also emits the
+/// synthetic `stream.closed` / `heartbeat.failed` kinds for local state, never a guest-visible frame.
+pub const COLLAB_EVENT: &str = "collab-event";
 
 #[cfg(test)]
 mod tests {
@@ -152,6 +156,7 @@ mod tests {
             HARNESS_APPROVAL_EXPIRED,
             CLOUD_SYNC_EVENT,
             CLOUD_RUN_EVENT,
+            COLLAB_EVENT,
         ] {
             assert!(
                 name.chars()

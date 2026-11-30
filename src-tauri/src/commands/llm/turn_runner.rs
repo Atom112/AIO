@@ -90,6 +90,9 @@ pub(crate) struct AgentTurnRunner {
     /// rewrites the bubble with pre-crash + post-resume text combined — otherwise the
     /// done rewrite would drop the pre-crash text from the visible message.
     pub(crate) resume_seed: String,
+    /// Turn-scoped approval guard (collab guest prompts force approval for every tool
+    /// call); subagents spawned by this turn inherit it.
+    pub(crate) approval_policy: crate::core::permission::TurnApprovalPolicy,
 }
 
 impl AgentTurnRunner {
@@ -124,6 +127,7 @@ impl AgentTurnRunner {
             context_budget,
             reasoning_level,
             resume_seed,
+            approval_policy,
         } = self;
 
         // 电脑控制的视觉路由素材：主模型三元组 + UI 语言 + 「vision」档位覆盖。
@@ -652,6 +656,7 @@ impl AgentTurnRunner {
                             mcp_server_ids: mcp_server_ids_c.clone(),
                             semaphore: subagent_semaphore.clone(),
                             locale: locale_c.clone(),
+                            approval_policy: approval_policy.clone(),
                         };
                         // 后台收尾通知所需的归属信息（move 进 spawn）
                         let assistant_id_clone = assistant_id_c.clone();
@@ -729,6 +734,7 @@ impl AgentTurnRunner {
                             mcp_server_ids: mcp_server_ids_c.clone(),
                             semaphore: subagent_semaphore.clone(),
                             locale: locale_c.clone(),
+                            approval_policy: approval_policy.clone(),
                         };
 
                         let fut =
@@ -760,6 +766,7 @@ impl AgentTurnRunner {
                         mcp_server_ids: mcp_server_ids_c.clone(),
                         semaphore: subagent_semaphore.clone(),
                         locale: locale_c.clone(),
+                        approval_policy: approval_policy.clone(),
                     };
 
                     let fut =
@@ -846,6 +853,7 @@ impl AgentTurnRunner {
                         let mode = agent_mode.clone();
                         let tok = token_inner.clone();
                         let vision_c = computer_vision.clone();
+                        let policy = approval_policy.clone();
                         let fut = Box::pin(async move {
                             execute_builtin_tool(
                                 &app_c2,
@@ -857,6 +865,7 @@ impl AgentTurnRunner {
                                 "main-agent",
                                 None,
                                 Some(&vision_c),
+                                &policy,
                             )
                             .await
                         });
@@ -873,6 +882,7 @@ impl AgentTurnRunner {
                             "main-agent",
                             None,
                             Some(&computer_vision),
+                            &approval_policy,
                         )
                         .await
                     } else {
@@ -885,6 +895,7 @@ impl AgentTurnRunner {
                         let mode = agent_mode.clone();
                         let tok = token_inner.clone();
                         let ac = app_config.clone();
+                        let policy_c = approval_policy.clone();
                         execute_tool_with_retry(
                             || {
                                 let app = app_c2.clone();
@@ -894,11 +905,13 @@ impl AgentTurnRunner {
                                 let tok_c = tok.clone();
                                 let sid = sid_opt.clone();
                                 let tn = tc_name.clone();
+                                let policy = policy_c.clone();
                                 async move {
                                     match sid {
                                         Some(s) => {
                                             crate::commands::mcp::execute_tool_call(
                                                 &app, &s, &tn, args, pid_c.as_deref(), &mode_c, &tok_c,
+                                                &policy,
                                             ).await
                                         }
                                         None => Err(ierr!(

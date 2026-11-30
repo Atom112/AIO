@@ -14,6 +14,8 @@ import {
 import { loadTopicFoldState, saveTopicFoldState } from '../../../core/store/layout';
 import { cloudSession, shareTopic, unshareTopic } from '../../../core/store/cloud';
 import { canToggleTopicVisibility } from '../../../core/store/topicVisibility';
+import { collabActiveRooms } from '../../../core/store/collab';
+import CollabRoomList from './CollabRoomList';
 import Icon from '../../../shared/components/Icon';
 import { formatDateTime, t } from '../../../core/i18n';
 import { searchChatHistory, type ChatSearchMatch } from '../utils/searchHistory';
@@ -528,6 +530,20 @@ const TopicSidebar: Component<TopicSidebarProps> = (props) => {
                           />
                         </Show>
                         <div class="flex items-center gap-0.5 shrink-0">
+                          {/* A live collaboration room on this conversation: participants are
+                              watching/prompting right now. Row click still selects the topic. */}
+                          <Show when={collabActiveRooms().some((r) => r.threadId === topic.id)}>
+                            <span
+                              class="flex items-center justify-center rounded-full bg-pri-10 text-pri"
+                              style={{
+                                width: isChild ? '22px' : '30px',
+                                height: isChild ? '22px' : '30px',
+                              }}
+                              title={t('chat.collab.live')}
+                            >
+                              <Icon name="users" size={isChild ? 13 : 15} />
+                            </span>
+                          </Show>
                           {/* Visibility: share with the team / make private. Shared
                               topics keep a persistent lock so the state is visible
                               without hovering; private ones reveal the action on hover. */}
@@ -670,6 +686,11 @@ const TopicSidebar: Component<TopicSidebarProps> = (props) => {
           </div>
         )}
       </Show>
+
+      {/* Team collaboration: live rooms of this workspace. A shared conversation hosted by
+          a teammate lives under the host's assistant, so it cannot be reached through this
+          tree — this list is the guest's entry point. */}
+      <CollabRoomList />
 
       {showTopicMenuDiv() && (
         <Portal>

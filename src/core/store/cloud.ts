@@ -51,6 +51,7 @@ import { invitationExpiryTime } from './cloudInvitations';
 import { mergeRemoteChanges } from './cloudMerge';
 import { asRecord, asString, attachmentRefs, patchMessage } from './cloudMergeHelpers';
 import { isThinking } from './stream';
+import { installCollabListeners, refreshCollabActive, resetCollabState } from './collab';
 import type { Message } from './types';
 
 export type CloudStatus = 'signed_out' | 'syncing' | 'idle' | 'offline' | 'error';
@@ -170,6 +171,10 @@ export async function initCloud(): Promise<void> {
     await cloudStartEvents().catch(() => undefined);
     startLoop();
   }
+  // Collaboration frames arrive on their own event; the listener is process-wide and only
+  // meaningful once signed in, so it is installed after the session is known good.
+  await installCollabListeners().catch(() => undefined);
+  void refreshCollabActive();
 }
 
 /** Re-reads the link state from the backend. */
@@ -532,6 +537,8 @@ async function resyncSnapshot(): Promise<void> {
 async function handleSignedOut(): Promise<void> {
   stopLoop();
   await cloudStopEvents().catch(() => undefined);
+  // No token, no room: stop the collab stream/heartbeat and drop room state.
+  resetCollabState();
   setCloudStatus('signed_out');
   // Clear the binding too: a signed-out session must never keep ticking against it.
   setCloudSession({
@@ -621,6 +628,7 @@ export function resetCloudState(): void {
   stopLoop();
   stopDevicePoll();
   downloadedAttachments.clear();
+  resetCollabState();
   setCloudSession({
     signedIn: false,
     serverUrl: null,

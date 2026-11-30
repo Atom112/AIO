@@ -267,8 +267,9 @@ pub(crate) async fn handle_delegate_task(
     // Resolve the project root
     let project_root = file_tools::resolve_project_root(app, project_id)?;
 
-    // Permission check: user confirmation required outside Auto mode
-    if !agent_mode.is_full_autonomy() {
+    // Permission check: user confirmation required outside Auto mode. A collab guest
+    // turn (`ask_all`) always needs confirmation, even in full-autonomy mode.
+    if !agent_mode.is_full_autonomy() || ctx.approval_policy.ask_all {
         let custom_rules = permission::load_permissions(Some(&project_root)).rules;
         let action = permission::check_permission(
             tool_names::DELEGATE_TASK,
@@ -277,6 +278,7 @@ pub(crate) async fn handle_delegate_task(
             agent_mode,
             &custom_rules,
         );
+        let action = ctx.approval_policy.apply(action);
         match action {
             PermissionAction::Deny => {
                 return Err(ierr!(
@@ -292,6 +294,7 @@ pub(crate) async fn handle_delegate_task(
                     profile.name,
                     truncate_chars_head(&task_desc, 150),
                 );
+                let reason = ctx.approval_policy.prefix_reason(reason);
                 let approval_fut = crate::commands::mcp::request_tool_approval(
                     app,
                     pending.inner(),
@@ -339,6 +342,7 @@ pub(crate) async fn handle_delegate_task(
         locale,
         isolation_hint,
         !is_background,
+        &ctx.approval_policy,
     )
     .await?;
 
@@ -657,6 +661,7 @@ pub(crate) async fn execute_single_delegate(
     locale: &str,
     isolation_hint: Option<&str>,
     allow_worktree: bool,
+    approval_policy: &crate::core::permission::TurnApprovalPolicy,
 ) -> Result<DelegateOutcome, String> {
     let profile = subagent::find_profile(profile_id, custom_profiles)
         .ok_or_else(|| format!("未知的子智能体类型: '{}'，可用: explorer, coder, general, architect, debugger, reviewer, writer, tester, requirements, 或自定义角色 ID", profile_id))?;
@@ -717,6 +722,7 @@ pub(crate) async fn execute_single_delegate(
         token,
         mcp_server_ids,
         locale,
+        approval_policy,
     )
     .await;
 
@@ -886,8 +892,9 @@ pub(crate) async fn handle_delegate_tasks(
         }
     }
 
-    // Permission check: one approval for the whole batch (outside Auto mode)
-    if !agent_mode.is_full_autonomy() {
+    // Permission check: one approval for the whole batch (outside Auto mode). A collab
+    // guest turn (`ask_all`) always needs confirmation, even in full-autonomy mode.
+    if !agent_mode.is_full_autonomy() || ctx.approval_policy.ask_all {
         // Resolve the project root to load permission rules
         let project_root = file_tools::resolve_project_root(app, project_id)?;
         let custom_rules = permission::load_permissions(Some(&project_root)).rules;
@@ -898,6 +905,7 @@ pub(crate) async fn handle_delegate_tasks(
             agent_mode,
             &custom_rules,
         );
+        let action = ctx.approval_policy.apply(action);
         match action {
             PermissionAction::Deny => {
                 return Err(ierr!(
@@ -923,6 +931,7 @@ pub(crate) async fn handle_delegate_tasks(
                     tasks_array.len(),
                     profiles_summary.join("\n"),
                 );
+                let reason = ctx.approval_policy.prefix_reason(reason);
                 let approval_fut = crate::commands::mcp::request_tool_approval(
                     app,
                     pending.inner(),
@@ -981,6 +990,7 @@ pub(crate) async fn handle_delegate_tasks(
         let sem_clone = semaphore.clone();
         let locale_clone = locale.to_string();
         let mode_clone = agent_mode.clone();
+        let policy_clone = ctx.approval_policy.clone();
 
         unordered.push(async move {
             // LOOP-5: the queue wait itself must honor cancellation — a queued batch
@@ -1019,6 +1029,7 @@ pub(crate) async fn handle_delegate_tasks(
                 &locale_clone,
                 isolation_hint.as_deref(),
                 true, // awaited batch delegation supports worktree isolation
+                &policy_clone,
             )
             .await;
             (task_idx, outcome)
@@ -1146,6 +1157,7 @@ pub(crate) async fn execute_subagent(
     token: &CancellationToken,
     mcp_server_ids: &[String],
     locale: &str,
+    approval_policy: &crate::core::permission::TurnApprovalPolicy,
 ) -> Result<ToolResult, String> {
     let subagent_id = uuid::Uuid::new_v4().to_string();
     let model_to_use = profile.model_override.as_deref().unwrap_or(model);
@@ -1417,6 +1429,7 @@ pub(crate) async fn execute_subagent(
                         let tok = token.clone();
                         let wl = writer_label.clone();
                         let wr = workspace_root.map(|s| s.to_string());
+                        let policy = approval_policy.clone();
                         let fut = Box::pin(async move {
                             execute_builtin_tool(
                                 &app_c,
@@ -1428,6 +1441,7 @@ pub(crate) async fn execute_subagent(
                                 &wl,
                                 wr.as_deref(),
                                 None,
+                                &policy,
                             )
                             .await
                         });
@@ -1456,6 +1470,7 @@ pub(crate) async fn execute_subagent(
                                 let pid3 = pid.clone();
                                 let mode3 = mode.clone();
                                 let tok3 = tok.clone();
+                                let policy3 = approval_policy.clone();
                                 async move {
                                     crate::commands::mcp::execute_tool_call(
                                         &app3,
@@ -1465,6 +1480,7 @@ pub(crate) async fn execute_subagent(
                                         pid3.as_deref(),
                                         &mode3,
                                         &tok3,
+                                        &policy3,
                                     )
                                     .await
                                 }
@@ -1484,6 +1500,7 @@ pub(crate) async fn execute_subagent(
                             &writer_label,
                             workspace_root,
                             None,
+                            approval_policy, // a subagent of a collab guest turn also forces host approval
                         )
                         .await
                     };

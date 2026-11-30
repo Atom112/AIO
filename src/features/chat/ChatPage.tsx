@@ -29,6 +29,7 @@ import {
 } from './utils/topicActions';
 import { useMessageSelection } from './hooks/useMessageSelection';
 import { useCheckpointResume } from './hooks/useCheckpointResume';
+import { useCollabHost } from './hooks/useCollabHost';
 import { sanitizeLoadedAssistants } from './utils/interruptedCleanup';
 import { buildOutgoingMessages, resolveOutgoingContent } from './utils/sendMessagePrep';
 import { handleSlashActionMessage, handleSlashPromptMessage } from './utils/slashHandlers';
@@ -112,6 +113,15 @@ import ProblemsPanel from './components/ProblemsPanel';
 // module-level singletons instead of page-scope closures.
 
 import { clearAllDiagnostics } from '../../core/store/diagnostics';
+import {
+  collabGuestTurn,
+  collabRoom,
+  refreshCollabRoom,
+  resetCollabState,
+  sendCollabPrompt,
+} from '../../core/store/collab';
+import { collabRoleFor } from '../../core/store/collabPolicy';
+import { cloudSession } from '../../core/store/cloud';
 
 let isFirstAppLaunch = true;
 
@@ -312,6 +322,61 @@ const ChatPage: Component = () => {
   const { activeCheckpoint, handleResumeTurn } = useCheckpointResume({ startAgentTurn });
 
   /**
+   * Per-profile model overrides for one agent turn. Extracted so the collaboration host
+   * path (a guest prompt executed here) resolves overrides exactly like a local send.
+   */
+  const resolveProfileOverrides = () => {
+    const resolved: Array<{ profileId: string; modelId: string; apiUrl: string; apiKey: string }> =
+      [];
+    for (const [profileId, mKey] of Object.entries(profileModelOverrides())) {
+      if (!mKey) continue;
+      const mdl = allAvailableModels().find((m) => modelKey(m) === mKey);
+      if (mdl) {
+        resolved.push({
+          profileId,
+          modelId: mdl.model_id,
+          apiUrl: mdl.api_url,
+          apiKey: mdl.api_key ?? '',
+        });
+      }
+    }
+    return resolved;
+  };
+
+  /** Collaboration host orchestration: runs a guest prompt under the forced-approval policy. */
+  const { approveGuestPrompt, rejectGuestPrompt, publishApprovalDecision } = useCollabHost({
+    activeTopic,
+    currentAssistant,
+    agentMode: () => currentAssistant()?.agentMode || 'off',
+    skills: () => {
+      const asst = currentAssistant();
+      return asst ? resolveAssistantSkills(asst) : [];
+    },
+    profileModelOverrides: resolveProfileOverrides,
+    customSubagentProfiles,
+    startAgentTurn,
+    reasoningLevel,
+    webSearchEnabled,
+    isChatMode,
+    projectInfo: () => {
+      const project = currentProject();
+      return project ? { path: project.path, name: project.name } : null;
+    },
+  });
+
+  // Follow the room of the visible conversation: the host's strip and a guest's banner both
+  // read this, and switching topics must never keep a previous room's state on screen.
+  createEffect(
+    on(
+      () => currentTopicId(),
+      (topicId) => {
+        if (topicId) void refreshCollabRoom(topicId);
+        else resetCollabState();
+      },
+    ),
+  );
+
+  /**
    * Send-message flow.
    * Covers file handling, API calls, and state updates
    */
@@ -329,6 +394,22 @@ const ChatPage: Component = () => {
     if (isThinking() && !userInput.startsWith('/btw')) return;
     // require text input or file attachments
     if (!userInput && files.length === 0) return;
+
+    // ---- collaboration guest branch ----
+    // An approved `control` guest never runs a model call locally: the prompt is queued for
+    // the host, whose app executes it with forced tool approvals. Slash commands, attachments
+    // and local placeholders are deliberately out of scope for a room prompt.
+    if (collabRoleFor(activeTopic(), cloudSession(), collabRoom()) === 'controller') {
+      if (!userInput) return;
+      if (files.length > 0) {
+        alert(t('chat.collab.textOnly'));
+        return;
+      }
+      if (collabGuestTurn() === 'pending' || collabGuestTurn() === 'running') return;
+      setInputMessage('');
+      await sendCollabPrompt(userInput);
+      return;
+    }
 
     // ---- slash command interception ----
     if (userInput.startsWith('/')) {
@@ -434,7 +515,9 @@ const ChatPage: Component = () => {
       await appendMessage(topicId, newUserMsg);
     } catch (err) {
       console.error('save_message_with_attachments failed:', err);
-      alert(t('error.save'));
+      // Surface the backend cause too: the generic line alone made a real
+      // failure (locks / constraints) indistinguishable from a transient one.
+      alert(`${t('error.save')}\n${err}`);
       return;
     }
 
@@ -502,24 +585,7 @@ const ChatPage: Component = () => {
         );
       } else {
         // resolve per-profile model overrides (only needed in agent mode)
-        const resolvedOverrides: Array<{
-          profileId: string;
-          modelId: string;
-          apiUrl: string;
-          apiKey: string;
-        }> = [];
-        for (const [profileId, mKey] of Object.entries(profileModelOverrides())) {
-          if (!mKey) continue;
-          const mdl = allAvailableModels().find((m) => modelKey(m) === mKey);
-          if (mdl) {
-            resolvedOverrides.push({
-              profileId,
-              modelId: mdl.model_id,
-              apiUrl: mdl.api_url,
-              apiKey: mdl.api_key ?? '',
-            });
-          }
-        }
+        const resolvedOverrides = resolveProfileOverrides();
 
         // 阶段4 第2项（拆分切片）：共享载荷经 useChatSend 原语；CHAT-10 占位
         // 气泡清理经 onInvokeError（实现抽至 utils/failedTurnCleanup，含 6 单测）
@@ -860,6 +926,9 @@ const ChatPage: Component = () => {
             onBranchFromMessage={branchFromMessage}
             btwOverlays={btwOverlays()}
             onDismissBtw={dismissBtwOverlay}
+            onApproveCollabPrompt={(request) => void approveGuestPrompt(request)}
+            onDenyCollabPrompt={(request) => void rejectGuestPrompt(request)}
+            onCollabApprovalDecision={publishApprovalDecision}
           />
         </Show>
       </div>

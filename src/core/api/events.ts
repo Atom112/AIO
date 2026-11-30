@@ -90,6 +90,8 @@ export const EVENTS = {
   cloudSyncEvent: 'cloud-sync-event',
   /** One cloud-run event: `{ runId, seq, type, payload }` */
   cloudRunEvent: 'cloud-run-event',
+  /** One collaboration room frame: `{ roomId, seq, type, payload }` */
+  collabEvent: 'collab-event',
 } as const;
 
 export type EventName = (typeof EVENTS)[keyof typeof EVENTS];

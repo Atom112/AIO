@@ -1,12 +1,29 @@
-<svg width="200" height="200" viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="t5 d5">
+  <title id="t5">AIO Logo - Concept 5: Layered A (three layered strokes)</title>
+  <desc id="d5">Three translucent glass strokes stack into a letter A: the layered product stack of providers, engines and agents.</desc>
   <defs>
-    <linearGradient id="aioGrad2" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" style="stop-color:#00b3ff;stop-opacity:1" />
-      <stop offset="100%" style="stop-color:#00ffff;stop-opacity:1" />
+    <linearGradient id="c5back" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5b46e8"/>
+      <stop offset="1" stop-color="#8b7cf6" stop-opacity="0.55"/>
     </linearGradient>
+    <linearGradient id="c5mid" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5e7db3"/>
+      <stop offset="1" stop-color="#2b7fd4" stop-opacity="0.7"/>
+    </linearGradient>
+    <linearGradient id="c5front" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#06b6d4"/>
+      <stop offset="1" stop-color="#22d3ee"/>
+    </linearGradient>
+    <filter id="c5glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="8" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
   </defs>
-  <!-- 连体线条 AIO -->
-  <path d="M40 140 L70 60 L100 140 M115 60 V140 M140 100 A25 25 0 1 1 140 99.9" 
-        stroke="url(#aioGrad2)" stroke-width="14" fill="none" stroke-linecap="round" stroke-linejoin="round" />
-  <!-- 科技感节点 -->
+
+  <!-- Back layer: providers -->
+  <path d="M140 368 L 248 128 L 356 368" stroke="url(#c5back)" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.7"/>
+  <!-- Middle layer: engines -->
+  <path d="M148 384 L 256 144 L 364 384" stroke="url(#c5mid)" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.88"/>
+  <!-- Front layer: agents, neon-lit -->
+  <path d="M156 400 L 264 160 L 372 400" stroke="url(#c5front)" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" fill="none" filter="url(#c5glow)"/>
 </svg>

@@ -24,6 +24,7 @@ import {
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { loadProviderConfigs } from './core/api/config';
 import { checkAppUpdate } from './core/api/update';
+import { closeSplashscreen } from './core/api/splashscreen';
 import { Window } from '@tauri-apps/api/window';
 import { listen } from '@tauri-apps/api/event';
 import { getVersion } from '@tauri-apps/api/app';
@@ -115,6 +116,16 @@ const Layout: Component<ParentProps> = (props) => {
     // harness agents keep running across page navigation — the drivers feed the
     // store from here no matter which page is open.
     registerHarnessEventListeners();
+
+    // Reveal the main window now that the shell is mounted and its global
+    // listeners are registered: the splash screen has covered the startup so
+    // far, and close_splashscreen (idempotent) swaps it for the real UI. The
+    // double rAF waits for the first actual paint, not just the virtual DOM.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        void closeSplashscreen().catch((e) => console.warn('Failed to close splashscreen:', e));
+      }),
+    );
 
     // Load the models catalog asynchronously (non-blocking for first paint; consumed on demand by the settings page)
     setModelsCatalogStatus('loading');

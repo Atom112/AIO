@@ -27,4 +27,5 @@ pub mod project;
 pub mod provider_config;
 pub mod rerank;
 pub mod skill;
+pub mod splashscreen;
 pub mod update;

@@ -4,6 +4,14 @@
 
 ## [Unreleased]
 
+### 启动动画（splash screen）
+
+- **启动时先显示无边框置顶小窗**：完全透明背景（窗口与 WebView 基色均透明，logo/文字带阴影直接浮于桌面，与主窗口玻璃质感一致）、内联三层 A logo（与新任务栏图标同源）、标题与加载呼吸点动画，主窗口创建后保持隐藏，避免冷启动时的白屏/空窗
+- **UI 就绪即切换**：主界面 Layout 完成挂载、全局流/后台任务/harness 监听器注册并等两帧实际绘制后，调用 `close_splashscreen` 显示主窗口并关闭 splash；命令幂等，先显示主窗再关 splash，消除黑帧
+- **兜底**：splash 内置 20 秒保底计时器——前端挂死时也绝不会卡在启动画面（参考项目 VaporGit 的做法，另加 UI 就绪触发）
+- **清理修正**：`Destroyed` 事件处理器增加主窗口守卫——splash 每次启动都会关闭，原先的引擎/流/MCP/harness 全局清理只应在主窗口销毁时执行
+- 测试/验证：`cargo check`、`cargo clippy --all-targets -D warnings`、`cargo fmt --check`、`tsc --noEmit`、eslint、prettier、`check:gates`
+
 ### 关闭按钮行为可配置（关闭应用 / 最小化到托盘）
 
 - **设置 → 应用信息新增「点击关闭按钮行为」**：`关闭应用`（默认，行为不变）或 `最小化到托盘`（窗口隐藏、应用驻留后台，托盘图标成为恢复入口）

@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main window. HOR-2: the fs and shell plugins are unused by the frontend (all file and shell operations go through AIO's own Tauri commands with their own validation), so their permissions are removed entirely; the asset protocol scope matches tauri.conf.json (APPDATA/attachments only) instead of the previous blanket grant.",
-  "windows": ["main"],
+  "description": "Capability for the main and splash windows. HOR-2: the fs and shell plugins are unused by the frontend (all file and shell operations go through AIO's own Tauri commands with their own validation), so their permissions are removed entirely; the asset protocol scope matches tauri.conf.json (APPDATA/attachments only) instead of the previous blanket grant. The splash window needs only close_splashscreen (invoked via __TAURI_INTERNALS__).",
+  "windows": ["main", "splashscreen"],
   "permissions": [
     "core:default",
     "core:window:default",

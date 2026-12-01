@@ -50,6 +50,36 @@ pub fn run() {
             let transparent = true;
             #[cfg(target_os = "linux")]
             let transparent = false;
+            // Splash window: small, frameless, always-on-top, shown first; the
+            // main UI calls close_splashscreen when fully loaded (failsafe timer
+            // inside splashscreen.html covers a hung webview). Same transparency
+            // rule as the main window (ARGB compositing is too costly on Linux).
+            #[cfg(not(target_os = "linux"))]
+            let splash_transparent = true;
+            #[cfg(target_os = "linux")]
+            let splash_transparent = false;
+            let splash = tauri::WebviewWindowBuilder::new(
+                app,
+                "splashscreen",
+                tauri::WebviewUrl::App("splashscreen.html".into()),
+            )
+            .title("AIO")
+            .inner_size(360.0, 280.0)
+            .resizable(false)
+            .decorations(false)
+            .transparent(splash_transparent)
+            .shadow(false)
+            .always_on_top(true)
+            .center()
+            .build()?;
+            // Same webview base-color rule as the main window: transparent on
+            // non-Linux so the desktop shows through (WebView2's default webview
+            // background would otherwise paint an opaque fill); opaque on Linux.
+            #[cfg(not(target_os = "linux"))]
+            let _ = splash.set_background_color(Some(tauri::webview::Color(0, 0, 0, 0)));
+            #[cfg(target_os = "linux")]
+            let _ = splash.set_background_color(Some(tauri::webview::Color(10, 14, 26, 255)));
+            let _ = splash.set_focus();
             let window = tauri::WebviewWindowBuilder::new(
                 app,
                 "main",
@@ -61,6 +91,9 @@ pub fn run() {
             .decorations(false)
             .transparent(transparent)
             .shadow(false)
+            // Created hidden: the splash screen shows while the main UI loads;
+            // close_splashscreen (called by the main UI once initialized) reveals it.
+            .visible(false)
             // F1 纵深防御（SEC 审查）：主窗口默认对一切导航放行——模型输出里的
             // 链接（Markdown.tsx 已做点击拦截）之外的任何未来渲染点一旦漏拦，
             // 无边框无地址栏的可信窗口即可被整体导航到任意远程页面（应用内钓鱼）。
@@ -148,6 +181,7 @@ pub fn run() {
         .manage(HarnessManager::new())
         .manage(commands::cloud::CloudState::new())
         .invoke_handler(tauri::generate_handler![
+            commands::splashscreen::close_splashscreen,
             commands::config::load_assistants,
             commands::config::save_assistant,
             commands::config::upsert_topic_messages,
@@ -455,6 +489,12 @@ pub fn run() {
                 }
             }
             if let tauri::WindowEvent::Destroyed = event {
+                // The splash window closes on every startup (close_splashscreen);
+                // app-wide cleanup (engines, streams, MCP, harness) must key on
+                // the main window's destruction only.
+                if window.label() != "main" {
+                    return;
+                }
                 let state = window.state::<LocalEngineState>();
                 {
                     let mut engines = state.lock();

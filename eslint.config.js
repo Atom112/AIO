@@ -13,6 +13,7 @@ export default tseslint.config(
       '.temp/**',
       'public/**',
       'docs/assets/**',
+      'aio-models-data/**',
     ],
   },
   js.configs.recommended,

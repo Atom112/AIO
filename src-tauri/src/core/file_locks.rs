@@ -138,14 +138,19 @@ impl FileLockRegistry {
     /// caller-provided, hence the fold here. SEC-16: full Unicode lowercase — the
     /// historic ASCII-only fold left Unicode case pairs (Kelvin sign, Cyrillic,
     /// accented Latin) as distinct keys, splitting one file into two locks on Windows.
+    /// SEC-09: also fold the `\\?\` prefix (canonicalize vs. walked-root spellings).
     fn key(path: &str) -> String {
+        // SEC-09: keys must be spelling-invariant — canonicalize() yields `\\?\`-prefixed
+        // paths on Windows while walked/scan roots are prefix-stripped; fold both forms
+        // to one key or last-writer marks never meet the gate lookups.
+        let stripped = crate::utils::file_tools::strip_windows_extended_prefix(path);
         #[cfg(windows)]
         {
-            path.to_lowercase()
+            stripped.to_lowercase()
         }
         #[cfg(not(windows))]
         {
-            path.to_string()
+            stripped
         }
     }
 
@@ -688,5 +693,27 @@ mod tests {
             assert!(second.is_ok(), "大小写敏感文件系统应为不同文件");
             assert!(writer_via_lower.is_none(), "不同键不应串写");
         }
+    }
+
+    /// SEC-09 regression: on Windows the registry key folds the `\\?\` extended-length
+    /// prefix, so the canonicalize() spelling (gate lookups via `safe_path`) and the
+    /// walked-root spelling (command-touch marks) share one last-writer entry.
+    #[cfg(windows)]
+    #[test]
+    fn windows_extended_prefix_folds_to_same_key() {
+        let r = registry();
+        r.mark_writer("d:\\p\\a.txt", COMMAND_WRITER_ID);
+        assert_eq!(
+            r.last_writer("\\\\?\\d:\\p\\a.txt").as_deref(),
+            Some(COMMAND_WRITER_ID),
+            "prefixed lookup must find the unprefixed mark"
+        );
+        // And the reverse direction (mark prefixed, look up plain).
+        r.mark_writer("\\\\?\\d:\\p\\b.txt", COMMAND_WRITER_ID);
+        assert_eq!(
+            r.last_writer("d:\\p\\b.txt").as_deref(),
+            Some(COMMAND_WRITER_ID),
+            "plain lookup must find the prefixed mark"
+        );
     }
 }

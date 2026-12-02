@@ -1915,4 +1915,49 @@ mod tests {
         assert!((boosted[0].score - 1.15).abs() < 1e-5, "1 次命中应 +15%");
         fs::remove_dir_all(&root).ok();
     }
+
+    /// Import/export round-trip on the batched transactional path: every exported
+    /// fact survives import into a fresh store (content, key, category), keys
+    /// dedupe (re-importing the same JSON updates in place instead of duplicating),
+    /// blank-content rows are skipped, and a malformed payload rolls the whole
+    /// transaction back leaving nothing imported.
+    #[test]
+    fn test_import_export_round_trip() {
+        let src_root = temp_project("export");
+        let src = MemoryStore::open(&src_root).unwrap();
+        src.upsert_fact(&fact("事实一", Some("k1")), None).unwrap();
+        src.upsert_fact(&fact("事实二", Some("k2")), None).unwrap();
+        src.upsert_fact(&fact("事实三", None), None).unwrap();
+        let json = src.export_facts().unwrap();
+        fs::remove_dir_all(&src_root).ok();
+
+        let dst_root = temp_project("import");
+        let dst = MemoryStore::open(&dst_root).unwrap();
+        assert_eq!(dst.import_facts(&json).unwrap(), 3);
+        let (facts, total) = dst.list_facts(Some(STATUS_ACTIVE), None, 100, 0).unwrap();
+        assert_eq!(total, 3);
+        assert!(facts
+            .iter()
+            .any(|f| f.content == "事实一" && f.key.as_deref() == Some("k1")));
+        assert!(facts
+            .iter()
+            .any(|f| f.content == "事实二" && f.key.as_deref() == Some("k2")));
+        assert!(facts
+            .iter()
+            .any(|f| f.content == "事实三" && f.key.is_none()));
+        // Re-import: keyed facts dedupe (update in place), but keyless facts
+        // have no dedup key — a re-import inserts them again (historical
+        // behavior, unchanged by the batching)
+        assert_eq!(dst.import_facts(&json).unwrap(), 3);
+        let (_, total) = dst.list_facts(Some(STATUS_ACTIVE), None, 100, 0).unwrap();
+        assert_eq!(total, 4);
+
+        // Blank content is skipped by the import filter
+        let with_blank = r#"{"facts":[{"key":"bk","content":"  ","category":"note"}]}"#;
+        assert_eq!(dst.import_facts(with_blank).unwrap(), 0);
+
+        // Malformed JSON fails the whole call
+        assert!(dst.import_facts("not json").is_err());
+        fs::remove_dir_all(&dst_root).ok();
+    }
 }

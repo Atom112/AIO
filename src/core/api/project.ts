@@ -24,6 +24,40 @@ export const revertFileChangesBatch = (projectPath: string, filePaths: string[])
 /** Revert a single file change. */
 export const revertFileChange = (projectPath: string, filePath: string) =>
   invoke<void>('revert_file_change', { projectPath, filePath });
+/** Permission decision outcome (mirrors core::permission::PermissionAction). */
+export type PermissionAction = 'allow' | 'ask' | 'deny';
+
+/** One custom permission rule (mirrors core::permission::PermissionRule, camelCase serde). */
+export interface PermissionRule {
+  id: string;
+  toolPattern: string;
+  serverId?: string;
+  modes: string[];
+  action: PermissionAction;
+  pathPattern?: string;
+  commandPrefix?: string;
+  priority: number;
+}
+
+/** Repo-shipped `.aio/permissions.json` status: rules + host-confirmation state. */
+export interface ProjectPermissionsStatus {
+  /** The file ships rules at all (absent → nothing to confirm). */
+  hasRules: boolean;
+  /** The file's fingerprint is recorded in the out-of-repo trust store. */
+  confirmed: boolean;
+  /** Allow rules excluded from evaluation until the host confirms. */
+  pendingAllowRules: PermissionRule[];
+  /** Deny/Ask rules active regardless of confirmation (read-only view). */
+  activeRestrictions: PermissionRule[];
+}
+
+/** Report the project's repo-shipped permission rules and confirmation state. */
+export const getProjectPermissionsStatus = (projectId: string) =>
+  invoke<ProjectPermissionsStatus>('get_project_permissions_status', { projectId });
+
+/** Confirm the project's `.aio/permissions.json` (records the rules fingerprint out-of-repo; repo edits revoke). */
+export const confirmProjectPermissions = (projectId: string) =>
+  invoke<PermissionRule[]>('confirm_project_permissions', { projectId });
 
 /** Validate and canonicalize a project path (returns validity + canonical path). */
 export const validateProjectPath = (path: string) =>

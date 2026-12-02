@@ -138,6 +138,15 @@ The difference between the tiers is not in permission rules but in **whether com
 - Supports full matches and single leading or trailing `*`
 - For example, `"delete_*"` matches `delete_file`, `"write_*"` matches `write_file`, `"*"` matches everything
 
+## Host Confirmation for Repo-Shipped Rules (Security Gate)
+
+`.aio/permissions.json` lives inside the repository, so a cloned repo can ship permissive rules. Allow rules from the file therefore activate only after a **one-time host confirmation**: the app records the rules' fingerprint (SHA-256 of the rule content) in a trust store **outside the repo** (`mcp-trust.json` in the app data directory — the same store and pattern as `.aio/mcp-servers.json` server trust). Until confirmed:
+
+- **Allow rules are excluded** — they do not stack above the built-in mode defaults and do not count as "explicit user allow" for the untrusted-MCP and network-egress gates;
+- **Deny (and Ask) rules always apply** — a repository may always restrict, never widen.
+
+Confirmation happens in the project settings panel (a row appears when the project ships unconfirmed Allow rules, with a read-only rule view). Editing the file's rules changes the fingerprint and revokes the confirmation — the prompt returns. Rules written by the approval dialog's "Always allow" re-confirm automatically: the write is host-authored, so user intent IS the authorization.
+
 ## Examples
 
 ### Allow Normal mode to modify files in docs/, deny all delete operations

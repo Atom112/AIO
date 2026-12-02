@@ -95,6 +95,11 @@ export interface ToolApprovalRequestedPayload {
   project_bound: boolean;
 }
 
+/** `agent-question-expired`: an ask_user request timed out or was cancelled (mirrors `QuestionRequestedPayload` in tasks.rs). */
+export interface AgentQuestionExpiredPayload {
+  request_id: string;
+}
+
 /** `subagent-start`: a delegated subagent began. */
 export interface SubagentStartPayload {
   parent_assistant_id: string;

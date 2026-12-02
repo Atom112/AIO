@@ -339,6 +339,7 @@ export const saveSingleAssistantToBackend = async (id: string) => {
     await saveAssistantApi(JSON.parse(JSON.stringify(asst)));
   } catch (err) {
     console.error('Failed to save assistant:', err);
+    setPersistenceError(`saveSingleAssistantToBackend: ${String(err)}`);
   }
 };
 
@@ -359,6 +360,7 @@ export const saveTopicCoreToBackend = async (asstId: string, topicId: string) =>
     await upsertTopicMessages(asstId, topic, []);
   } catch (err) {
     console.error('[saveTopicCoreToBackend] failed:', err);
+    setPersistenceError(`saveTopicCoreToBackend: ${String(err)}`);
   }
 };
 
@@ -384,10 +386,22 @@ export const persistMessagesIncrementally = (
   // Clone ONLY the mutated messages (strip reactive proxies); the slim topic
   // core is projected inside the API wrapper. O(mutated), not O(session).
   const plain = JSON.parse(JSON.stringify(messages)) as Parameters<typeof upsertTopicMessages>[2];
-  void upsertTopicMessages(asstId, topic, plain).catch((err) =>
-    console.error('[persistMessagesIncrementally] failed:', err),
-  );
+  void upsertTopicMessages(asstId, topic, plain).catch((err) => {
+    console.error('[persistMessagesIncrementally] failed:', err);
+    setPersistenceError(`persistMessagesIncrementally: ${String(err)}`);
+  });
 };
+
+// ====== Persistence failure surfacing (F4) ======
+
+/**
+ * Last chat-persistence failure message (null = none). The store's save helpers
+ * intentionally never throw (the stream must keep flowing); this signal is the
+ * seam where those swallowed errors become visible — ChatPage toasts it and
+ * clears it. Deliberately last-error-only, not a queue.
+ */
+const [persistenceError, setPersistenceError] = createSignal<string | null>(null);
+export { persistenceError, setPersistenceError };
 
 // ====== Topic title auto-rename ======
 

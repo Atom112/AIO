@@ -193,6 +193,7 @@
   "chat.localEngineStarting": "正在启动本地推理引擎...",
   "chat.localEngineConnected": "已连接 {{engine}}",
   "chat.localEngineConnecting": "{{engine}} 启动中",
+  "chat.persistFailed": "对话保存失败，最新消息可能未写入磁盘。",
   "chat.markdown.copied": "已复制",
   "chat.markdown.copyCode": "复制代码",
   "chat.model.cloud": "线上模型",

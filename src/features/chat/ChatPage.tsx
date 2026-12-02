@@ -587,6 +587,11 @@ const ChatPage: Component = () => {
     const currentAsst = currentAssistant();
     const currentTopic = activeTopic();
     if (!currentAsst || !currentTopic) return;
+    // The user switched topic/assistant during the vision await: sending now would
+    // persist the reply into the old topic while assembling from the new history.
+    // Bail — the composer still holds the input (it is cleared only after the send
+    // commits), so nothing is lost.
+    if (currentAsst.id !== asstId || currentTopic.id !== topicId) return;
 
     const pid = currentProjectId();
     const { newUserMsg, messagesForAI } = buildOutgoingMessages({

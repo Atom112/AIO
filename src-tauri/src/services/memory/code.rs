@@ -383,10 +383,11 @@ fn search_code_db(
             }
         }
     }
-    let mut rrf: HashMap<String, f32> = HashMap::new();
-    for (id, rank) in vec_ranks.iter().chain(fts_ranks.iter()) {
-        *rrf.entry(id.clone()).or_insert(0.0) += 1.0 / (60.0 + *rank as f32 + 1.0);
-    }
+    // RRF fusion (shared implementation — the same formula the facts store and tests use)
+    let vec_rank_list: Vec<(String, usize)> = vec_ranks.into_iter().collect();
+    let fts_rank_list: Vec<(String, usize)> = fts_ranks.into_iter().collect();
+    let rrf: Vec<(String, f32)> =
+        crate::services::memory::retrieve::fuse_rrf(&[&vec_rank_list, &fts_rank_list]);
     let mut out: Vec<CodeChunkHit> = Vec::new();
     for (id, score) in rrf {
         let row: Option<(String, i64, i64, String, Option<String>)> = conn

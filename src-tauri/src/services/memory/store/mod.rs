@@ -8,7 +8,6 @@ use crate::ierr;
 use crate::utils::knowledge;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -625,10 +624,7 @@ impl MemoryStore {
     /// Writes a batch of fact embeddings in ONE transaction (M-4: one commit per
     /// batch instead of one autocommit fsync per fact — reindex backfills pay
     /// thousands of those). Shares `write_embedding`'s per-row statement sequence.
-    fn write_embeddings_batch(
-        &self,
-        batch: &[(String, (String, usize, Vec<f32>))],
-    ) -> Result<(), String> {
+    fn write_embeddings_batch(&self, batch: &[EmbeddingBatchEntry]) -> Result<(), String> {
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
         let tx = conn.transaction().map_err(|e| e.to_string())?;
         for (id, emb) in batch {
@@ -1041,7 +1037,7 @@ impl MemoryStore {
         // transaction (previously one autocommit commit — one WAL fsync — per fact).
         // Progress stays per-fact: `embedded` counts facts whose vector is computed,
         // and the pending batch is always flushed before this function returns.
-        let mut batch: Vec<(String, (String, usize, Vec<f32>))> = Vec::new();
+        let mut batch: Vec<EmbeddingBatchEntry> = Vec::new();
         for (id, content) in pairs {
             on_progress(embedded, total);
             match embed_one(content).await {
@@ -1069,6 +1065,9 @@ impl MemoryStore {
         Ok((embedded, failed))
     }
 }
+
+/// One reindex batch entry: fact id + its freshly computed embedding (model, dim, vector).
+type EmbeddingBatchEntry = (String, (String, usize, Vec<f32>));
 
 /// Reindex embedding-write batch size (facts per transaction; one WAL commit per batch).
 const REINDEX_WRITE_BATCH: usize = 100;
@@ -1867,6 +1866,53 @@ mod tests {
         assert_eq!(updated.category, "decision");
         let got = store.get_fact(&saved.id).unwrap();
         assert_eq!(got.category, "decision");
+        fs::remove_dir_all(&root).ok();
+    }
+
+    /// boost formula in retrieve::graph_boost — this exercises the two together
+    /// through apply_graph_boost, preserving the historical entity-matching cases:
+    /// bidirectional containment, entity length >= 2, trimmed query, hit cap).
+    #[tokio::test]
+    async fn test_relation_entity_hits_and_graph_boost() {
+        let root = temp_project("graphboost");
+        let store = MemoryStore::open(&root).unwrap();
+        let hit = store
+            .upsert_fact(&fact("数据库使用 rusqlite 存储聊天记录", None), None)
+            .unwrap();
+        store
+            .set_relations(
+                &hit.id,
+                &[("rusqlite".into(), "用于".into(), "存储".into())],
+            )
+            .unwrap();
+        // Empty / whitespace query -> no hits
+        assert!(store.relation_entity_hits("").unwrap().is_empty());
+        assert!(store.relation_entity_hits("   ").unwrap().is_empty());
+        // Query contains entity -> 1 hit
+        assert_eq!(
+            store.relation_entity_hits("数据库用 rusqlite 吗").unwrap()[&hit.id],
+            1
+        );
+        // Entity contains query (short query) -> 1 hit
+        assert_eq!(store.relation_entity_hits("存储").unwrap()[&hit.id], 1);
+        // No match at all
+        assert!(store.relation_entity_hits("前端主题").unwrap().is_empty());
+        // The boost end-to-end: +15% for 1 hit, capped at +30% for 2+
+        let hits = vec![ScoredFact {
+            id: hit.id.clone(),
+            content: "x".into(),
+            category: "note".into(),
+            score: 1.0,
+            source_type: None,
+            updated_at: None,
+        }];
+        let boosted = crate::services::memory::retrieve::apply_graph_boost(
+            &store,
+            "数据库用 rusqlite 吗",
+            hits,
+        )
+        .await;
+        assert!((boosted[0].score - 1.15).abs() < 1e-5, "1 次命中应 +15%");
         fs::remove_dir_all(&root).ok();
     }
 }

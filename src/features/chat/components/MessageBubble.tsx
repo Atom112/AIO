@@ -128,9 +128,8 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                 'bg-[rgba(var(--primary-rgb),0.25)] border-[rgba(var(--primary-rgb),0.5)]': props
                   .selectedMessageIds()
                   .has(msg.id!),
-                'bg-transparent border-white/[0.15] hover:border-white/[0.35]': !props
-                  .selectedMessageIds()
-                  .has(msg.id!),
+                'bg-transparent border-[rgba(var(--border-rgb),0.15)] hover:border-[rgba(var(--border-rgb),0.35)]':
+                  !props.selectedMessageIds().has(msg.id!),
               }}
             >
               <Show when={props.selectedMessageIds().has(msg.id!)}>
@@ -169,8 +168,8 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
               <div
                 class={`leading-relaxed max-w-full min-h-[1.5em] break-words group relative ${
                   msg.role === 'assistant'
-                    ? 'text-white'
-                    : 'rounded-[10px] rounded-tr-[2px] px-[14px] py-[10px] text-white transition-[height] duration-200'
+                    ? 'text-[rgb(var(--text-base-rgb))]'
+                    : 'rounded-[10px] rounded-tr-[2px] px-[14px] py-[10px] text-[rgb(var(--text-base-rgb))] transition-[height] duration-200'
                 } ${isActiveRound() && msg.content ? 'message-streaming' : ''}`}
                 style={
                   msg.role === 'assistant'
@@ -218,11 +217,11 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                               <img
                                 src={convertFileSrc(file.storagePath)}
                                 loading="lazy"
-                                class="w-7 h-7 flex-shrink-0 object-cover rounded-md border border-white/[0.08]"
+                                class="w-7 h-7 flex-shrink-0 object-cover rounded-md border border-[rgba(var(--border-rgb),0.08)]"
                               />
                             </Show>
                             <div class="flex-grow overflow-hidden">
-                              <div class="text-white text-[0.9rem] font-medium overflow-hidden text-ellipsis whitespace-nowrap">
+                              <div class="text-[rgb(var(--text-base-rgb))] text-[0.9rem] font-medium overflow-hidden text-ellipsis whitespace-nowrap">
                                 {file.name}
                               </div>
                             </div>
@@ -276,7 +275,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                       </Show>
                     }
                   >
-                    <div class="flex items-center gap-2 py-1 text-white/50 italic text-[14px] select-none">
+                    <div class="flex items-center gap-2 py-1 text-[rgba(var(--text-base-rgb),0.5)] italic text-[14px] select-none">
                       <Icon
                         src="/icons/app-logo/loading.svg"
                         class="w-4 h-4 animate-spin opacity-50"
@@ -359,7 +358,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                 <button
                   class="group inline-flex items-center bg-transparent rounded-lg cursor-pointer text-xs py-1 px-1.5 transition-all duration-200 hover:bg-[rgba(var(--text-base-rgb),0.08)] hover:!p-[4px_8px]"
                   style={{
-                    border: '1px solid rgba(var(--text-base-rgb),0.25)',
+                    border: '1px solid rgba(var(--text-base-rgb),0.14)',
                     color: 'rgba(var(--text-base-rgb),0.6)',
                   }}
                   onClick={(e) => {
@@ -390,7 +389,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                   }}
                 >
                   <Icon src="/icons/app-logo/clipboard-copy.svg" class="w-[13px] h-[13px]" />
-                  <span class="action-label overflow-hidden whitespace-nowrap text-[11px] text-white max-w-0 opacity-0 transition-all duration-200 group-hover:max-w-[80px] group-hover:opacity-100">
+                  <span class="action-label overflow-hidden whitespace-nowrap text-[11px] text-[rgb(var(--text-base-rgb))] max-w-0 opacity-0 transition-all duration-200 group-hover:max-w-[80px] group-hover:opacity-100">
                     {t('common.copy')}
                   </span>
                 </button>
@@ -400,7 +399,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                   <button
                     class="group inline-flex items-center bg-transparent rounded-lg cursor-pointer text-xs py-1 px-1.5 transition-all duration-200 hover:bg-[rgba(var(--text-base-rgb),0.08)] hover:!p-[4px_8px]"
                     style={{
-                      border: '1px solid rgba(var(--text-base-rgb),0.25)',
+                      border: '1px solid rgba(var(--text-base-rgb),0.14)',
                       color: 'rgba(var(--text-base-rgb),0.6)',
                     }}
                     onClick={() => {
@@ -413,7 +412,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                       size={13}
                       style={{ display: 'inline', 'vertical-align': 'middle' }}
                     />
-                    <span class="action-label overflow-hidden whitespace-nowrap text-[11px] text-white max-w-0 opacity-0 transition-all duration-200 group-hover:max-w-[80px] group-hover:opacity-100">
+                    <span class="action-label overflow-hidden whitespace-nowrap text-[11px] text-[rgb(var(--text-base-rgb))] max-w-0 opacity-0 transition-all duration-200 group-hover:max-w-[80px] group-hover:opacity-100">
                       {t('chat.branch')}
                     </span>
                   </button>
@@ -430,7 +429,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                   <button
                     class="group inline-flex items-center bg-transparent rounded-lg cursor-pointer text-xs py-1 px-1.5 transition-all duration-200 hover:bg-[rgba(var(--text-base-rgb),0.08)] hover:!p-[4px_8px]"
                     style={{
-                      border: '1px solid rgba(var(--text-base-rgb),0.25)',
+                      border: '1px solid rgba(var(--text-base-rgb),0.14)',
                       color: 'rgba(var(--text-base-rgb),0.6)',
                     }}
                     onClick={async () => {
@@ -497,14 +496,14 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                         d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182"
                       />
                     </svg>
-                    <span class="action-label overflow-hidden whitespace-nowrap text-[11px] text-white max-w-0 opacity-0 transition-all duration-200 group-hover:max-w-[80px] group-hover:opacity-100">
+                    <span class="action-label overflow-hidden whitespace-nowrap text-[11px] text-[rgb(var(--text-base-rgb))] max-w-0 opacity-0 transition-all duration-200 group-hover:max-w-[80px] group-hover:opacity-100">
                       {t('chat.resendMessage')}
                     </span>
                   </button>
                   <button
                     class="group inline-flex items-center bg-transparent rounded-lg cursor-pointer text-xs py-1 px-1.5 transition-all duration-200 hover:bg-[rgba(var(--text-base-rgb),0.08)] hover:!p-[4px_8px]"
                     style={{
-                      border: '1px solid rgba(var(--text-base-rgb),0.25)',
+                      border: '1px solid rgba(var(--text-base-rgb),0.14)',
                       color: 'rgba(var(--text-base-rgb),0.6)',
                     }}
                     onClick={async () => {
@@ -571,7 +570,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                         d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10"
                       />
                     </svg>
-                    <span class="action-label overflow-hidden whitespace-nowrap text-[11px] text-white max-w-0 opacity-0 transition-all duration-200 group-hover:max-w-[80px] group-hover:opacity-100">
+                    <span class="action-label overflow-hidden whitespace-nowrap text-[11px] text-[rgb(var(--text-base-rgb))] max-w-0 opacity-0 transition-all duration-200 group-hover:max-w-[80px] group-hover:opacity-100">
                       {t('common.edit')}
                     </span>
                   </button>

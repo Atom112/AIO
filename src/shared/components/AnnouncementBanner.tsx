@@ -8,7 +8,7 @@ import { pickAnnouncement } from '../../core/store/cloudAnnouncements';
 import { t } from '../../core/i18n';
 import { Icon } from './Icon';
 
-/** Newest undismissed team announcement, shown under the nav bar. */
+/** Newest undismissed team announcement, shown at the top of the window. */
 export function AnnouncementBanner() {
   const current = () => pickAnnouncement(cloudAnnouncements(), cloudAnnouncementDismissed());
   const tone = (severity: string) =>
@@ -22,7 +22,7 @@ export function AnnouncementBanner() {
     <Show when={current()}>
       {(item) => (
         <div
-          class={`mx-4 mt-2 flex items-start gap-3 rounded-lg border bg-white/[0.06] px-3 py-2 ${tone(item().severity)}`}
+          class={`mx-4 mt-2 flex items-start gap-3 rounded-lg border bg-[rgba(var(--overlay-rgb),0.06)] px-3 py-2 pr-[112px] ${tone(item().severity)}`}
         >
           <div class="flex-1 min-w-0">
             <div class="flex items-center gap-2 text-xs font-medium">

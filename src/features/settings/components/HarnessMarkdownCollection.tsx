@@ -100,25 +100,35 @@ const HarnessMarkdownCollection: Component<HarnessMarkdownCollectionProps> = (pr
         border: '1px solid var(--border-dim)',
       }}
     >
-      <div class="text-xs font-semibold text-white/70 mb-2">{props.label}</div>
+      <div class="text-xs font-semibold text-[rgba(var(--text-base-rgb),0.7)] mb-2">
+        {props.label}
+      </div>
 
       {/* Entries */}
       <For each={entries()}>
         {(entry) => (
           <div class="flex items-center gap-2 py-1.5 group">
-            <Icon name="document" size={13} class="text-white/30 shrink-0" />
+            <Icon
+              name="document"
+              size={13}
+              class="text-[rgba(var(--text-base-rgb),0.3)] shrink-0"
+            />
             <button
               class="flex-1 min-w-0 text-left cursor-pointer border-none bg-transparent p-0"
               onClick={() => void openEdit(entry.name)}
               title={entry.path}
             >
-              <div class="text-xs text-white/75 truncate">{entry.name}</div>
+              <div class="text-xs text-[rgba(var(--text-base-rgb),0.75)] truncate">
+                {entry.name}
+              </div>
               <Show when={entry.summary}>
-                <div class="text-[11px] text-white/30 truncate">{entry.summary}</div>
+                <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.3)] truncate">
+                  {entry.summary}
+                </div>
               </Show>
             </button>
             <button
-              class="opacity-0 group-hover:opacity-100 text-white/30 hover:text-danger transition-all duration-200 cursor-pointer border-none bg-transparent p-1 shrink-0"
+              class="opacity-0 group-hover:opacity-100 text-[rgba(var(--text-base-rgb),0.3)] hover:text-danger transition-all duration-200 cursor-pointer border-none bg-transparent p-1 shrink-0"
               title={t('common.delete')}
               onClick={() => void remove(entry.name)}
             >
@@ -128,13 +138,15 @@ const HarnessMarkdownCollection: Component<HarnessMarkdownCollectionProps> = (pr
         )}
       </For>
       <Show when={entries().length === 0}>
-        <div class="text-[11px] text-white/30 py-1.5">{t('harness.md.empty')}</div>
+        <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.3)] py-1.5">
+          {t('harness.md.empty')}
+        </div>
       </Show>
 
       {/* Create */}
       <div class="flex items-center gap-2 mt-2">
         <input
-          class="flex-1 min-w-[120px] max-w-[240px] rounded-lg bg-black/20 border border-[var(--border-dim)] px-3 py-1.5 text-xs text-white placeholder:text-white/25 outline-none focus:border-pri-50 transition-colors"
+          class="flex-1 min-w-[120px] max-w-[240px] rounded-lg bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.25)] outline-none focus:border-pri-50 transition-colors"
           placeholder={t('harness.md.namePlaceholder')}
           value={newName()}
           onInput={(e) => setNewName(e.currentTarget.value)}
@@ -170,14 +182,17 @@ const HarnessMarkdownCollection: Component<HarnessMarkdownCollectionProps> = (pr
             }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div class="text-sm font-medium text-white/85 mb-3">
+            <div class="text-sm font-medium text-[rgba(var(--text-base-rgb),0.85)] mb-3">
               {props.label} — {edit()!.name}
               <Show when={edit()!.isNew}>
-                <span class="text-[11px] text-white/35"> · {t('harness.md.willCreate')}</span>
+                <span class="text-[11px] text-[rgba(var(--text-base-rgb),0.35)]">
+                  {' '}
+                  · {t('harness.md.willCreate')}
+                </span>
               </Show>
             </div>
             <textarea
-              class="w-full rounded-lg bg-black/20 border border-[var(--border-dim)] px-3 py-2 text-xs text-white placeholder:text-white/25 outline-none focus:border-pri-50 transition-colors resize-y min-h-[260px] font-mono leading-relaxed"
+              class="w-full rounded-lg bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] px-3 py-2 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.25)] outline-none focus:border-pri-50 transition-colors resize-y min-h-[260px] font-mono leading-relaxed"
               spellcheck={false}
               placeholder={t('harness.md.placeholder')}
               value={draft()}

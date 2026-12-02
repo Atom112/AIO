@@ -566,7 +566,7 @@ export function registerChatStreamListeners(): Promise<UnlistenFn>[] {
           }
         }
         setTypingIndex(null);
-        // Sequential: first try auto-rename (first exchange in a non-default topic), then trigger history compaction
+        // Sequential: first try auto-rename (first exchange), then trigger history compaction
         setTimeout(async () => {
           await checkAndRename(assistant_id, topic_id);
           // In-record "compacting" pill for the auto path as well (mainstream feedback)

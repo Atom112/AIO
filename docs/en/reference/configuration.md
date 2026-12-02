@@ -85,7 +85,7 @@ The following UI preferences are stored in WebView `localStorage` and are not pa
 | Key or Category                    | Content                           |
 | ---------------------------------- | --------------------------------- |
 | `aio-shortcut-bindings`            | Custom keyboard shortcuts         |
-| `theme-color`                      | Theme color                       |
+| `aio-theme-palettes-v1`            | Light/dark scheme selections      |
 | `chat-reasoning-level`             | Reasoning strength                |
 | `chat-web-search`                  | Web search toggle                 |
 | `aio-last-agent-project-id`        | Last used Agent project           |

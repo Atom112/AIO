@@ -1,6 +1,6 @@
 // Chat layout persistence (P3 前端打磨：localStorage 裸调收编).
 //
-// 此前组件层（ChatPage / chatCommands / TopicSidebar）直接读写 localStorage——
+// 此前组件层（ChatPage / chatCommands / topic list）直接读写 localStorage——
 // 持久化键与格式散落三处，任何键改名都要逐一追。现在本模块是布局持久化的
 // 唯一入口（core/store 域拥有持久化；组件只消费域 API），与 ui-prefs 的
 // 主题/推理档位/联网搜索同一层。

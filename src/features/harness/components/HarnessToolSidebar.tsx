@@ -29,6 +29,11 @@ import {
 import { loadHarnessToolFoldState, saveHarnessToolFoldState } from '../../../core/store/layout';
 import { t } from '../../../core/i18n';
 import { getHarnessLogo } from '../utils/harnessLogos';
+import {
+  sidebarNewItem,
+  sidebarRow,
+  sidebarSectionLabel,
+} from '../../../shared/components/buttonStyles';
 
 interface HarnessToolSidebarProps {
   width: number;
@@ -148,7 +153,7 @@ const HarnessToolSidebar: Component<HarnessToolSidebarProps> = (props) => {
         when={logo()}
         fallback={
           <span
-            class="flex items-center justify-center rounded-[5px] bg-white/[0.08] text-white/70 font-semibold shrink-0"
+            class="flex items-center justify-center rounded-[5px] bg-[rgba(var(--overlay-rgb),0.08)] text-[rgba(var(--text-base-rgb),0.7)] font-semibold shrink-0"
             style={{
               width: `${Math.round(p.size * 0.85)}px`,
               height: `${Math.round(p.size * 0.85)}px`,
@@ -197,13 +202,8 @@ const HarnessToolSidebar: Component<HarnessToolSidebarProps> = (props) => {
             class="h-full w-full overflow-hidden hover:overflow-y-auto"
             style={{ 'min-width': 'var(--reveal-min, 0px)' }}
           >
-            {/* Section header (chat page style: uppercase tracking label) */}
-            <div
-              class="flex items-center h-12 text-xs uppercase tracking-[1.5px] font-semibold px-3 mb-1"
-              style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
-            >
-              {t('harness.sidebar.toolsSection')}
-            </div>
+            {/* Section header (shared sidebar section label) */}
+            <div class={sidebarSectionLabel}>{t('harness.sidebar.toolsSection')}</div>
 
             <For each={harnessTools()}>
               {(tool) => {
@@ -218,18 +218,18 @@ const HarnessToolSidebar: Component<HarnessToolSidebarProps> = (props) => {
                 };
                 return (
                   <div>
-                    {/* Tool card: chat project-card style + brand logo */}
+                    {/* Tool row: sidebar row primitive + brand logo */}
                     <div
-                      class="group flex items-center justify-between px-3 h-12 cursor-pointer rounded-3xl transition-all duration-200 bg-white/[0.03] border border-white/[0.04] text-white/75 hover:bg-white/[0.06] my-1"
-                      classList={{ 'active-glow': isSelected() }}
+                      class={sidebarRow}
+                      classList={{ 'active-glow text-[rgb(var(--text-base-rgb))]': isSelected() }}
                       onClick={() => selectHarnessTool(tool.id)}
                       title={`${tool.name} (${stateLabel(tool.state)})`}
                     >
                       <span
-                        class="flex-grow inline-flex items-center gap-1.5 text-[0.95rem] overflow-hidden pr-[10px]"
+                        class="flex-1 min-w-0 inline-flex items-center gap-2 overflow-hidden"
                         style={{ color: 'rgba(var(--text-base-rgb),0.85)' }}
                       >
-                        <ToolLogo tool={tool} size={18} />
+                        <ToolLogo tool={tool} size={16} />
                         <span class="truncate">{tool.name}</span>
                       </span>
                       <div class="flex items-center gap-0.5 shrink-0">
@@ -245,8 +245,8 @@ const HarnessToolSidebar: Component<HarnessToolSidebarProps> = (props) => {
                         <Show when={hasWs()}>
                           <button
                             type="button"
-                            class="flex items-center justify-center border-none bg-transparent cursor-pointer rounded-md text-white/40 hover:text-white/85 transition-all duration-200 active:scale-90 opacity-0 group-hover:opacity-100"
-                            style={{ width: '24px', height: '24px' }}
+                            class="flex items-center justify-center shrink-0 border-none bg-transparent cursor-pointer rounded-md text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgba(var(--text-base-rgb),0.85)] hover:bg-[var(--hover-bg)] transition-colors duration-150 opacity-0 group-hover:opacity-100"
+                            style={{ width: '22px', height: '22px' }}
                             title={
                               isFolded()
                                 ? t('harness.sidebar.expandWorkspaces')
@@ -258,45 +258,46 @@ const HarnessToolSidebar: Component<HarnessToolSidebarProps> = (props) => {
                               toggleFold(tool.id);
                             }}
                           >
-                            <Icon name={isFolded() ? 'caret-down' : 'caret-up'} size={15} />
+                            <Icon name={isFolded() ? 'caret-down' : 'caret-up'} size={14} />
                           </button>
                         </Show>
                         {/* Tool settings (auth / API key / docs) — hover-visible. */}
                         <button
                           type="button"
-                          class="flex items-center justify-center border-none bg-transparent cursor-pointer rounded-md text-white/40 hover:text-white/85 transition-all duration-200 active:scale-90 opacity-0 group-hover:opacity-100"
-                          style={{ width: '24px', height: '24px' }}
+                          class="flex items-center justify-center shrink-0 border-none bg-transparent cursor-pointer rounded-md text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgba(var(--text-base-rgb),0.85)] hover:bg-[var(--hover-bg)] transition-colors duration-150 opacity-0 group-hover:opacity-100"
+                          style={{ width: '22px', height: '22px' }}
                           title={t('harness.sidebar.toolSettings')}
                           onClick={(e) => {
                             e.stopPropagation();
                             props.onToolSettings(tool.id, tool.name);
                           }}
                         >
-                          <Icon name="gear" size={14} />
-                        </button>{' '}
+                          <Icon name="gear" size={13} />
+                        </button>
                         {/* Add workspace for THIS tool (hover-visible). */}
                         <button
                           type="button"
-                          class="flex items-center justify-center border-none bg-transparent cursor-pointer rounded-md text-white/40 hover:text-white/85 transition-all duration-200 active:scale-90 opacity-0 group-hover:opacity-100"
-                          style={{ width: '24px', height: '24px' }}
+                          class="flex items-center justify-center shrink-0 border-none bg-transparent cursor-pointer rounded-md text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgba(var(--text-base-rgb),0.85)] hover:bg-[var(--hover-bg)] transition-colors duration-150 opacity-0 group-hover:opacity-100"
+                          style={{ width: '22px', height: '22px' }}
                           title={t('harness.sidebar.addWorkspace')}
                           onClick={(e) => {
                             e.stopPropagation();
                             addChild();
                           }}
                         >
-                          <Icon name="plus" size={14} />
+                          <Icon name="plus" size={13} />
                         </button>
                         <Show when={tool.custom}>
                           <button
-                            class="flex items-center justify-center w-[30px] h-[30px] border-none rounded-full cursor-pointer transition-all duration-200 active:scale-90 opacity-0 group-hover:opacity-100 bg-white/[0.06] text-white/60 hover:bg-pri-10"
+                            class="flex items-center justify-center shrink-0 border-none rounded-md cursor-pointer bg-transparent text-[rgba(var(--text-base-rgb),0.45)] hover:text-danger hover:bg-[var(--hover-bg)] transition-colors duration-150 opacity-0 group-hover:opacity-100"
+                            style={{ width: '22px', height: '22px' }}
                             title={t('harness.sidebar.deleteCustomTool')}
                             onClick={(e) => {
                               e.stopPropagation();
                               props.onDeleteCustomAgent(tool.id, tool.name);
                             }}
                           >
-                            <Icon name="x" class="w-[14px] h-[14px]" />
+                            <Icon name="x" size={13} />
                           </button>
                         </Show>
                       </div>
@@ -321,8 +322,11 @@ const HarnessToolSidebar: Component<HarnessToolSidebarProps> = (props) => {
                               const isCurrent = () => currentHarnessWorkspaceId() === ws.id;
                               return (
                                 <div
-                                  class="group flex items-center justify-between cursor-pointer rounded-2xl transition-all duration-200 text-white/75 hover:bg-white/[0.06] ml-5 h-7 px-1.5 bg-transparent"
-                                  classList={{ 'active-glow-sm': isCurrent() }}
+                                  class="group relative flex items-center gap-1 cursor-pointer rounded-md ml-5 h-7 px-1.5 text-[0.78rem] text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgba(var(--text-base-rgb),0.8)] hover:bg-[var(--hover-bg)] transition-colors duration-150 select-none"
+                                  classList={{
+                                    'active-glow-sm text-[rgba(var(--text-base-rgb),0.9)]':
+                                      isCurrent(),
+                                  }}
                                   onClick={() => {
                                     // A workspace click implies its tool.
                                     selectHarnessTool(tool.id);
@@ -347,35 +351,27 @@ const HarnessToolSidebar: Component<HarnessToolSidebarProps> = (props) => {
                                     <path d={c.path()} />
                                   </svg>
                                   <span
-                                    class="flex-1 min-w-0"
-                                    style={{
-                                      color: 'rgba(var(--text-base-rgb),0.45)',
-                                      'font-size': '0.78rem',
-                                      overflow: 'hidden',
-                                      'text-overflow': 'ellipsis',
-                                      'white-space': 'nowrap',
-                                      'padding-right': '8px',
-                                      'user-select': 'none',
-                                    }}
+                                    class="flex-1 min-w-0 truncate pr-2 select-none"
+                                    style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
                                   >
                                     {ws.name}
                                   </span>
                                   {/* Workspace instruction file (AGENTS.md /
                                       CLAUDE.md / ... per tool convention). */}
                                   <button
-                                    class="flex items-center justify-center border-none rounded-full cursor-pointer transition-all duration-200 active:scale-90 opacity-0 group-hover:opacity-100 bg-white/[0.06] text-white/60 hover:bg-pri-10"
-                                    style={{ width: '22px', height: '22px' }}
+                                    class="flex items-center justify-center shrink-0 border-none rounded-md cursor-pointer bg-transparent text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgba(var(--text-base-rgb),0.85)] hover:bg-[var(--hover-bg)] transition-colors duration-150 opacity-0 group-hover:opacity-100"
+                                    style={{ width: '20px', height: '20px' }}
                                     title={t('harness.sidebar.editInstruction')}
                                     onClick={(e) => {
                                       e.stopPropagation();
                                       props.onEditInstruction(ws.id);
                                     }}
                                   >
-                                    <Icon name="pen-line" class="w-[12px] h-[12px]" />
+                                    <Icon name="pen-line" size={12} />
                                   </button>
                                   <button
-                                    class="flex items-center justify-center border-none rounded-full cursor-pointer transition-all duration-200 active:scale-90 opacity-0 group-hover:opacity-100 bg-white/[0.06] text-white/60 hover:bg-pri-10"
-                                    style={{ width: '22px', height: '22px' }}
+                                    class="flex items-center justify-center shrink-0 border-none rounded-md cursor-pointer bg-transparent text-[rgba(var(--text-base-rgb),0.45)] hover:text-danger hover:bg-[var(--hover-bg)] transition-colors duration-150 opacity-0 group-hover:opacity-100"
+                                    style={{ width: '20px', height: '20px' }}
                                     title={t('harness.sidebar.removeWorkspace')}
                                     onClick={(e) => {
                                       e.stopPropagation();
@@ -388,7 +384,7 @@ const HarnessToolSidebar: Component<HarnessToolSidebarProps> = (props) => {
                                       }
                                     }}
                                   >
-                                    <Icon name="x" class="w-[12px] h-[12px]" />
+                                    <Icon name="x" size={12} />
                                   </button>
                                 </div>
                               );
@@ -402,22 +398,9 @@ const HarnessToolSidebar: Component<HarnessToolSidebarProps> = (props) => {
               }}
             </For>
 
-            {/* Add custom tool: chat page's new-project button style */}
-            <button
-              class="w-full mt-[10px] px-3 h-12 inline-flex items-center justify-center rounded-3xl cursor-pointer transition-all duration-300"
-              style={{
-                background: 'rgba(var(--text-base-rgb),0.04)',
-                border: '1px solid var(--border-dim)',
-                color: 'rgba(var(--text-base-rgb),0.6)',
-              }}
-              onClick={() => props.onAddCustomAgent()}
-              onMouseEnter={(e) =>
-                (e.currentTarget.style.background = 'rgba(var(--primary-rgb),0.12)')
-              }
-              onMouseLeave={(e) =>
-                (e.currentTarget.style.background = 'rgba(var(--text-base-rgb),0.04)')
-              }
-            >
+            {/* Add custom tool: dashed ghost (shared sidebar primitive) */}
+            <button class={sidebarNewItem + ' mt-2'} onClick={() => props.onAddCustomAgent()}>
+              <Icon name="plus" size={14} />
               {t('harness.sidebar.addCustomTool')}
             </button>
           </div>
@@ -441,8 +424,8 @@ const HarnessToolSidebar: Component<HarnessToolSidebarProps> = (props) => {
                 const isSelected = () => currentHarnessToolId() === tool.id;
                 return (
                   <div
-                    class="flex items-center justify-center w-9 h-9 rounded-full cursor-pointer transition-all duration-200 bg-white/[0.05] text-white/60 hover:bg-white/[0.10] hover:text-white select-none"
-                    style={isSelected() ? 'background: rgba(var(--primary-rgb),0.30);' : ''}
+                    class="flex items-center justify-center w-8 h-8 rounded-lg cursor-pointer transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))] select-none"
+                    classList={{ 'active-glow text-[rgb(var(--text-base-rgb))]': isSelected() }}
                     onClick={() => selectHarnessTool(tool.id)}
                     title={`${tool.name} (${stateLabel(tool.state)})`}
                   >
@@ -452,7 +435,7 @@ const HarnessToolSidebar: Component<HarnessToolSidebarProps> = (props) => {
               }}
             </For>
             <button
-              class="flex items-center justify-center w-9 h-9 rounded-full transition-all duration-200 bg-white/[0.05] text-white/60 hover:bg-white/[0.10] hover:text-white"
+              class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.5)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
               onClick={() => props.onAddCustomAgent()}
               title={t('harness.sidebar.addCustomTool')}
             >
@@ -466,7 +449,7 @@ const HarnessToolSidebar: Component<HarnessToolSidebarProps> = (props) => {
       <span
         aria-hidden="true"
         class="absolute top-0 bottom-0 w-px pointer-events-none"
-        style={{ right: '-0.5px', background: 'rgba(var(--text-base-rgb),0.12)' }}
+        style={{ right: '-0.5px', background: 'rgba(var(--text-base-rgb),0.07)' }}
       />
 
       {/* Resize handle: always draggable (dragging out from the rail expands);

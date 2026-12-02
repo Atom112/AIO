@@ -73,7 +73,7 @@ const AppsPage: Component = () => {
     <div class="flex flex-col h-full min-h-0 p-[15px]">
       <Show when={view() !== 'store' && appsError()}>
         {(message) => (
-          <div class="mb-2 rounded-lg border border-danger/40 bg-white/[0.04] px-3 py-2 text-xs text-danger">
+          <div class="mb-2 rounded-lg border border-danger/40 bg-[rgba(var(--overlay-rgb),0.04)] px-3 py-2 text-xs text-danger">
             {`${t('apps.installFailed')}: ${message()}`}
           </div>
         )}
@@ -97,7 +97,7 @@ const AppsPage: Component = () => {
                 <Show when={app().iconUrl}>
                   {(src) => <img src={src()} alt="" class="w-5 h-5 rounded object-contain" />}
                 </Show>
-                <span class="text-xs text-white/70 truncate">
+                <span class="text-xs text-[rgba(var(--text-base-rgb),0.7)] truncate">
                   {appDisplayName(app(), localeSignal())}
                 </span>
                 <span
@@ -126,8 +126,7 @@ const AppsPage: Component = () => {
           <div
             class="h-full overflow-y-auto rounded-2xl p-4"
             style={{
-              background:
-                'linear-gradient(160deg, rgba(var(--primary-rgb),0.10), rgba(var(--surface-bg),0.55))',
+              background: 'rgba(var(--surface-bg), 0.55)',
               border: '1px solid var(--border-dim)',
             }}
           >
@@ -139,21 +138,23 @@ const AppsPage: Component = () => {
                   point rather than another app. */}
               <button
                 type="button"
-                class="group flex flex-col items-center justify-center gap-2 aspect-square rounded-2xl bg-white/[0.03] border border-dashed border-[var(--border-dim)] transition-all duration-200 hover:bg-white/[0.07] hover:-translate-y-0.5 active:scale-[0.98]"
+                class="group flex flex-col items-center justify-center gap-2 aspect-square rounded-2xl bg-[rgba(var(--overlay-rgb),0.03)] border border-dashed border-[var(--border-dim)] transition-all duration-200 hover:bg-[var(--hover-bg)] hover:-translate-y-0.5 active:scale-[0.98]"
                 onClick={() => setView('store')}
               >
                 <span class="w-14 h-14 rounded-2xl bg-pri-10 text-pri flex items-center justify-center">
                   <Icon name="plus" size={26} />
                 </span>
-                <span class="text-xs text-white/75">{t('apps.store.entry')}</span>
+                <span class="text-xs text-[rgba(var(--text-base-rgb),0.75)]">
+                  {t('apps.store.entry')}
+                </span>
               </button>
 
               <For each={installedApps()}>
                 {(app) => (
                   <div
-                    class="group relative flex flex-col items-center justify-center gap-2 aspect-square rounded-2xl bg-white/[0.04] border border-white/[0.06] transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98]"
+                    class="group relative flex flex-col items-center justify-center gap-2 aspect-square rounded-2xl bg-[rgba(var(--overlay-rgb),0.04)] border border-[rgba(var(--border-rgb),0.06)] transition-all duration-200 hover:-translate-y-0.5 active:scale-[0.98]"
                     classList={{
-                      'cursor-pointer hover:bg-white/[0.08]': app.enabled,
+                      'cursor-pointer hover:bg-[var(--hover-bg)]': app.enabled,
                       // A revoked app stays visible (so it can be uninstalled) but cannot run.
                       'opacity-50 cursor-default border-danger/30': !app.enabled,
                     }}
@@ -174,7 +175,7 @@ const AppsPage: Component = () => {
                         <img src={src()} alt="" class="w-14 h-14 rounded-2xl object-contain" />
                       )}
                     </Show>
-                    <span class="text-xs text-white/80 px-2 text-center line-clamp-2">
+                    <span class="text-xs text-[rgba(var(--text-base-rgb),0.8)] px-2 text-center line-clamp-2">
                       {appDisplayName(app, localeSignal())}
                     </span>
                     <span
@@ -186,7 +187,7 @@ const AppsPage: Component = () => {
                     </span>
                     <button
                       type="button"
-                      class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/40 text-white/50 opacity-0 group-hover:opacity-100 hover:text-danger transition-all duration-150 flex items-center justify-center"
+                      class="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/40 text-[color:var(--on-semantic)] opacity-0 group-hover:opacity-100 hover:text-danger transition-all duration-150 flex items-center justify-center"
                       title={t('apps.remove')}
                       onClick={(event) => {
                         event.stopPropagation();
@@ -203,7 +204,7 @@ const AppsPage: Component = () => {
                         class="absolute inset-0 rounded-2xl bg-black/70 backdrop-blur-sm flex flex-col items-center justify-center gap-2 px-2"
                         onClick={(event) => event.stopPropagation()}
                       >
-                        <span class="text-[11px] text-white/80 text-center leading-snug">
+                        <span class="text-[11px] text-[color:var(--on-semantic)] text-center leading-snug">
                           {t('apps.uninstallHint', {
                             name: appDisplayName(app, localeSignal()),
                           })}
@@ -247,7 +248,7 @@ const AppsPage: Component = () => {
               <Show when={app().iconUrl}>
                 {(src) => <img src={src()} alt="" class="w-4 h-4 rounded object-contain" />}
               </Show>
-              <span class="text-xs text-white/75 truncate">
+              <span class="text-xs text-[rgba(var(--text-base-rgb),0.75)] truncate">
                 {appDisplayName(app(), localeSignal())}
               </span>
               <span class="text-[10px]" style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}>

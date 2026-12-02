@@ -129,20 +129,24 @@ export const CloudAccountCard: Component = () => {
       }}
     >
       <div class="flex justify-between items-center mb-5">
-        <h3 class="m-0 text-base text-white">{t('settings.cloud.title')}</h3>
-        <span class="text-xs text-white/45 font-medium">{statusLabel()}</span>
+        <h3 class="m-0 text-base text-[rgb(var(--text-base-rgb))]">{t('settings.cloud.title')}</h3>
+        <span class="text-xs text-[rgba(var(--text-base-rgb),0.45)] font-medium">
+          {statusLabel()}
+        </span>
       </div>
 
-      <div class="flex justify-between items-center py-3 border-b border-white/5">
+      <div class="flex justify-between items-center py-3 border-b border-[rgba(var(--border-rgb),0.05)]">
         <div class="pr-6">
           <span class="block text-[rgba(var(--text-base-rgb),0.93)] text-[14px]">
             {t('settings.cloud.serverUrl')}
           </span>
-          <span class="block text-xs text-white/35 mt-1">{t('settings.cloud.serverUrlHint')}</span>
+          <span class="block text-xs text-[rgba(var(--text-base-rgb),0.35)] mt-1">
+            {t('settings.cloud.serverUrlHint')}
+          </span>
         </div>
         <input
           type="text"
-          class="w-[280px] px-3 py-1.5 rounded-lg text-xs bg-transparent border border-[var(--border-dim)] text-white/85 outline-none transition-colors duration-150 hover:border-[rgba(var(--primary-rgb),0.5)] focus:border-[rgba(var(--primary-rgb),0.5)]"
+          class="w-[280px] px-3 py-1.5 rounded-lg text-xs bg-transparent border border-[var(--border-dim)] text-[rgba(var(--text-base-rgb),0.85)] outline-none transition-colors duration-150 hover:border-[rgba(var(--primary-rgb),0.5)] focus:border-[rgba(var(--primary-rgb),0.5)]"
           placeholder="https://cloud.example.com"
           value={serverUrl()}
           disabled={signedIn() || busy() !== null}
@@ -150,13 +154,13 @@ export const CloudAccountCard: Component = () => {
         />
       </div>
 
-      <div class="flex justify-between items-center py-3 border-b border-white/5">
+      <div class="flex justify-between items-center py-3 border-b border-[rgba(var(--border-rgb),0.05)]">
         <div class="pr-6">
           <span class="block text-[rgba(var(--text-base-rgb),0.93)] text-[14px]">
             {t('settings.cloud.account')}
           </span>
           <Show when={cloudSession().userLogin}>
-            <span class="block text-xs text-white/35 mt-1">
+            <span class="block text-xs text-[rgba(var(--text-base-rgb),0.35)] mt-1">
               {t('settings.cloud.signedInAs', { user: cloudSession().userLogin ?? '' })}
             </span>
           </Show>
@@ -188,11 +192,13 @@ export const CloudAccountCard: Component = () => {
 
       <Show when={prompt()}>
         {(current) => (
-          <div class="py-3 border-b border-white/5">
-            <div class="text-xs text-white/70">
+          <div class="py-3 border-b border-[rgba(var(--border-rgb),0.05)]">
+            <div class="text-xs text-[rgba(var(--text-base-rgb),0.7)]">
               {t('settings.cloud.deviceCode', { code: current().userCode })}
             </div>
-            <div class="text-xs text-white/40 mt-1">{t('settings.cloud.deviceHint')}</div>
+            <div class="text-xs text-[rgba(var(--text-base-rgb),0.4)] mt-1">
+              {t('settings.cloud.deviceHint')}
+            </div>
             <button
               type="button"
               class={`mt-2 ${btnSecondarySm}`}
@@ -205,20 +211,22 @@ export const CloudAccountCard: Component = () => {
       </Show>
 
       <Show when={signedIn() && cloudInvitations().length > 0}>
-        <div class="py-3 border-b border-white/5">
+        <div class="py-3 border-b border-[rgba(var(--border-rgb),0.05)]">
           <div class="text-[rgba(var(--text-base-rgb),0.93)] text-[14px] mb-2">
             {t('settings.cloud.invitations.title')}
           </div>
           <div class="flex flex-col gap-2">
             <For each={cloudInvitations()}>
               {(invitation) => (
-                <div class="flex items-center justify-between gap-3 rounded-lg border border-[var(--border-dim)] bg-white/[0.06] px-3 py-2">
+                <div class="flex items-center justify-between gap-3 rounded-lg border border-[var(--border-dim)] bg-[rgba(var(--overlay-rgb),0.06)] px-3 py-2">
                   <div class="min-w-0">
-                    <div class="text-xs text-white/90 truncate">
+                    <div class="text-xs text-[rgba(var(--text-base-rgb),0.9)] truncate">
                       {invitation.organizationName}
-                      <span class="ml-1.5 text-white/40">({invitation.role})</span>
+                      <span class="ml-1.5 text-[rgba(var(--text-base-rgb),0.4)]">
+                        ({invitation.role})
+                      </span>
                     </div>
-                    <div class="text-[11px] text-white/40 mt-0.5">
+                    <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.4)] mt-0.5">
                       {t('settings.cloud.invitations.expires', {
                         time: invitationExpiresLabel(invitation),
                       })}
@@ -249,13 +257,13 @@ export const CloudAccountCard: Component = () => {
         </div>
       </Show>
 
-      <div class="flex justify-between items-center py-3 border-b border-white/5">
+      <div class="flex justify-between items-center py-3 border-b border-[rgba(var(--border-rgb),0.05)]">
         <div class="pr-6">
           <span class="block text-[rgba(var(--text-base-rgb),0.93)] text-[14px]">
             {t('settings.cloud.workspace')}
           </span>
           <Show when={bound()}>
-            <span class="block text-xs text-white/35 mt-1">
+            <span class="block text-xs text-[rgba(var(--text-base-rgb),0.35)] mt-1">
               {t('settings.cloud.workspaceLocked')}
             </span>
           </Show>
@@ -284,7 +292,7 @@ export const CloudAccountCard: Component = () => {
       </div>
 
       <div class="flex justify-between items-center pt-3">
-        <div class="text-xs text-white/45">
+        <div class="text-xs text-[rgba(var(--text-base-rgb),0.45)]">
           {t('settings.cloud.pending', { count: cloudPending() })}
         </div>
         <div class="flex items-center gap-2">

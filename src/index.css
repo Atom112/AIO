@@ -84,37 +84,39 @@
 
 :root {
   background-color: transparent;
+  color-scheme: light;
 
-  --primary-color: #7c9abf;
-  --primary-rgb: 124, 154, 191;
+  /* Default light scheme: Catppuccin Latte (data lives in core/store/theme-palettes.json). */
+  --primary-color: #7287fd;
+  --primary-rgb: 114, 135, 253;
   --primary-5: color-mix(in srgb, var(--primary-color), transparent 95%);
   --primary-10: color-mix(in srgb, var(--primary-color), transparent 90%);
   --primary-20: color-mix(in srgb, var(--primary-color), transparent 80%);
   --primary-30: color-mix(in srgb, var(--primary-color), transparent 70%);
   --primary-50: color-mix(in srgb, var(--primary-color), transparent 50%);
 
-  --surface-bg: 18, 22, 35;
-  --surface-alt-bg: 22, 26, 40;
-  --text-base-rgb: 255, 255, 255;
-  --border-rgb: 255, 255, 255;
+  --surface-bg: 247, 248, 250;
+  --surface-alt-bg: 230, 233, 239;
+  --text-base-rgb: 46, 47, 63;
+  --border-rgb: 46, 47, 63;
+  --overlay-rgb: 46, 47, 63;
 
-  --border-dim: rgba(255, 255, 255, 0.16);
+  --border-dim: rgba(188, 192, 204, 0.32);
+  --hover-bg: rgba(230, 233, 239, 0.55);
+  --active-bg: rgba(220, 224, 232, 0.75);
+  --on-primary: #ffffff;
+  --on-semantic: #ffffff;
 
-  --acrylic-bg: rgba(var(--surface-bg), 0.72);
-  --acrylic-border: rgba(var(--border-rgb), 0.06);
+  --acrylic-bg: rgba(var(--surface-bg), 0.82);
+  --acrylic-border: var(--border-dim);
   --acrylic-blur: 40px;
   --acrylic-radius: 12px;
 
-  /* ── Popup surfaces (dropdowns, menus, small popovers) ──
-     Light theme: more translucent so the acrylic backdrop reads through;
-     dark theme: more opaque for contrast against the near-black base. */
-  --popup-bg: rgba(var(--surface-bg), 0.62);
+  /* ── Popup surfaces (dropdowns, menus, small popovers) ── */
+  --popup-bg: rgba(var(--surface-bg), 0.94);
   --popup-blur: blur(40px) saturate(160%);
-  /* ── Dialog surfaces (modals over a dim overlay) ──
-     The dialog is a plain translucent tint: the colorful glow comes from the
-     backdrop-filter blurring the REAL main-page background behind the dialog
-     (not a self-drawn copy), so dialogs of any height share the exact same look. */
-  --dialog-bg: rgba(var(--surface-bg), 0.55);
+  /* ── Dialog surfaces (modals over a dim overlay) ── */
+  --dialog-bg: rgba(var(--surface-bg), 0.92);
 
   /* ── Subagent role palette (per-profile identity colors, used by SubagentConversationView) ── */
   --role-explorer-rgb: 100, 149, 237;
@@ -129,12 +131,8 @@
   --role-general-rgb: 186, 104, 200;
   --role-default-rgb: 156, 163, 175;
 
-  /* ── App background (light/default theme): same as VaporGit (four corner glows + #2f2f2f base) ── */
-  --app-bg:
-    radial-gradient(circle at 20% 20%, rgba(120, 113, 255, 0.55) 0, transparent 500px),
-    radial-gradient(circle at 80% 30%, rgba(236, 72, 153, 0.4) 0, transparent 500px),
-    radial-gradient(circle at 60% 80%, rgba(56, 189, 248, 0.35) 0, transparent 500px),
-    radial-gradient(circle at 10% 90%, rgba(255, 113, 200, 0.35) 0, transparent 500px), #2f2f2f;
+  /* Flat palette background; the optional user image is a separate layer. */
+  --app-bg: #eff1f5;
 }
 
 /* App font size: scale ONLY the text tokens (spacing/layout stay fixed). The
@@ -149,26 +147,29 @@
   --text-2xl: calc(1.5rem * var(--app-font-scale));
 }
 
-/* ── Dark mode: CSS variable overrides for surface/text/border ── */
+/* ── Dark mode: default scheme is Catppuccin Mocha; the palette effect overrides these inline. ── */
 [data-theme='dark'] {
-  --surface-bg: 8, 10, 16;
-  --surface-alt-bg: 5, 8, 15;
-  --text-base-rgb: 240, 240, 240;
-  --border-rgb: 240, 240, 240;
-  --border-dim: rgba(240, 240, 240, 0.3);
+  color-scheme: dark;
+
+  --primary-color: #89b4fa;
+  --primary-rgb: 137, 180, 250;
+  --surface-bg: 41, 42, 62;
+  --surface-alt-bg: 49, 50, 68;
+  --text-base-rgb: 225, 230, 248;
+  --border-rgb: 225, 230, 248;
+  --overlay-rgb: 225, 230, 248;
+  --border-dim: rgba(69, 71, 90, 0.22);
+  --hover-bg: rgba(49, 50, 68, 0.55);
+  --active-bg: rgba(69, 71, 90, 0.75);
+  --on-primary: #1e1e2e;
+  --on-semantic: #ffffff;
 
   --acrylic-bg: rgba(var(--surface-bg), 0.85);
-  --acrylic-border: rgba(var(--border-rgb), 0.1);
+  --acrylic-border: var(--border-dim);
+  --popup-bg: rgba(var(--surface-bg), 0.92);
+  --dialog-bg: rgba(var(--surface-bg), 0.92);
 
-  --popup-bg: rgba(var(--surface-bg), 0.82);
-  --dialog-bg: rgba(var(--surface-bg), 0.85);
-
-  /* Same as VaporGit dark (faint four-corner glows + pure black base) */
-  --app-bg:
-    radial-gradient(circle at 20% 20%, rgba(120, 113, 255, 0.06) 0, transparent 500px),
-    radial-gradient(circle at 80% 30%, rgba(236, 72, 153, 0.04) 0, transparent 500px),
-    radial-gradient(circle at 60% 80%, rgba(56, 189, 248, 0.03) 0, transparent 500px),
-    radial-gradient(circle at 10% 90%, rgba(255, 113, 200, 0.03) 0, transparent 500px), #000;
+  --app-bg: #1e1e2e;
 }
 
 /* ── Graceful degradation: engines without backdrop-filter (old WebKitGTK) get
@@ -726,7 +727,8 @@
 
 html,
 body {
-  @apply m-0 h-full overflow-hidden font-sans antialiased text-white/[0.87];
+  @apply m-0 h-full overflow-hidden font-sans antialiased;
+  color: rgba(var(--text-base-rgb), 0.87);
 }
 
 [data-theme-changing] *,
@@ -797,26 +799,14 @@ body {
    ══════════════════════════════════════════════ */
 
 @layer components {
-  /* Active-state inner glow for sidebar rows (projects/topics): themed
-     inset glow inside the row, marking the selected state on top of the
-     untouched resting border/background. Two stops: a brighter edge halo
-     and a deeper, softer spread reaching further toward the row center.
-     active-glow-sm is the same look scaled to the 28px child-topic rows:
-     large blurs on a small stadium-shaped box die out at the row center,
-     leaving a bright ring that appears to cut off around the text. */
+  /* Selected-state marker for sidebar rows (projects/topics/tools/rooms).
+     shadcn-style: no glow, no left accent bar — just a soft primary tint on
+     the flat row; -sm is the compact child-row variant sharing the same look. */
   .active-glow {
-    box-shadow:
-      inset 0 0 12px rgba(var(--primary-rgb), 0.22),
-      inset 0 0 60px rgba(var(--primary-rgb), 0.1);
+    background: rgba(var(--primary-rgb), 0.14);
   }
-
-  /* active-glow-sm: 28px child-topic rows. Two stacked inset layers are two
-     independent falloff curves; on a small box the halo layer dies mid-row,
-     so brightness stepped down a cliff (bright edge -> sudden drop -> darkest
-     center). A single larger-blur layer fades edge-to-center as one uniform
-     gaussian — no ledges. */
   .active-glow-sm {
-    box-shadow: inset 0 0 30px rgba(var(--primary-rgb), 0.18);
+    background: rgba(var(--primary-rgb), 0.14);
   }
 
   .code-body pre {
@@ -860,22 +850,112 @@ body {
    in-flow absolute menu would paint under later sibling cards. The surface is
    deliberately near-opaque: blur alone over text underneath reads as "no blur"
    (achromatic content blurs into a barely-changed wash). */
+/* Shared popup-menu surface, modeled on shadcn/ui DropdownMenu: solid palette
+   surface, subtle border, small radius and a compact shadow. Palette tokens own
+   every color, so light and dark menus follow the selected scheme. */
+.menu-surface {
+  background: rgb(var(--surface-bg)) !important;
+  color: rgba(var(--text-base-rgb), 0.92);
+  border: 1px solid var(--border-dim) !important;
+  border-radius: 8px !important;
+  box-shadow:
+    0 10px 24px rgba(0, 0, 0, 0.16),
+    0 1px 2px rgba(0, 0, 0, 0.08) !important;
+  backdrop-filter: none !important;
+}
+
 .dropdown-menu {
-  background: rgba(var(--surface-bg), 0.92);
-  backdrop-filter: var(--popup-blur);
-  border: 1px solid var(--border-dim);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
-  /* Animate appearance only. Position/size are rewritten every frame while
-     scrolling; transitioning them would make the menu lag behind the trigger.
-     Tailwind v4 uses the individual translate/scale properties. */
   transition:
     opacity 150ms ease-out,
     translate 150ms ease-out,
     scale 150ms ease-out;
 }
 
-[data-theme='dark'] .dropdown-menu {
-  background: rgba(var(--surface-bg), 0.96);
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: rgba(var(--text-base-rgb), 0.86);
+  font-size: 0.8rem;
+  line-height: 1.25;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.menu-item:hover,
+.menu-item:focus-visible {
+  background: var(--hover-bg);
+  color: rgb(var(--text-base-rgb));
+  outline: none;
+}
+
+.menu-item[aria-selected='true'],
+.menu-item-selected {
+  background: rgba(var(--primary-rgb), 0.12);
+  color: rgb(var(--primary-rgb));
+}
+
+.menu-item[aria-selected='true']:hover,
+.menu-item-selected:hover {
+  background: rgba(var(--primary-rgb), 0.16);
+  color: rgb(var(--primary-rgb));
+}
+
+.menu-item[disabled],
+.menu-item[aria-disabled='true'] {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.menu-item-danger {
+  color: var(--color-danger);
+}
+
+.menu-item-danger:hover,
+.menu-item-danger:focus-visible {
+  background: color-mix(in srgb, var(--color-danger) 12%, transparent);
+  color: var(--color-danger);
+}
+
+.menu-label {
+  padding: 6px 8px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: rgba(var(--text-base-rgb), 0.45);
+}
+
+.menu-separator {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--border-dim);
+}
+
+/* Selected rows keep their active tint while hovered. The hover background is a
+   utility-layer rule, so this unlayered rule intentionally wins over it; hovering
+   an already-selected row must never make it look unselected. */
+.active-glow:hover {
+  background: rgba(var(--primary-rgb), 0.18);
+  color: rgb(var(--text-base-rgb));
+}
+.active-glow-sm:hover {
+  background: rgba(var(--primary-rgb), 0.18);
+  color: rgba(var(--text-base-rgb), 0.9);
+}
+
+/* Provider catalogs can contain 200+ rows. Skip layout/paint for rows outside the
+   settings viewport so the left-panel width transition stays smooth. */
+.provider-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 59px;
 }
 
 /* ── Theme-aware text colors (use in place of text-white/XX) ── */
@@ -897,18 +977,28 @@ body {
   background-color: rgba(var(--surface-bg), 0.5);
 }
 
-/* ── App background layer (user-customized solid / gradient / image, light mode only) ──
-   Rendered by Layout above the default `--app-bg` of `.app-container`; the inline
-   style carries the fill (or image) plus the alpha, so the default gradient shows
-   through when the user lowers the opacity. Decorative only: never hit-tested. */
-.app-bg-layer {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background-position: center;
-  background-size: cover;
-  background-repeat: no-repeat;
+/* ── App container corners ──
+   Rounded 12px at rest; square when maximized (.maximized, toggled by Layout's
+   windowMaximized signal). A maximized frameless window fills the work area —
+   rounded corners would show the desktop through the transparent window. The
+   override must live here rather than as a Tailwind `rounded-none` class: in the
+   generated CSS `rounded-xl` sorts AFTER `rounded-none`, so equal-specificity
+   utility classes would silently lose to it. */
+.app-container {
+  border-radius: 12px;
+}
+.app-container.maximized {
+  border-radius: 0;
+}
+
+/* Screenshot preview is always a dark share card (also used for PNG export), so it
+   keeps light text tokens even when the app itself is in a light palette. */
+.share-shot {
+  --text-base-rgb: 240, 240, 240;
+  --border-rgb: 240, 240, 240;
+  --border-dim: rgba(240, 240, 240, 0.12);
+  --primary-rgb: 137, 180, 250;
+  --primary-color: #89b4fa;
 }
 
 /* ══════════════════════════════════════════════
@@ -1005,12 +1095,14 @@ input[type='number']::-webkit-inner-spin-button {
 
 .markdown-body h1 {
   font-size: 1.5em;
-  @apply border-b border-white/[0.06] pb-[0.3em];
+  @apply border-b pb-[0.3em];
+  border-color: rgba(var(--overlay-rgb), 0.06);
 }
 
 .markdown-body h2 {
   font-size: 1.3em;
-  @apply border-b border-white/[0.06] pb-[0.25em];
+  @apply border-b pb-[0.25em];
+  border-color: rgba(var(--overlay-rgb), 0.06);
 }
 
 .markdown-body h3 {
@@ -1047,7 +1139,9 @@ input[type='number']::-webkit-inner-spin-button {
 .markdown-body blockquote {
   margin: 0.6em 0;
   padding: 0.4em 1em;
-  @apply rounded-r-md bg-white/[0.03] text-white/60;
+  @apply rounded-r-md;
+  background: rgba(var(--overlay-rgb), 0.03);
+  color: rgba(var(--text-base-rgb), 0.6);
   border-left: 3px solid rgba(var(--primary-rgb), 0.3);
 }
 
@@ -1075,11 +1169,14 @@ input[type='number']::-webkit-inner-spin-button {
 
 .markdown-body hr {
   margin: 1.2em 0;
-  @apply border-0 h-[1px] bg-white/[0.08];
+  @apply border-0 h-[1px];
+  background: rgba(var(--overlay-rgb), 0.08);
 }
 
 .markdown-body code:not(pre code) {
-  @apply bg-white/[0.08] px-[0.4em] py-[0.15em] rounded text-[0.9em] text-white/90;
+  @apply px-[0.4em] py-[0.15em] rounded text-[0.9em];
+  background: rgba(var(--overlay-rgb), 0.08);
+  color: rgba(var(--text-base-rgb), 0.9);
   font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
 }
 
@@ -1127,14 +1224,16 @@ input[type='number']::-webkit-inner-spin-button {
 }
 
 .markdown-body th {
-  @apply font-semibold text-white/90 text-left px-3 py-2 whitespace-nowrap;
+  @apply font-semibold text-left px-3 py-2 whitespace-nowrap;
+  color: rgba(var(--text-base-rgb), 0.9);
   border: 0;
   border-right: 1px solid rgba(var(--text-base-rgb), 0.1);
   border-bottom: 1px solid rgba(var(--text-base-rgb), 0.12);
 }
 
 .markdown-body td {
-  @apply px-3 py-[7px] text-white/80;
+  @apply px-3 py-[7px];
+  color: rgba(var(--text-base-rgb), 0.8);
   border: 0;
   border-right: 1px solid rgba(var(--text-base-rgb), 0.07);
   border-bottom: 1px solid rgba(var(--text-base-rgb), 0.07);
@@ -1154,7 +1253,7 @@ input[type='number']::-webkit-inner-spin-button {
 }
 
 .markdown-body tbody tr:nth-child(even) {
-  @apply bg-white/[0.02];
+  background: rgba(var(--overlay-rgb), 0.02);
 }
 
 .markdown-body tbody tr:hover {
@@ -1162,7 +1261,7 @@ input[type='number']::-webkit-inner-spin-button {
 }
 
 .markdown-body tfoot {
-  @apply bg-white/[0.03];
+  background: rgba(var(--overlay-rgb), 0.03);
 }
 
 /* Mermaid: placeholder carries the raw source; the diagram is filled after a
@@ -1210,7 +1309,8 @@ input[type='number']::-webkit-inner-spin-button {
 }
 
 .markdown-body caption {
-  @apply px-2 py-[6px] text-white/50 text-[0.85em] caption-bottom;
+  @apply px-2 py-[6px] text-[0.85em] caption-bottom;
+  color: rgba(var(--text-base-rgb), 0.5);
 }
 
 .markdown-body img.aio-chat-image {
@@ -1262,66 +1362,96 @@ input[type='number']::-webkit-inner-spin-button {
 }
 
 /* ══════════════════════════════════════════════
-   Dark mode: boost Tailwind border-white opacity
-   Tailwind compiles these as color-mix() with
-   fixed alpha — dark backgrounds need higher alpha
-   ══════════════════════════════════════════════ */
-[data-theme='dark'] .border-white\/5 {
-  border-color: rgba(240, 240, 240, 0.3) !important;
-}
-[data-theme='dark'] .border-white\/10 {
-  border-color: rgba(240, 240, 240, 0.3) !important;
-}
-[data-theme='dark'] .border-white\/15 {
-  border-color: rgba(240, 240, 240, 0.3) !important;
-}
-[data-theme='dark'] .border-white\/20 {
-  border-color: rgba(240, 240, 240, 0.3) !important;
-}
-[data-theme='dark'] .border-white\/\[0\.04\] {
-  border-color: rgba(240, 240, 240, 0.3) !important;
-}
-[data-theme='dark'] .border-white\/\[0\.05\] {
-  border-color: rgba(240, 240, 240, 0.3) !important;
-}
-[data-theme='dark'] .border-white\/\[0\.06\] {
-  border-color: rgba(240, 240, 240, 0.3) !important;
-}
-[data-theme='dark'] .border-white\/\[0\.08\] {
-  border-color: rgba(240, 240, 240, 0.3) !important;
-}
-[data-theme='dark'] .border-white\/\[0\.15\] {
-  border-color: rgba(240, 240, 240, 0.3) !important;
+   VSCode-style editor tabs (chat right main) ──
+   The strip stays transparent so the user's background color/theme shows through
+   (same surface as the sidebar). The page gets a faint light lift; the active tab
+   uses the exact same lift so the tab and the page are one continuous surface and
+   the concave fillets never show an alpha seam. */
+:root {
+  --tabs-bar-bg: transparent;
+  --tabs-page-bg: rgba(var(--text-base-rgb), 0.035);
 }
 
-/* ── Light mode: brighten main-page borders (parallel to the dark-mode boost; dark mode unchanged) ── */
-[data-theme='light'] .border-white\/5 {
-  border-color: rgba(255, 255, 255, 0.16) !important;
+.chat-tab-active {
+  background: var(--tabs-page-bg);
+  /* Connected tab: rounded top corners; the bottom edge is flush with the page. */
+  border-radius: 8px 8px 0 0;
 }
-[data-theme='light'] .border-white\/10 {
-  border-color: rgba(255, 255, 255, 0.21) !important;
+
+/* Bottom inner (concave) corners, traced exactly as:
+   horizontal divider -> CCW 90° up into the tab's side -> vertical -> ...
+   Each 8px square is the page colour; the quarter disk at its far top corner is
+   masked OUT, leaving the thin crescent that joins the divider and the tab side
+   with matching tangents (no kink at either end). */
+.chat-tab-active::before,
+.chat-tab-active::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: 8px;
+  height: 8px;
+  background: var(--tabs-page-bg);
+  pointer-events: none;
 }
-[data-theme='light'] .border-white\/15 {
-  border-color: rgba(255, 255, 255, 0.28) !important;
+
+.chat-tab-active::before {
+  right: 100%;
+  /* Hide the quarter disk at the square's TOP-LEFT, keep the thin crescent near
+     the tab/page junction: the tangent is horizontal at the divider and vertical
+     at the tab side (horizontal -> CCW 90deg -> vertical). */
+  -webkit-mask-image: radial-gradient(circle at 0 0, transparent 0 7.5px, #000 8px);
+  mask-image: radial-gradient(circle at 0 0, transparent 0 7.5px, #000 8px);
 }
-[data-theme='light'] .border-white\/20 {
-  border-color: rgba(255, 255, 255, 0.34) !important;
+
+.chat-tab-active::after {
+  left: 100%;
+  -webkit-mask-image: radial-gradient(circle at 100% 0, transparent 0 7.5px, #000 8px);
+  mask-image: radial-gradient(circle at 100% 0, transparent 0 7.5px, #000 8px);
 }
-[data-theme='light'] .border-white\/\[0\.03\] {
-  border-color: rgba(255, 255, 255, 0.11) !important;
+
+/* Hover preview of an inactive tab: exact same connected surface as the active
+   tab (top radius + bottom concave crescents), only the text colour stays muted. */
+.chat-tab-hover {
+  border-radius: 8px 8px 0 0;
 }
-[data-theme='light'] .border-white\/\[0\.04\] {
-  border-color: rgba(255, 255, 255, 0.14) !important;
+
+.chat-tab-hover::before,
+.chat-tab-hover::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  width: 8px;
+  height: 8px;
+  background: transparent;
+  pointer-events: none;
 }
-[data-theme='light'] .border-white\/\[0\.05\] {
-  border-color: rgba(255, 255, 255, 0.15) !important;
+
+.chat-tab-hover::before {
+  right: 100%;
+  -webkit-mask-image: radial-gradient(circle at 0 0, transparent 0 7.5px, #000 8px);
+  mask-image: radial-gradient(circle at 0 0, transparent 0 7.5px, #000 8px);
 }
-[data-theme='light'] .border-white\/\[0\.06\] {
-  border-color: rgba(255, 255, 255, 0.17) !important;
+
+.chat-tab-hover::after {
+  left: 100%;
+  -webkit-mask-image: radial-gradient(circle at 100% 0, transparent 0 7.5px, #000 8px);
+  mask-image: radial-gradient(circle at 100% 0, transparent 0 7.5px, #000 8px);
 }
-[data-theme='light'] .border-white\/\[0\.08\] {
-  border-color: rgba(255, 255, 255, 0.19) !important;
+
+.chat-tab-hover:hover {
+  background: var(--tabs-page-bg);
 }
-[data-theme='light'] .border-white\/\[0\.15\] {
-  border-color: rgba(255, 255, 255, 0.3) !important;
+
+.chat-tab-hover:hover::before,
+.chat-tab-hover:hover::after {
+  background: var(--tabs-page-bg);
+}
+
+/* Tab strip: horizontal scrolling without a visible scrollbar (VSCode-like). */
+.tab-strip-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.tab-strip-scroll::-webkit-scrollbar {
+  display: none;
 }

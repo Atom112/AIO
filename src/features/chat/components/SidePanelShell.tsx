@@ -3,9 +3,10 @@
  * @description Right-hand side panel chrome of the chat page: width, padding,
  * divider, drag handle, collapse toggle and the scrollable content area.
  *
- * Extracted from TopicSidebar so the topic list and the file-diff viewer share one
- * persistent shell — switching tabs only swaps the content while the width animates
- * (the shell keeps `transition: all 0.3s` unless a resize drag is in progress).
+ * The right-hand panel is diff-only now (topics live in the left sidebar); the shell
+ * exists while a file-diff tab is open. Switching tabs only swaps the content while
+ * the width animates (the shell keeps `transition: all 0.3s` unless a resize drag
+ * is in progress).
  */
 import { JSX, Show } from 'solid-js';
 import Icon from '../../../shared/components/Icon';
@@ -16,7 +17,7 @@ interface SidePanelShellProps {
   width: number;
   isCollapsed: boolean;
   isResizing: boolean;
-  /** 'hover' (topic list, historical behavior) or 'always' (diff viewer) scrollbar. */
+  /** 'hover' or 'always' (diff viewer) scrollbar. */
   scrollMode?: 'hover' | 'always';
   onResize: (e: MouseEvent) => void;
   onToggle: (e: MouseEvent) => void;
@@ -41,7 +42,7 @@ const SidePanelShell = (props: SidePanelShellProps) => {
         <span
           aria-hidden="true"
           class="absolute top-0 bottom-0 w-px pointer-events-none"
-          style={{ left: '-0.5px', background: 'rgba(var(--text-base-rgb),0.12)' }}
+          style={{ left: '-0.5px', background: 'rgba(var(--text-base-rgb),0.07)' }}
         />
       </Show>
 
@@ -57,7 +58,7 @@ const SidePanelShell = (props: SidePanelShellProps) => {
             color: 'rgba(var(--text-base-rgb),0.6)',
             'box-shadow': '0 2px 8px rgba(0,0,0,0.3)',
           }}
-          title={props.isCollapsed ? t('chat.expandTopics') : t('chat.collapseTopics')}
+          title={props.isCollapsed ? t('chat.sidePanel.expand') : t('chat.sidePanel.collapse')}
           onClick={(e) => {
             e.stopPropagation();
             props.onToggle(e);

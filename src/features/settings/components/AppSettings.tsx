@@ -1,13 +1,4 @@
-import {
-  Component,
-  createEffect,
-  createMemo,
-  createSignal,
-  For,
-  onCleanup,
-  onMount,
-  Show,
-} from 'solid-js';
+import { Component, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { openSafeUrl } from '../../../core/utils/safeUrl';
 import FeedbackSection from './FeedbackSection';
 import {
@@ -17,29 +8,21 @@ import {
 } from '../../../core/api/config';
 import { checkAppUpdate, type CheckUpdateResult } from '../../../core/api/update';
 import {
-  setThemeColor,
-  themeColor,
   isDarkMode,
   setIsDarkMode,
   setAppUpdateAvailable,
   setAppUpdateInfo,
   setAppUpdateDismissed,
-  appBackground,
-  updateAppBackground,
-  resetAppBackground,
-  loadColorEditTarget,
-  persistColorEditTarget,
-  colorTargetsForKind,
-  resolveColorTarget,
-  primaryColorTargetForKind,
   appFont,
   persistAppFont,
   appFontStack,
   appFontSize,
   persistAppFontSize,
+  choosePalette,
+  THEME_PALETTES,
+  selectedPalette,
   type AppFontSize,
-  type AppBackgroundKind,
-  type ColorEditTarget,
+  type ThemeMode,
 } from '../../../core/store/store';
 import {
   getRegisteredCommands,
@@ -57,18 +40,13 @@ import {
   type CommandAction,
 } from '../../../core/shortcuts';
 import { getVersion } from '@tauri-apps/api/app';
-import { convertFileSrc } from '@tauri-apps/api/core';
-import { open } from '@tauri-apps/plugin-dialog';
-import { saveAppBackground, deleteAppBackground } from '../../../core/api/appearance';
 import { listInstalledFonts } from '../../../core/api/fonts';
-import ColorPickerPanel from './ColorPickerPanel';
 import Icon from '../../../shared/components/Icon';
 import NumberInput from '../../../shared/components/NumberInput';
 import Switch from '../../../shared/components/Switch';
 import Dropdown from '../../../shared/components/Dropdown';
 import StopSlider from '../../../shared/components/StopSlider';
 import {
-  btnDangerOutline,
   btnIcon,
   btnPrimaryOutline,
   btnSecondary,
@@ -77,20 +55,12 @@ import {
   tabActive,
   tabInactive,
 } from '../../../shared/components/buttonStyles';
-import { locale, setLocale, t, type Locale, type TranslationKey } from '../../../core/i18n';
+import { locale, setLocale, t, type Locale } from '../../../core/i18n';
 
 /**
  * Structured result returned by the backend check_app_update (mirrors src-tauri/src/commands/update.rs)
  * The `kind` field acts as the tag; the frontend shows a different hint per kind
  */
-
-/** Labels of the color targets offered by the shared picker (order follows the store helper). */
-const COLOR_TARGET_LABEL_KEYS: Record<ColorEditTarget, TranslationKey> = {
-  theme: 'app.theme.title',
-  solid: 'app.background.backgroundColor',
-  gradientStart: 'app.background.startColor',
-  gradientEnd: 'app.background.endColor',
-};
 
 /**
  * App settings page component
@@ -115,18 +85,8 @@ const AppSettings: Component = () => {
   } | null>(null); // Conflict confirmation dialog state
   const [resetAllConfirm, setResetAllConfirm] = createSignal(false); // Reset-all confirmation state
 
-  // ---- App background (light mode) state ----
-  const [backgroundError, setBackgroundError] = createSignal(''); // Last image save/delete failure
-  const backgroundKinds: { kind: AppBackgroundKind; labelKey: TranslationKey }[] = [
-    { kind: 'default', labelKey: 'app.background.default' },
-    { kind: 'solid', labelKey: 'app.background.solid' },
-    { kind: 'gradient', labelKey: 'app.background.gradient' },
-    { kind: 'image', labelKey: 'app.background.image' },
-  ];
-  const backgroundSliderTrack = {
-    background:
-      'linear-gradient(to right, rgba(var(--text-base-rgb), 0.08), rgba(var(--text-base-rgb), 0.4))',
-  };
+  // ---- Appearance state ----
+  const paletteMode = (): ThemeMode => (isDarkMode() ? 'dark' : 'light');
 
   // ---- App font state ----
   const [installedFonts, setInstalledFonts] = createSignal<string[]>([]);
@@ -165,55 +125,6 @@ const AppSettings: Component = () => {
       setFontsLoading(false);
     }
   };
-
-  // ---- Shared color picker target (theme color or one of the background colors) ----
-  const [colorTarget, setColorTarget] = createSignal<ColorEditTarget>(loadColorEditTarget());
-  const colorTargetOptions = createMemo(() =>
-    colorTargetsForKind(appBackground().kind).map((id) => ({
-      id,
-      labelKey: COLOR_TARGET_LABEL_KEYS[id],
-    })),
-  );
-  /** Currently edited color (drives the picker's ring/sliders/hex). */
-  const targetColor = () => {
-    switch (colorTarget()) {
-      case 'solid':
-        return appBackground().solidColor;
-      case 'gradientStart':
-        return appBackground().gradientStart;
-      case 'gradientEnd':
-        return appBackground().gradientEnd;
-      default:
-        return themeColor();
-    }
-  };
-  /** Persist a color into whichever domain owns the active target. */
-  const applyTargetColor = (hex: string) => {
-    switch (colorTarget()) {
-      case 'solid':
-        updateAppBackground({ solidColor: hex });
-        break;
-      case 'gradientStart':
-        updateAppBackground({ gradientStart: hex });
-        break;
-      case 'gradientEnd':
-        updateAppBackground({ gradientEnd: hex });
-        break;
-      default:
-        setThemeColor(hex);
-    }
-  };
-  const selectColorTarget = (target: ColorEditTarget) => {
-    setColorTarget(target);
-    persistColorEditTarget(target);
-  };
-  // Switching the background kind can remove the active target (e.g. gradient-only
-  // colors after switching to solid); fall back to the kind's primary target so the
-  // picker always shows a color the current settings actually own.
-  createEffect(() => {
-    const resolved = resolveColorTarget(appBackground().kind, colorTarget());
-    if (resolved !== colorTarget()) selectColorTarget(resolved);
-  });
 
   let recordingCleanup: (() => void) | null = null; // Recording-mode cleanup function
 
@@ -267,60 +178,6 @@ const AppSettings: Component = () => {
       console.warn('Failed to load app config:', e);
     }
   });
-
-  /**
-   * Pick an image through the native dialog, copy it into app data and switch the
-   * background to it. The previously stored copy (if any) is deleted best-effort.
-   */
-  const chooseBackgroundImage = async () => {
-    try {
-      const picked = await open({
-        multiple: false,
-        directory: false,
-        filters: [
-          { name: t('app.background.imageFilter'), extensions: ['png', 'jpg', 'jpeg', 'webp'] },
-        ],
-      });
-      if (typeof picked !== 'string') return;
-      const previous = appBackground().imagePath;
-      const stored = await saveAppBackground(picked);
-      updateAppBackground({ kind: 'image', imagePath: stored });
-      if (previous && previous !== stored) {
-        void deleteAppBackground(previous).catch((e) =>
-          console.error('delete_app_background failed:', e),
-        );
-      }
-      setBackgroundError('');
-    } catch (e) {
-      setBackgroundError(String(e));
-    }
-  };
-
-  /** Drop the stored image, then fall back to the built-in background. */
-  const clearBackgroundImage = async () => {
-    const current = appBackground().imagePath;
-    if (current) {
-      try {
-        await deleteAppBackground(current);
-      } catch (e) {
-        console.error('delete_app_background failed:', e);
-      }
-    }
-    updateAppBackground({ imagePath: null, kind: 'default' });
-    setBackgroundError('');
-  };
-
-  /** Reset every background setting (removing the stored image first). */
-  const resetBackground = () => {
-    const current = appBackground().imagePath;
-    if (current) {
-      void deleteAppBackground(current).catch((e) =>
-        console.error('delete_app_background failed:', e),
-      );
-    }
-    resetAppBackground();
-    setBackgroundError('');
-  };
 
   /**
    * Manual update check: calls backend check_app_update, then updates toast state and button hint from the structured result
@@ -519,9 +376,11 @@ const AppSettings: Component = () => {
         }}
       >
         <div class="flex justify-between items-center mb-5">
-          <h3 class="m-0 text-base text-white">{t('app.status.title')}</h3>
+          <h3 class="m-0 text-base text-[rgb(var(--text-base-rgb))]">{t('app.status.title')}</h3>
           <div class="flex items-center gap-2">
-            <span class="text-xs text-white/45 font-medium">{t('app.status.version')}:</span>
+            <span class="text-xs text-[rgba(var(--text-base-rgb),0.45)] font-medium">
+              {t('app.status.version')}:
+            </span>
             <div
               class="text-base font-bold px-2.5 py-0.5 rounded-full font-mono whitespace-nowrap"
               style={{
@@ -535,7 +394,7 @@ const AppSettings: Component = () => {
           </div>
         </div>
 
-        <div class="flex justify-between items-center py-3 border-b border-white/5">
+        <div class="flex justify-between items-center py-3 border-b border-[rgba(var(--border-rgb),0.05)]">
           <div class="pr-6">
             <span class="block text-[rgba(var(--text-base-rgb),0.93)] text-[14px]">
               {t('app.language.title')}
@@ -550,33 +409,7 @@ const AppSettings: Component = () => {
           />
         </div>
 
-        <div class="flex justify-between items-center py-3 border-b border-white/5">
-          <div class="pr-6">
-            <span class="block text-[rgba(var(--text-base-rgb),0.93)] text-[14px]">
-              {t('app.darkMode.title')}
-            </span>
-          </div>
-          <div class="flex rounded-md border border-white/10 overflow-hidden">
-            <button
-              type="button"
-              class={btnTabXs}
-              classList={{ [tabActive]: !isDarkMode(), [tabInactive]: isDarkMode() }}
-              onClick={() => setIsDarkMode(false)}
-            >
-              {t('app.darkMode.off')}
-            </button>
-            <button
-              type="button"
-              class={btnTabXs}
-              classList={{ [tabActive]: isDarkMode(), [tabInactive]: !isDarkMode() }}
-              onClick={() => setIsDarkMode(true)}
-            >
-              {t('app.darkMode.on')}
-            </button>
-          </div>
-        </div>
-
-        <div class="flex justify-between items-center py-3 border-b border-white/5">
+        <div class="flex justify-between items-center py-3 border-b border-[rgba(var(--border-rgb),0.05)]">
           <div>
             <span class="block text-[rgba(var(--text-base-rgb),0.93)] text-[14px]">
               {t('app.autoStart.title')}
@@ -602,7 +435,7 @@ const AppSettings: Component = () => {
           />
         </div>
 
-        <div class="flex justify-between items-center py-3 border-b border-white/5">
+        <div class="flex justify-between items-center py-3 border-b border-[rgba(var(--border-rgb),0.05)]">
           <div class="pr-6">
             <span class="block text-[rgba(var(--text-base-rgb),0.93)] text-[14px]">
               {t('app.closeBehavior.title')}
@@ -631,12 +464,14 @@ const AppSettings: Component = () => {
           />
         </div>
 
-        <div class="flex justify-between items-center py-3 border-b border-white/5">
+        <div class="flex justify-between items-center py-3 border-b border-[rgba(var(--border-rgb),0.05)]">
           <div>
             <span class="block text-[rgba(var(--text-base-rgb),0.93)] text-[14px]">
               {t('app.maxToolRounds.title')}
             </span>
-            <p class="text-xs text-white/35 mt-1">{t('app.maxToolRounds.description')}</p>
+            <p class="text-xs text-[rgba(var(--text-base-rgb),0.35)] mt-1">
+              {t('app.maxToolRounds.description')}
+            </p>
           </div>
 
           <NumberInput
@@ -660,12 +495,14 @@ const AppSettings: Component = () => {
           />
         </div>
 
-        <div class="flex justify-between items-center py-3 border-b border-white/5">
+        <div class="flex justify-between items-center py-3 border-b border-[rgba(var(--border-rgb),0.05)]">
           <div>
             <span class="block text-[rgba(var(--text-base-rgb),0.93)] text-[14px]">
               {t('app.maxConcurrentSubagents.title')}
             </span>
-            <p class="text-xs text-white/35 mt-1">{t('app.maxConcurrentSubagents.description')}</p>
+            <p class="text-xs text-[rgba(var(--text-base-rgb),0.35)] mt-1">
+              {t('app.maxConcurrentSubagents.description')}
+            </p>
           </div>
 
           <NumberInput
@@ -689,7 +526,7 @@ const AppSettings: Component = () => {
           />
         </div>
 
-        <div class="flex justify-between items-center py-3 border-b border-white/5">
+        <div class="flex justify-between items-center py-3 border-b border-[rgba(var(--border-rgb),0.05)]">
           <div>
             <span class="block text-[rgba(var(--text-base-rgb),0.93)] text-[14px]">
               {t('app.openSource.title')}
@@ -748,9 +585,9 @@ const AppSettings: Component = () => {
         </div>
       </div>
 
-      {/* App background (custom layer, light mode only) + shared color picker */}
+      {/* Appearance: light/dark mode and one curated palette. */}
       <div
-        class="bg-[rgb(255_255_255/0.04)] rounded-xl p-6 animate-row-in"
+        class="bg-[rgba(var(--overlay-rgb),0.04)] rounded-xl p-6 animate-row-in"
         style={{
           'backdrop-filter': 'blur(var(--acrylic-blur))',
           border: '1px solid var(--acrylic-border)',
@@ -759,128 +596,110 @@ const AppSettings: Component = () => {
         }}
       >
         <div class="flex justify-between items-center mb-5">
-          <h3 class="m-0 text-base text-white">{t('app.background.title')}</h3>
-          <Show when={isDarkMode()}>
-            <span class="text-[11px] text-white/40">{t('app.background.lightOnly')}</span>
-          </Show>
+          <h3 class="m-0 text-base text-[rgb(var(--text-base-rgb))]">
+            {t('app.appearance.title')}
+          </h3>
         </div>
 
-        <div class="flex flex-col gap-4">
-          <div class="flex items-center gap-1 p-1 rounded-lg bg-white/[0.04] border border-white/10 w-fit">
-            <For each={backgroundKinds}>
-              {(option) => (
-                <button
-                  class={`${btnTabXs} ${appBackground().kind === option.kind ? tabActive : tabInactive}`}
-                  onClick={() => {
-                    if (appBackground().kind === option.kind) return;
-                    updateAppBackground({ kind: option.kind });
-                    // Switching the settings content also switches what the picker edits.
-                    selectColorTarget(primaryColorTargetForKind(option.kind));
-                  }}
-                >
-                  {t(option.labelKey)}
-                </button>
-              )}
-            </For>
-          </div>
-
-          <div class="flex flex-col gap-3">
-            <div class="flex items-center gap-1 p-1 rounded-lg bg-white/[0.04] border border-white/10 w-fit">
-              <For each={colorTargetOptions()}>
-                {(option) => (
-                  <button
-                    class={`${btnTabXs} ${colorTarget() === option.id ? tabActive : tabInactive}`}
-                    onClick={() => selectColorTarget(option.id)}
-                  >
-                    {t(option.labelKey)}
-                  </button>
-                )}
-              </For>
-            </div>
-            <ColorPickerPanel value={targetColor()} onChange={applyTargetColor} />
-          </div>
-
-          <Show when={appBackground().kind === 'gradient'}>
-            <div class="flex items-center gap-3">
-              <span class="text-[12px] text-white/50 w-[64px]">{t('app.background.angle')}</span>
-              <input
-                type="range"
-                min="0"
-                max="360"
-                step="15"
-                value={appBackground().gradientAngle}
-                class="flex-1"
-                style={backgroundSliderTrack}
-                onInput={(e) =>
-                  updateAppBackground({ gradientAngle: parseInt(e.currentTarget.value, 10) })
-                }
-              />
-              <span class="font-mono text-[12px] text-white/70 w-[42px] text-right">
-                {`${appBackground().gradientAngle}°`}
-              </span>
-            </div>
-          </Show>
-
-          <Show when={appBackground().kind === 'image'}>
-            <div class="flex items-center gap-3">
-              <Show when={appBackground().imagePath}>
-                {(path) => (
-                  <img
-                    src={convertFileSrc(path())}
-                    alt=""
-                    class="w-24 h-12 object-cover rounded-lg border border-white/10"
-                  />
-                )}
-              </Show>
-              <button class={btnSecondarySm} onClick={chooseBackgroundImage}>
-                {appBackground().imagePath
-                  ? t('app.background.changeImage')
-                  : t('app.background.chooseImage')}
+        <div class="flex flex-col gap-5">
+          <div class="flex items-center justify-between gap-4">
+            <span class="text-[13px] text-[rgba(var(--text-base-rgb),0.75)]">
+              {t('app.darkMode.title')}
+            </span>
+            <div class="flex rounded-md border border-[rgba(var(--border-rgb),0.1)] overflow-hidden">
+              <button
+                type="button"
+                class={btnTabXs}
+                classList={{ [tabActive]: !isDarkMode(), [tabInactive]: isDarkMode() }}
+                onClick={() => setIsDarkMode(false)}
+              >
+                {t('app.darkMode.off')}
               </button>
-              <Show when={appBackground().imagePath}>
-                <button class={btnDangerOutline} onClick={clearBackgroundImage}>
-                  {t('app.background.clearImage')}
-                </button>
-              </Show>
+              <button
+                type="button"
+                class={btnTabXs}
+                classList={{ [tabActive]: isDarkMode(), [tabInactive]: !isDarkMode() }}
+                onClick={() => setIsDarkMode(true)}
+              >
+                {t('app.darkMode.on')}
+              </button>
             </div>
-          </Show>
-
-          <Show when={appBackground().kind !== 'default'}>
-            <div class="flex items-center gap-3">
-              <span class="text-[12px] text-white/50 w-[64px]">{t('app.background.opacity')}</span>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                value={appBackground().opacity}
-                class="flex-1"
-                style={backgroundSliderTrack}
-                onInput={(e) =>
-                  updateAppBackground({ opacity: parseInt(e.currentTarget.value, 10) })
-                }
-              />
-              <span class="font-mono text-[12px] text-white/70 w-[42px] text-right">
-                {`${appBackground().opacity}%`}
-              </span>
-            </div>
-          </Show>
-
-          <Show when={backgroundError()}>
-            <div class="text-[11px] text-danger break-all">{backgroundError()}</div>
-          </Show>
+          </div>
 
           <div>
-            <button class={btnSecondarySm} onClick={resetBackground}>
-              <Icon name="refresh" size={12} />
-              <span>{t('app.background.reset')}</span>
-            </button>
+            <div class="text-[12px] text-[rgba(var(--text-base-rgb),0.45)] mb-1">
+              {t('app.palette.title')}
+            </div>
+            <div class="flex flex-col">
+              <For each={THEME_PALETTES[paletteMode()]}>
+                {(palette) => {
+                  const isSelected = () => selectedPalette(paletteMode()).id === palette.id;
+                  return (
+                    <button
+                      type="button"
+                      class="group flex items-center gap-3 py-2.5 border-b border-[var(--border-dim)] last:border-b-0 cursor-pointer text-left transition-colors"
+                      classList={{
+                        'hover:bg-[var(--hover-bg)]': !isSelected(),
+                        'bg-[rgba(var(--primary-rgb),0.08)]': isSelected(),
+                      }}
+                      aria-pressed={isSelected()}
+                      onClick={() => choosePalette(paletteMode(), palette.id)}
+                    >
+                      <span class="flex items-center gap-1.5 shrink-0">
+                        <span
+                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                          style={{ background: palette.background }}
+                        />
+                        <span
+                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                          style={{ background: palette.surface }}
+                        />
+                        <span
+                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                          style={{ background: palette.border }}
+                        />
+                        <span
+                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                          style={{ background: palette.text }}
+                        />
+                        <span
+                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                          style={{ background: palette.primary }}
+                        />
+                        <span
+                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                          style={{ background: palette.hover }}
+                        />
+                        <span
+                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                          style={{ background: palette.active }}
+                        />
+                      </span>
+                      <span
+                        class="flex-1 min-w-0 truncate text-[13px] transition-colors duration-150"
+                        style={{
+                          color: isSelected()
+                            ? 'rgb(var(--primary-rgb))'
+                            : 'rgba(var(--text-base-rgb), 0.8)',
+                        }}
+                      >
+                        {palette.name}
+                      </span>
+                      <Show when={isSelected()}>
+                        <Icon name="check" size={14} class="text-pri shrink-0" />
+                      </Show>
+                    </button>
+                  );
+                }}
+              </For>
+            </div>
           </div>
         </div>
       </div>
 
       {/* App font */}
       <div
-        class="bg-[rgb(255_255_255/0.04)] rounded-xl p-6 animate-row-in"
+        class="bg-[rgba(var(--overlay-rgb),0.04)] rounded-xl p-6 animate-row-in"
         style={{
           'backdrop-filter': 'blur(var(--acrylic-blur))',
           border: '1px solid var(--acrylic-border)',
@@ -889,7 +708,7 @@ const AppSettings: Component = () => {
         }}
       >
         <div class="flex justify-between items-center mb-5">
-          <h3 class="m-0 text-base text-white">{t('app.font.title')}</h3>
+          <h3 class="m-0 text-base text-[rgb(var(--text-base-rgb))]">{t('app.font.title')}</h3>
           <button
             class={btnSecondarySm}
             disabled={fontsLoading()}
@@ -920,10 +739,12 @@ const AppSettings: Component = () => {
               />
             </div>
           </div>
-          <div class="rounded-lg border border-white/10 bg-white/[0.03] px-4 py-3">
-            <span class="block text-[12px] text-white/40 mb-1">{t('app.font.previewLabel')}</span>
+          <div class="rounded-lg border border-[rgba(var(--border-rgb),0.1)] bg-[rgba(var(--overlay-rgb),0.03)] px-4 py-3">
+            <span class="block text-[12px] text-[rgba(var(--text-base-rgb),0.4)] mb-1">
+              {t('app.font.previewLabel')}
+            </span>
             <div
-              class="text-white/80 truncate"
+              class="text-[rgba(var(--text-base-rgb),0.8)] truncate"
               style={{
                 'font-family': appFontStack(appFont()) || undefined,
                 'font-size': 'calc(15px * var(--app-font-scale))',
@@ -936,14 +757,16 @@ const AppSettings: Component = () => {
             <div class="text-[11px] text-danger break-all">{fontScanError()}</div>
           </Show>
           <Show when={!fontsLoading() && installedFonts().length === 0 && !fontScanError()}>
-            <div class="text-[11px] text-white/35">{t('app.font.empty')}</div>
+            <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.35)]">
+              {t('app.font.empty')}
+            </div>
           </Show>
         </div>
       </div>
 
       {/* Shortcut settings panel */}
       <div
-        class="bg-[rgb(255_255_255/0.04)] rounded-xl p-6 animate-row-in"
+        class="bg-[rgba(var(--overlay-rgb),0.04)] rounded-xl p-6 animate-row-in"
         style={{
           'backdrop-filter': 'blur(var(--acrylic-blur))',
           border: '1px solid var(--acrylic-border)',
@@ -953,7 +776,9 @@ const AppSettings: Component = () => {
       >
         <div class="flex justify-between items-center mb-5">
           <div>
-            <h3 class="m-0 text-base text-white">{t('app.shortcuts.title')}</h3>
+            <h3 class="m-0 text-base text-[rgb(var(--text-base-rgb))]">
+              {t('app.shortcuts.title')}
+            </h3>
           </div>
           <button
             class={btnSecondarySm}
@@ -972,11 +797,11 @@ const AppSettings: Component = () => {
             onClick={() => setResetAllConfirm(false)}
           >
             <div
-              class="rounded-xl px-6 py-5 max-w-[380px] bg-[rgba(var(--surface-alt-bg),0.97)] border border-white/[0.08] shadow-[0_12px_40px_rgba(0,0,0,0.5)]"
+              class="rounded-xl px-6 py-5 max-w-[380px] bg-[rgba(var(--surface-alt-bg),0.97)] border border-[rgba(var(--border-rgb),0.08)] shadow-[0_12px_40px_rgba(0,0,0,0.5)]"
               style={{ animation: 'command-palette-slide-in 0.15s cubic-bezier(0.16, 1, 0.3, 1)' }}
               onClick={(e) => e.stopPropagation()}
             >
-              <p class="text-[13px] text-white/75 leading-[1.5] m-0 mb-4">
+              <p class="text-[13px] text-[rgba(var(--text-base-rgb),0.75)] leading-[1.5] m-0 mb-4">
                 {t('app.shortcuts.resetMessage')}
               </p>
               <div class="flex justify-end gap-2">
@@ -1004,11 +829,11 @@ const AppSettings: Component = () => {
             onClick={handleConflictCancel}
           >
             <div
-              class="rounded-xl px-6 py-5 max-w-[380px] bg-[rgba(var(--surface-alt-bg),0.97)] border border-white/[0.08] shadow-[0_12px_40px_rgba(0,0,0,0.5)]"
+              class="rounded-xl px-6 py-5 max-w-[380px] bg-[rgba(var(--surface-alt-bg),0.97)] border border-[rgba(var(--border-rgb),0.08)] shadow-[0_12px_40px_rgba(0,0,0,0.5)]"
               style={{ animation: 'command-palette-slide-in 0.15s cubic-bezier(0.16, 1, 0.3, 1)' }}
               onClick={(e) => e.stopPropagation()}
             >
-              <p class="text-[13px] text-white/75 leading-[1.5] m-0 mb-4">
+              <p class="text-[13px] text-[rgba(var(--text-base-rgb),0.75)] leading-[1.5] m-0 mb-4">
                 {t('app.shortcuts.conflictMessage', {
                   keys: conflictDialog()!.newKeys,
                   action: (() => {
@@ -1037,7 +862,7 @@ const AppSettings: Component = () => {
         <For each={groupedCommands()}>
           {(group) => (
             <div class="mb-4 last:mb-0">
-              <div class="text-xs font-medium mb-2 uppercase tracking-wider text-white/30">
+              <div class="text-xs font-medium mb-2 uppercase tracking-wider text-[rgba(var(--text-base-rgb),0.3)]">
                 {group.label}
               </div>
               <For each={group.items}>
@@ -1047,18 +872,12 @@ const AppSettings: Component = () => {
                   const isRecording = () => recordingActionId() === cmd.id;
 
                   return (
-                    <div
-                      class="flex items-center justify-between py-2.5 px-3 rounded-lg transition-colors duration-150 mb-[4px] last:mb-0"
-                      style={{
-                        background: 'rgba(var(--text-base-rgb), 0.02)',
-                        border: '1px solid var(--border-dim)',
-                      }}
-                    >
+                    <div class="flex items-center justify-between py-2.5 px-1 border-b border-[rgba(var(--border-rgb),0.06)] last:border-b-0">
                       <div class="flex-1 min-w-0 mr-4">
-                        <span class="block text-[13px] text-white/85 font-medium">
+                        <span class="block text-[13px] text-[rgba(var(--text-base-rgb),0.85)] font-medium">
                           {getCommandDisplayLabel(cmd)}
                         </span>
-                        <span class="block text-[11px] text-white/40 mt-0.5 leading-relaxed">
+                        <span class="block text-[11px] text-[rgba(var(--text-base-rgb),0.4)] mt-0.5 leading-relaxed">
                           {getCommandDisplayDescription(cmd)}
                         </span>
                       </div>
@@ -1066,7 +885,7 @@ const AppSettings: Component = () => {
                         {/* Shortcut badge (data-shortcut-badge is the FE-02 anchor used by the onDocClick selector) */}
                         <div
                           data-shortcut-badge=""
-                          class={`inline-flex items-center px-2.5 py-1 rounded-md cursor-pointer transition-all duration-150 select-none bg-white/[0.04] border border-white/[0.06] min-w-[70px] justify-center hover:bg-white/[0.07] hover:border-white/[0.1]${isRecording() ? ' recording' : ''}${modified() ? ' modified' : ''}`}
+                          class={`inline-flex items-center px-2.5 py-1 rounded-md cursor-pointer transition-all duration-150 select-none bg-[rgba(var(--overlay-rgb),0.04)] border border-[rgba(var(--border-rgb),0.06)] min-w-[70px] justify-center hover:bg-[var(--hover-bg)] hover:border-[rgba(var(--border-rgb),0.1)]${isRecording() ? ' recording' : ''}${modified() ? ' modified' : ''}`}
                           onClick={() => {
                             if (isRecording()) {
                               stopRecording();
@@ -1092,12 +911,12 @@ const AppSettings: Component = () => {
                             <Show
                               when={keys()}
                               fallback={
-                                <span class="text-[11px] text-white/25 italic">
+                                <span class="text-[11px] text-[rgba(var(--text-base-rgb),0.25)] italic">
                                   {t('app.shortcuts.unset')}
                                 </span>
                               }
                             >
-                              <span class="text-xs font-medium text-white/70 tracking-[0.02em]">
+                              <span class="text-xs font-medium text-[rgba(var(--text-base-rgb),0.7)] tracking-[0.02em]">
                                 {formatShortcutForDisplay(keys())}
                               </span>
                             </Show>
@@ -1107,7 +926,10 @@ const AppSettings: Component = () => {
                         {/* Reset button (shown only when modified) */}
                         <Show when={modified()}>
                           <button
-                            class={'w-[22px] h-[22px] text-white/30 hover:text-white/60 ' + btnIcon}
+                            class={
+                              'w-[22px] h-[22px] text-[rgba(var(--text-base-rgb),0.3)] hover:text-[rgba(var(--text-base-rgb),0.6)] ' +
+                              btnIcon
+                            }
                             onClick={(e) => {
                               e.stopPropagation();
                               resetShortcutBinding(cmd.id);

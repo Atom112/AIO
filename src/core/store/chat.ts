@@ -34,9 +34,9 @@ import {
   selectedModel,
 } from './models';
 import { currentProjectId, projects } from './project';
-import { isDarkMode, themeColor } from './ui-prefs';
+import { isDarkMode } from './ui-prefs';
+import { applyPalette, selectedPalette } from './theme-palettes';
 import { selectAutoStartIds } from '../utils/mcp';
-import { t } from '../i18n';
 export interface DatasState {
   /** All assistants, including their topics and message trees */
   assistants: Assistant[];
@@ -438,19 +438,16 @@ export const endCompaction = (topicId: string) => {
  * Trigger regeneration of a topic title (manual entry point).
  * Used by the "Regenerate title" context-menu button.
  * Behavior:
- *   1. Validate the topic exists and is not the default topic (default topics are never renamed)
+ *   1. Validate the topic exists
  *   2. Reset `renamed = false` so a later checkAndRename can proceed
  *   3. Persist to the backend
  *   4. Notify ChatPage via the pendingRenameRequest signal to perform the actual LLM call
- * @returns Whether the request was issued (false for the default or a missing topic)
+ * @returns Whether the request was issued (false when the topic is missing)
  */
 export const requestRenameTopic = (asstId: string, topicId: string): boolean => {
   const asst = datas.assistants.find((a: any) => a.id === asstId);
   const topic = asst?.topics.find((t: Topic) => t.id === topicId);
   if (!asst || !topic) return false;
-  // The default topic (first entry in each assistant's topic list) never takes part in auto-rename
-  if (asst.topics[0]?.id === topic.id) return false;
-
   // Reset the flag so checkAndRename can proceed
   setDatas(
     'assistants',
@@ -481,59 +478,20 @@ export const deleteAssistantFile = async (id: string) => {
   }
 };
 
-// Watch theme color changes and sync them to CSS variables and localStorage
+// Apply the selected palette (background, surfaces, text, borders and interaction
+// colors) together with the active light/dark mode. One effect owns every token so
+// a scheme switch can never leave a stale half-theme behind.
 createEffect(() => {
-  const color = themeColor();
-  // Set a flag to globally disable transitions so the theme color switch is instant, without animation
+  const mode = isDarkMode() ? 'dark' : 'light';
+  const palette = selectedPalette(mode);
+  // Set a flag to globally disable transitions so a scheme switch is instant.
   document.documentElement.setAttribute('data-theme-changing', '');
-  document.documentElement.style.setProperty('--primary-color', color);
-  // Sync RGB components for use by rgba(var(--primary-rgb), 0.xx)
-  const r = parseInt(color.slice(1, 3), 16);
-  const g = parseInt(color.slice(3, 5), 16);
-  const b = parseInt(color.slice(5, 7), 16);
-  if (!isNaN(r) && !isNaN(g) && !isNaN(b)) {
-    document.documentElement.style.setProperty('--primary-rgb', `${r}, ${g}, ${b}`);
+  applyPalette(palette, document.documentElement);
+  try {
+    localStorage.setItem('dark-mode', String(mode === 'dark'));
+  } catch {
+    // Restricted storage: the session still reflects the selected mode.
   }
-  localStorage.setItem('theme-color', color);
-  // Remove the flag on the next frame to restore normal transition animations
-  requestAnimationFrame(() => {
-    requestAnimationFrame(() => {
-      document.documentElement.removeAttribute('data-theme-changing');
-    });
-  });
-});
-
-// Sync dark mode to the HTML data-theme attribute and inject the border brightness fix
-createEffect(() => {
-  const dark = isDarkMode();
-  document.documentElement.setAttribute('data-theme-changing', '');
-  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-  localStorage.setItem('dark-mode', String(dark));
-
-  // Dynamically inject/remove the dark-mode border brightness styles (injected at runtime for highest priority)
-  const STYLE_ID = 'aio-dark-border-fix';
-  if (dark) {
-    if (!document.getElementById(STYLE_ID)) {
-      const el = document.createElement('style');
-      el.id = STYLE_ID;
-      el.textContent = [
-        '[data-theme="dark"] .border-white\\/5{--tw-border-opacity:1;border-color:rgba(240,240,240,0.3)!important}',
-        '[data-theme="dark"] .border-white\\/10{--tw-border-opacity:1;border-color:rgba(240,240,240,0.3)!important}',
-        '[data-theme="dark"] .border-white\\/15{--tw-border-opacity:1;border-color:rgba(240,240,240,0.3)!important}',
-        '[data-theme="dark"] .border-white\\/20{--tw-border-opacity:1;border-color:rgba(240,240,240,0.3)!important}',
-        '[data-theme="dark"] .border-white\\/\\[0\\.04\\]{border-color:rgba(240,240,240,0.3)!important}',
-        '[data-theme="dark"] .border-white\\/\\[0\\.05\\]{border-color:rgba(240,240,240,0.3)!important}',
-        '[data-theme="dark"] .border-white\\/\\[0\\.06\\]{border-color:rgba(240,240,240,0.3)!important}',
-        '[data-theme="dark"] .border-white\\/\\[0\\.08\\]{border-color:rgba(240,240,240,0.3)!important}',
-        '[data-theme="dark"] .border-white\\/\\[0\\.15\\]{border-color:rgba(240,240,240,0.3)!important}',
-      ].join('');
-      document.head.appendChild(el);
-    }
-  } else {
-    const el = document.getElementById(STYLE_ID);
-    if (el) el.remove();
-  }
-
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       document.documentElement.removeAttribute('data-theme-changing');
@@ -634,16 +592,7 @@ export const ensureProjectAssistant = async (projectId: string): Promise<string>
       projectId,
       mcpServerIds: ['__aio-filesystem__'],
       skillIds: [],
-      topics: [
-        {
-          id: Date.now().toString(),
-          // M1 (i18n): 历史硬编码中文会随英文界面落库显示；与 ChatPage 的默认话题
-          // 创建路径对齐，走 t()（键 chat.defaultTopic 双语均有）。
-          name: t('chat.defaultTopic'),
-          history: [],
-          summary: '',
-        },
-      ],
+      topics: [], // topics are created lazily on the first send
     };
     setDatas('assistants', (prev) => [...prev, asst!]);
     await saveSingleAssistantToBackend(asst.id);

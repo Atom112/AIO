@@ -165,7 +165,7 @@ const HarnessChatInterface: Component<HarnessChatInterfaceProps> = (props) => {
         when={hasTopic()}
         fallback={
           <div class="flex-grow flex items-center justify-center min-h-0">
-            <div class="text-center text-xs text-white/35 max-w-[420px] leading-5">
+            <div class="text-center text-xs text-[rgba(var(--text-base-rgb),0.35)] max-w-[420px] leading-5">
               {tool() ? t('harness.chat.noTopic') : t('harness.chat.selectTool')}
               <Show when={!tool() || !workspace()}>
                 <div class="mt-2">
@@ -210,7 +210,7 @@ const HarnessChatInterface: Component<HarnessChatInterfaceProps> = (props) => {
                 <Icon name="alert-triangle" size={12} class="shrink-0 mt-[1px]" />
                 <span class="break-all flex-1">{currentHarnessTurnError()}</span>
                 <button
-                  class="shrink-0 text-white/30 hover:text-white/70 transition-colors cursor-pointer border-none bg-transparent p-0"
+                  class="shrink-0 text-[rgba(var(--text-base-rgb),0.3)] hover:text-[rgba(var(--text-base-rgb),0.7)] transition-colors cursor-pointer border-none bg-transparent p-0"
                   title={t('common.close')}
                   onClick={dismissError}
                 >
@@ -285,7 +285,10 @@ const HarnessChatInterface: Component<HarnessChatInterfaceProps> = (props) => {
           {/* Input container (chat page's rounded-xl dark tint box) */}
           <div
             class="rounded-xl box-border flex flex-col gap-[10px] mt-[3px] p-[10px] transition-all duration-200 w-full"
-            style={{ background: 'rgba(0,0,0,0.25)', border: '1px solid var(--border-dim)' }}
+            style={{
+              background: 'rgba(var(--overlay-rgb),0.05)',
+              border: '1px solid var(--border-dim)',
+            }}
           >
             <SlashHighlightedTextarea
               value={props.inputMessage}
@@ -320,7 +323,9 @@ const HarnessChatInterface: Component<HarnessChatInterfaceProps> = (props) => {
                 {/* Send / stop: the chat page's morphing control */}
                 <button
                   class={`flex items-center justify-center border-none rounded-lg cursor-pointer h-8 w-8 transition-all duration-100 hover:opacity-90 hover:scale-105 active:scale-95 ${
-                    props.isBusy ? 'bg-[var(--color-danger)] text-white' : 'text-white'
+                    props.isBusy
+                      ? 'bg-[var(--color-danger)] text-[rgb(var(--text-base-rgb))]'
+                      : 'text-[rgb(var(--text-base-rgb))]'
                   }`}
                   style={!props.isBusy ? { background: 'rgba(var(--primary-rgb),0.3)' } : {}}
                   onClick={() => (props.isBusy ? props.onStop() : props.onSend())}

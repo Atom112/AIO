@@ -1,8 +1,8 @@
 /**
  * @file SidePanelTabs.tsx
  * @description Tab row of the chat right-hand panel: opened file diffs (positional
- * labels "文件1", "文件2", ...) plus the topic list. Renders nothing while no diff
- * tab is open so the panel keeps its original single-purpose look.
+ * labels "文件1", "文件2", ...). Topics live in the left sidebar, so the panel is
+ * diff-only and renders nothing while no diff tab is open.
  */
 import { For, Show } from 'solid-js';
 import Icon from '../../../shared/components/Icon';
@@ -13,7 +13,7 @@ import {
   diffPanelTabs,
   setActiveSidePanelTab,
 } from '../../../core/store/store';
-import { btnTabXs, tabActive, tabInactive } from '../../../shared/components/buttonStyles';
+import { tabActive, tabInactive } from '../../../shared/components/buttonStyles';
 
 const SidePanelTabs = () => {
   return (
@@ -48,13 +48,6 @@ const SidePanelTabs = () => {
             </div>
           )}
         </For>
-        <button
-          type="button"
-          class={`${btnTabXs} shrink-0 ${activeSidePanelTab() === 'topics' ? tabActive : tabInactive}`}
-          onClick={() => setActiveSidePanelTab('topics')}
-        >
-          {t('chat.sidePanel.topics')}
-        </button>
       </div>
     </Show>
   );

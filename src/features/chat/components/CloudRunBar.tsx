@@ -71,9 +71,9 @@ export const CloudRunBar: Component<CloudRunBarProps> = (props) => {
           }
         >
           {(current) => (
-            <div class="flex flex-col gap-1.5 px-3 py-2 rounded-lg border border-[var(--border-dim)] bg-white/[0.04] text-xs">
+            <div class="flex flex-col gap-1.5 px-3 py-2 rounded-lg border border-[var(--border-dim)] bg-[rgba(var(--overlay-rgb),0.04)] text-xs">
               <div class="flex items-center justify-between gap-2">
-                <span class="text-white/70">
+                <span class="text-[rgba(var(--text-base-rgb),0.7)]">
                   {t('chat.cloud.run.status', { status: current().status })}
                 </span>
                 <div class="flex items-center gap-1.5">
@@ -106,7 +106,7 @@ export const CloudRunBar: Component<CloudRunBarProps> = (props) => {
               </div>
 
               <Show when={current().text.length > 0}>
-                <div class="text-white/85 whitespace-pre-wrap max-h-40 overflow-auto">
+                <div class="text-[rgba(var(--text-base-rgb),0.85)] whitespace-pre-wrap max-h-40 overflow-auto">
                   {current().text}
                 </div>
               </Show>
@@ -120,7 +120,7 @@ export const CloudRunBar: Component<CloudRunBarProps> = (props) => {
                   <For each={current().approvals}>
                     {(approval) => (
                       <div class="flex items-center justify-between gap-2 rounded-md border border-[var(--border-dim)] px-2 py-1.5">
-                        <span class="text-white/70">
+                        <span class="text-[rgba(var(--text-base-rgb),0.7)]">
                           {t('chat.cloud.run.approval', { tool: approval.toolName })}
                         </span>
                         <div class="flex items-center gap-1.5">
@@ -148,7 +148,7 @@ export const CloudRunBar: Component<CloudRunBarProps> = (props) => {
               </Show>
 
               <Show when={!active() && current().status === 'succeeded'}>
-                <div class="text-white/45">{t('chat.cloud.run.hint')}</div>
+                <div class="text-[rgba(var(--text-base-rgb),0.45)]">{t('chat.cloud.run.hint')}</div>
               </Show>
             </div>
           )}

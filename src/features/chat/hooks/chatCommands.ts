@@ -13,6 +13,8 @@ import { t } from '../../../core/i18n';
 import { savePanelCollapsed } from '../../../core/store/layout';
 import { persistReasoningLevel, persistWebSearch } from '../../../core/store/ui-prefs';
 import {
+  openSettingsTab,
+  setSettingsTabActive,
   setDatas as storeSetDatas,
   beginCompaction,
   endCompaction,
@@ -30,8 +32,6 @@ export interface ChatCommandDeps {
   setLeftCollapsed: (collapsed: boolean) => void;
   isRightCollapsed: () => boolean;
   setIsRightCollapsed: (v: boolean) => void;
-  rightPanelWidth: () => number;
-  setRightPanelWidth: (v: number) => void;
   // Topic / project
   addTopic: () => Promise<void>;
   setShowProjectCreateModal: (v: boolean) => void;
@@ -68,8 +68,6 @@ export function registerChatCommands(deps: ChatCommandDeps): string[] {
     setLeftCollapsed,
     isRightCollapsed,
     setIsRightCollapsed,
-    rightPanelWidth,
-    setRightPanelWidth,
     addTopic,
     setShowProjectCreateModal,
     switchToChat,
@@ -105,7 +103,6 @@ export function registerChatCommands(deps: ChatCommandDeps): string[] {
       const newState = !isRightCollapsed();
       setIsRightCollapsed(newState);
       savePanelCollapsed('right', newState);
-      if (!newState && rightPanelWidth() < 5) setRightPanelWidth(18);
     },
   });
 
@@ -203,13 +200,14 @@ export function registerChatCommands(deps: ChatCommandDeps): string[] {
   const cmdGoSettings = registerCommand({
     id: 'go-to-settings',
     handler: () => {
-      navigate('/settings/app');
+      openSettingsTab({ section: 'app' });
     },
   });
 
   const cmdGoChat = registerCommand({
     id: 'go-to-chat',
     handler: () => {
+      setSettingsTabActive(false);
       navigate('/chat');
     },
   });
@@ -341,7 +339,7 @@ export function registerChatCommands(deps: ChatCommandDeps): string[] {
   const cmdSlashSettings = registerCommand({
     id: 'slash-settings',
     handler: () => {
-      navigate('/settings/app');
+      openSettingsTab({ section: 'app' });
     },
   });
 

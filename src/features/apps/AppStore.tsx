@@ -273,7 +273,7 @@ const AppStore: Component<{ onClose: () => void; onOpenApp: (appId: string) => v
       </div>
 
       <Show when={!detail() && configOpen()}>
-        <div class="mb-2 mx-1 rounded-lg border border-[var(--border-dim)] bg-white/[0.03] p-3 flex flex-col gap-2">
+        <div class="mb-2 mx-1 rounded-lg border border-[var(--border-dim)] bg-[rgba(var(--overlay-rgb),0.03)] p-3 flex flex-col gap-2">
           <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
             {registryStatus().configured
               ? t('registry.updated', {
@@ -340,7 +340,7 @@ const AppStore: Component<{ onClose: () => void; onOpenApp: (appId: string) => v
 
       <Show when={appsError()}>
         {(message) => (
-          <div class="mb-2 mx-1 rounded-lg border border-danger/40 bg-white/[0.04] px-3 py-2 text-xs text-danger">
+          <div class="mb-2 mx-1 rounded-lg border border-danger/40 bg-[rgba(var(--overlay-rgb),0.04)] px-3 py-2 text-xs text-danger">
             {`${t('apps.installFailed')}: ${message()}`}
           </div>
         )}
@@ -364,7 +364,7 @@ const AppStore: Component<{ onClose: () => void; onOpenApp: (appId: string) => v
                   )}
                 </Show>
                 <div class="min-w-0 flex-1">
-                  <div class="text-base font-semibold text-white/85 truncate">
+                  <div class="text-base font-semibold text-[rgba(var(--text-base-rgb),0.85)] truncate">
                     {localized(entry().name, localeSignal()) || entry().id}
                   </div>
                   <div
@@ -373,7 +373,7 @@ const AppStore: Component<{ onClose: () => void; onOpenApp: (appId: string) => v
                   >
                     {`${entry().id} · ${t('apps.version', { version: entry().version })} · ${entry().source}`}
                   </div>
-                  <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-[11px] text-white/55">
+                  <div class="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 text-[11px] text-[rgba(var(--text-base-rgb),0.55)]">
                     <Show when={entry().author}>
                       {(author) => <span>{`${t('apps.detail.author')}: ${author()}`}</span>}
                     </Show>
@@ -403,7 +403,7 @@ const AppStore: Component<{ onClose: () => void; onOpenApp: (appId: string) => v
                   }
                 >
                   {(text) => (
-                    <div class="text-xs text-white/70 whitespace-pre-wrap leading-relaxed">
+                    <div class="text-xs text-[rgba(var(--text-base-rgb),0.7)] whitespace-pre-wrap leading-relaxed">
                       {text()}
                     </div>
                   )}
@@ -421,7 +421,7 @@ const AppStore: Component<{ onClose: () => void; onOpenApp: (appId: string) => v
                   <div class="flex flex-wrap gap-1">
                     <For each={entry().tags}>
                       {(tag) => (
-                        <span class="text-[10px] rounded px-1.5 py-0.5 bg-white/[0.06] text-white/60">
+                        <span class="text-[10px] rounded px-1.5 py-0.5 bg-[rgba(var(--overlay-rgb),0.06)] text-[rgba(var(--text-base-rgb),0.6)]">
                           {tag}
                         </span>
                       )}
@@ -447,7 +447,7 @@ const AppStore: Component<{ onClose: () => void; onOpenApp: (appId: string) => v
                         <img
                           src={shot}
                           alt=""
-                          class="w-full rounded-lg border border-[var(--border-dim)] object-cover bg-black/20"
+                          class="w-full rounded-lg border border-[var(--border-dim)] object-cover bg-[rgba(var(--overlay-rgb),0.06)]"
                         />
                       )}
                     </For>
@@ -462,7 +462,7 @@ const AppStore: Component<{ onClose: () => void; onOpenApp: (appId: string) => v
                 <div class="flex flex-wrap gap-1">
                   <For each={entry().capabilities}>
                     {(capability) => (
-                      <span class="text-[10px] rounded px-1.5 py-0.5 bg-white/[0.06] text-white/60">
+                      <span class="text-[10px] rounded px-1.5 py-0.5 bg-[rgba(var(--overlay-rgb),0.06)] text-[rgba(var(--text-base-rgb),0.6)]">
                         {capability}
                       </span>
                     )}
@@ -481,7 +481,7 @@ const AppStore: Component<{ onClose: () => void; onOpenApp: (appId: string) => v
                   <div class="flex flex-col gap-0.5 max-h-[160px] overflow-y-auto">
                     <For each={audit()}>
                       {(row) => (
-                        <div class="flex items-center gap-2 text-[10px] font-mono text-white/50">
+                        <div class="flex items-center gap-2 text-[10px] font-mono text-[rgba(var(--text-base-rgb),0.5)]">
                           <span class={row.ok ? 'text-success' : 'text-danger'}>
                             {row.ok ? 'ok' : 'fail'}
                           </span>
@@ -535,7 +535,7 @@ const AppStore: Component<{ onClose: () => void; onOpenApp: (appId: string) => v
               <For each={entries()}>
                 {(entry) => (
                   <div
-                    class="flex flex-col gap-2 rounded-xl border border-[var(--border-dim)] bg-white/[0.03] p-3 cursor-pointer transition-all duration-200 hover:bg-white/[0.06]"
+                    class="flex flex-col gap-2 rounded-xl border border-[var(--border-dim)] bg-[rgba(var(--overlay-rgb),0.03)] p-3 cursor-pointer transition-all duration-200 hover:bg-[var(--hover-bg)]"
                     classList={{ 'border-danger/40': entry.revoked }}
                     onClick={() => setDetailKey(entry.key)}
                   >
@@ -557,7 +557,7 @@ const AppStore: Component<{ onClose: () => void; onOpenApp: (appId: string) => v
                         )}
                       </Show>
                       <div class="min-w-0 flex-1">
-                        <div class="text-[0.9rem] text-white/80 truncate">
+                        <div class="text-[0.9rem] text-[rgba(var(--text-base-rgb),0.8)] truncate">
                           {localized(entry.name, localeSignal()) || entry.id}
                         </div>
                         <div
@@ -568,18 +568,22 @@ const AppStore: Component<{ onClose: () => void; onOpenApp: (appId: string) => v
                         </div>
                       </div>
                       <Show when={entry.revoked}>
-                        <span class="text-[10px] rounded px-1 py-px bg-white/[0.06] text-danger shrink-0">
+                        <span class="text-[10px] rounded px-1 py-px bg-[rgba(var(--overlay-rgb),0.06)] text-danger shrink-0">
                           {t('apps.disabled')}
                         </span>
                       </Show>
                     </div>
                     <Show when={localized(entry.description, localeSignal())}>
-                      {(text) => <div class="text-[11px] text-white/55 line-clamp-2">{text()}</div>}
+                      {(text) => (
+                        <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.55)] line-clamp-2">
+                          {text()}
+                        </div>
+                      )}
                     </Show>
                     <div class="flex flex-wrap gap-1">
                       <For each={entry.capabilities}>
                         {(capability) => (
-                          <span class="text-[10px] rounded px-1 py-px bg-white/[0.06] text-white/55">
+                          <span class="text-[10px] rounded px-1 py-px bg-[rgba(var(--overlay-rgb),0.06)] text-[rgba(var(--text-base-rgb),0.55)]">
                             {capability}
                           </span>
                         )}

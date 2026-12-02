@@ -6,7 +6,7 @@
  * - Old mode (no agentSteps): legacy-data fallback, shows the reasoning + interimContent + toolCalls blocks
  *
  * Interaction:
- * - Running steps: auto-expanded with a pulsing left border
+ * - Running steps: auto-expanded with a pulsing icon/opacity
  * - Completed steps: collapsed by default (header only), click to expand individually
  * - Outer toggle button: collapse / expand the whole step list
  */
@@ -68,6 +68,19 @@ const STEP_CONFIG: Record<AgentStep['type'], { icon: IconName; borderColor: stri
   content: { icon: 'document', borderColor: 'rgba(156,163,175,0.35)' },
   subagent: { icon: 'sparkles', borderColor: 'rgba(140,120,220,0.55)' },
 };
+
+/** Rail color of a tool-call step (also used by the legacy flat fallback). */
+function getToolBorderColor(state?: string): string {
+  if (state === 'error') return 'rgba(224,85,85,0.55)';
+  if (state === 'success' || state === 'complete') return 'rgba(76,175,144,0.55)';
+  return 'rgba(240,160,64,0.55)';
+}
+
+function getStepBorderColor(step: AgentStep): string {
+  if (step.type === 'subagent') return STEP_CONFIG[step.type].borderColor;
+  if (step.type !== 'tool_call') return STEP_CONFIG[step.type].borderColor;
+  return getToolBorderColor(step.status);
+}
 
 function stepTypeLabel(type: AgentStep['type']): string {
   switch (type) {
@@ -138,13 +151,6 @@ function getRoundQueue(roundKey: string): RoundRenderQueue {
   return q;
 }
 
-function getStepBorderColor(step: AgentStep): string {
-  if (step.type === 'subagent') return STEP_CONFIG[step.type].borderColor;
-  if (step.type !== 'tool_call') return STEP_CONFIG[step.type].borderColor;
-  if (step.status === 'running') return 'rgba(240,160,64,0.55)';
-  if (step.status === 'error') return 'rgba(224,85,85,0.55)';
-  return 'rgba(76,175,144,0.55)';
-}
 function formatDuration(ms: number): string {
   if (ms < 50) return '0.1s';
   const seconds = ms / 1000;
@@ -266,7 +272,7 @@ const StepCard: Component<{
   return (
     <div
       ref={entranceRef}
-      class="rounded-md overflow-hidden bg-white/[0.015] border border-white/[0.04] hover:bg-white/[0.03]"
+      class="overflow-hidden"
       classList={{
         'is-running': props.step.status === 'running',
         'is-error': props.step.status === 'error',
@@ -275,7 +281,7 @@ const StepCard: Component<{
       style={{
         '--step-border-color': getStepBorderColor(props.step),
         'border-left': `2px solid var(--step-border-color, var(--border-dim))`,
-        transition: 'border-color 0.3s, background 0.2s',
+        transition: 'border-color 0.3s',
         // Offscreen cards skip layout/paint entirely: the step list scrolls inside
         // a 620px box but a revealed round can hold hundreds of cards, and laying
         // all of them out per frame was the expansion cost. Same pattern as
@@ -284,10 +290,7 @@ const StepCard: Component<{
         'content-visibility': 'auto',
         'contain-intrinsic-size': 'auto 56px',
         ...(props.step.status === 'running'
-          ? {
-              background: 'rgba(var(--primary-rgb), 0.03)',
-              animation: 'stepCardPulse 2s ease-in-out infinite',
-            }
+          ? { animation: 'stepCardPulse 2s ease-in-out infinite' }
           : {}),
         ...(props.step.status === 'error' ? { 'border-left-color': 'rgba(224, 85, 85, 0.5)' } : {}),
         ...(isNew && !entranceDone()
@@ -301,7 +304,7 @@ const StepCard: Component<{
       <div class="flex items-center w-full">
         <button
           type="button"
-          class="flex items-center flex-1 min-w-0 gap-1.5 px-2.5 py-1.5 cursor-pointer select-none bg-transparent border-none text-white/45 text-[11px] transition-colors duration-200 hover:text-white/70"
+          class="flex items-center flex-1 min-w-0 gap-1.5 px-2.5 py-1.5 cursor-pointer select-none bg-transparent border-none text-[rgba(var(--text-base-rgb),0.45)] text-[11px] transition-colors duration-200 hover:text-[rgba(var(--text-base-rgb),0.7)]"
           onClick={() => {
             if (props.step.type === 'subagent' && props.subagentInteractive) {
               // Subagent: the whole card is the entry point; clicking opens its standalone conversation view (inner steps are never expanded)
@@ -312,7 +315,7 @@ const StepCard: Component<{
           }}
           disabled={props.step.status === 'running' && props.step.type !== 'subagent'}
         >
-          <span class="flex items-center justify-center w-4 h-4 rounded bg-white/[0.05] shrink-0">
+          <span class="flex items-center justify-center w-4 h-4 rounded bg-[rgba(var(--overlay-rgb),0.05)] shrink-0">
             <Icon
               name={cfg().icon}
               size={12}
@@ -332,17 +335,19 @@ const StepCard: Component<{
           </span>
           <span class="font-medium flex-none">{stepTypeLabel(props.step.type)}</span>
           {props.step.type === 'tool_call' && (
-            <span class="truncate text-white/55 flex-initial min-w-0">
+            <span class="truncate text-[rgba(var(--text-base-rgb),0.55)] flex-initial min-w-0">
               · {stepToolLabel(props.step)}
             </span>
           )}
           {props.step.type === 'subagent' && (
-            <span class="truncate text-white/55 flex-initial min-w-0">
+            <span class="truncate text-[rgba(var(--text-base-rgb),0.55)] flex-initial min-w-0">
               · {props.step.subagentName || subagentProfileLabel(props.step.subagentProfile)}
             </span>
           )}
           {props.step.type === 'subagent' && props.step.subagentTask && (
-            <span class="truncate text-white/30 flex-1 min-w-0">{props.step.subagentTask}</span>
+            <span class="truncate text-[rgba(var(--text-base-rgb),0.3)] flex-1 min-w-0">
+              {props.step.subagentTask}
+            </span>
           )}
           {/* Live progress line (harness round 11): latest streamed sub-step of a running
               subagent — narration tail / tool-arg growth, so a multi-minute subagent no
@@ -350,7 +355,7 @@ const StepCard: Component<{
           {props.step.type === 'subagent' &&
             props.step.status === 'running' &&
             latestSubagentProgress() && (
-              <span class="truncate text-white/40 flex-1 min-w-0 tabular-nums">
+              <span class="truncate text-[rgba(var(--text-base-rgb),0.4)] flex-1 min-w-0 tabular-nums">
                 {latestSubagentProgress()}
               </span>
             )}
@@ -365,12 +370,12 @@ const StepCard: Component<{
               </span>
             )}
           {durationMs() !== undefined && (
-            <span class="font-mono text-white/25 text-[10px] flex-none ml-auto">
+            <span class="font-mono text-[rgba(var(--text-base-rgb),0.25)] text-[10px] flex-none ml-auto">
               {formatDuration(durationMs()!)}
             </span>
           )}
           <span
-            class="flex items-center justify-center shrink-0 text-white/20 transition-[transform,color] duration-200"
+            class="flex items-center justify-center shrink-0 text-[rgba(var(--text-base-rgb),0.2)] transition-[transform,color] duration-200"
             aria-hidden="true"
           >
             <Show
@@ -397,7 +402,7 @@ const StepCard: Component<{
         >
           <button
             type="button"
-            class="flex items-center justify-center w-6 h-6 mr-2 rounded shrink-0 bg-transparent border-none cursor-pointer text-white/40 hover:text-red-400/80 transition-colors"
+            class="flex items-center justify-center w-6 h-6 mr-2 rounded shrink-0 bg-transparent border-none cursor-pointer text-[rgba(var(--text-base-rgb),0.4)] hover:text-red-400/80 transition-colors"
             title={t('agent.subagent.stop')}
             aria-label={t('agent.subagent.stop')}
             onClick={(e) => {
@@ -448,7 +453,7 @@ const StepCard: Component<{
               if (el.scrollHeight - el.scrollTop - el.clientHeight < 50)
                 thinkingFollowPaused = false;
             }}
-            class="text-[12px] leading-relaxed italic whitespace-pre-wrap break-words text-white/50 px-2 py-1.5 rounded bg-black/[0.12] max-h-[300px] overflow-y-auto"
+            class="text-[12px] leading-relaxed italic whitespace-pre-wrap break-words text-[rgba(var(--text-base-rgb),0.5)] px-2 py-1.5 max-h-[300px] overflow-y-auto"
           >
             {props.step.thinkingText}
           </div>
@@ -459,6 +464,7 @@ const StepCard: Component<{
           <div class="text-[12px]">
             <ToolCallBubble
               toolCall={props.step.toolCall}
+              inline
               state={
                 (props.step.toolCall.state ||
                   (props.step.status === 'running'
@@ -487,13 +493,13 @@ const StepCard: Component<{
               <div class="space-y-0.5">
                 <For each={props.step.subagentSteps}>
                   {(inner) => (
-                    <div class="flex items-center gap-1.5 min-w-0 px-2 py-0.5 rounded bg-black/[0.10]">
-                      <span class="shrink-0 text-white/25 text-[10px]">
+                    <div class="flex items-center gap-1.5 min-w-0 px-2 py-0.5">
+                      <span class="shrink-0 text-[rgba(var(--text-base-rgb),0.25)] text-[10px]">
                         {inner.type === 'tool_call'
                           ? t('agent.step.toolCall')
                           : t('agent.step.content')}
                       </span>
-                      <span class="truncate text-white/50">
+                      <span class="truncate text-[rgba(var(--text-base-rgb),0.5)]">
                         {inner.toolName ?? inner.summary ?? ''}
                       </span>
                     </div>
@@ -502,7 +508,7 @@ const StepCard: Component<{
               </div>
             </Show>
             <Show when={props.step.subagentResult}>
-              <div class="whitespace-pre-wrap break-words text-white/55 px-2 py-1.5 rounded bg-black/[0.12] max-h-[240px] overflow-y-auto">
+              <div class="whitespace-pre-wrap break-words text-[rgba(var(--text-base-rgb),0.55)] px-2 py-1.5 max-h-[240px] overflow-y-auto">
                 {props.step.subagentResult}
               </div>
             </Show>
@@ -511,7 +517,7 @@ const StepCard: Component<{
 
         {/* Content step: interim summary rendered as Markdown */}
         {props.step.type === 'content' && props.step.contentText && (
-          <div class="text-[13px] leading-relaxed break-words text-white/65 p-1">
+          <div class="text-[13px] leading-relaxed break-words text-[rgba(var(--text-base-rgb),0.65)] p-1">
             <Markdown content={props.step.contentText} />
           </div>
         )}
@@ -812,18 +818,18 @@ const AgentProcessBlock: Component<AgentProcessBlockProps> = (props) => {
         {/* Outer header */}
         <button
           type="button"
-          class="flex items-center w-full gap-2 px-3 py-2 cursor-pointer select-none bg-transparent border-none text-white/50 text-xs transition-colors duration-200 hover:text-white/75"
+          class="flex items-center w-full gap-2 px-3 py-2 cursor-pointer select-none bg-transparent border-none text-[rgba(var(--text-base-rgb),0.5)] text-xs transition-colors duration-200 hover:text-[rgba(var(--text-base-rgb),0.75)]"
           onClick={toggleOuter}
           aria-expanded={isExpanded()}
         >
           <span class="font-medium flex-none">
             {props.isActive ? t('agent.status.working') : t('agent.status.worked')}
           </span>
-          <span class="font-mono text-white/30 text-[11px] flex-none ml-0.5">
+          <span class="font-mono text-[rgba(var(--text-base-rgb),0.3)] text-[11px] flex-none ml-0.5">
             {props.startTime ? formatDuration(elapsedMs()) : ''}
           </span>
           <span
-            class="flex items-center justify-center ml-auto w-5 h-5 rounded-full bg-white/[0.08] text-white/40 transition-colors duration-200"
+            class="flex items-center justify-center ml-auto w-5 h-5 rounded-full bg-[rgba(var(--overlay-rgb),0.08)] text-[rgba(var(--text-base-rgb),0.4)] transition-colors duration-200"
             aria-hidden="true"
           >
             <Icon
@@ -855,11 +861,11 @@ const AgentProcessBlock: Component<AgentProcessBlockProps> = (props) => {
               <div ref={stepsContentRef}>
                 {/* === New mode: timeline cards === */}
                 <Show when={hasSteps()}>
-                  <div class="flex flex-col gap-2 px-3">
+                  <div class="flex flex-col px-3">
                     <Show when={hiddenStepCount() > 0}>
                       <button
                         type="button"
-                        class="flex justify-center w-full cursor-pointer select-none bg-transparent border-none text-xs text-white/40 transition-colors duration-200 hover:text-white/70 py-1"
+                        class="flex justify-center w-full cursor-pointer select-none bg-transparent border-none text-xs text-[rgba(var(--text-base-rgb),0.4)] transition-colors duration-200 hover:text-[rgba(var(--text-base-rgb),0.7)] py-1"
                         onClick={() => setRevealCount((c) => c + STEP_WINDOW)}
                       >
                         {t('agent.step.showEarlier', { count: formatNumber(hiddenStepCount()) })}
@@ -888,44 +894,59 @@ const AgentProcessBlock: Component<AgentProcessBlockProps> = (props) => {
 
                 {/* === Old mode (fallback): flat three blocks === */}
                 <Show when={!hasSteps() && hasOldContent()}>
-                  <Show when={props.reasoning && props.reasoning.trim()}>
-                    <div class="mb-2">
-                      <div class="flex items-center text-[11px] font-medium mb-1 text-white/40">
-                        <Icon name="brain" size={11} class="mr-1.5 opacity-60" />
-                        {t('agent.step.thinking')}
+                  <div class="px-3">
+                    <Show when={props.reasoning && props.reasoning.trim()}>
+                      <div
+                        class="mb-2 border-l-2 pl-2.5"
+                        style={{ 'border-left-color': 'rgba(var(--primary-rgb),0.55)' }}
+                      >
+                        <div class="flex items-center text-[11px] font-medium mb-1 text-[rgba(var(--text-base-rgb),0.4)]">
+                          <Icon name="brain" size={11} class="mr-1.5 opacity-60" />
+                          {t('agent.step.thinking')}
+                        </div>
+                        <div class="text-[12.5px] leading-relaxed italic whitespace-pre-wrap break-words text-[rgba(var(--text-base-rgb),0.55)] px-2.5 py-2 max-h-[360px] overflow-y-auto">
+                          {props.reasoning}
+                        </div>
                       </div>
-                      <div class="text-[12.5px] leading-relaxed italic whitespace-pre-wrap break-words text-white/55 px-2.5 py-2 rounded-md bg-black/15 border-l-2 border-l-white/[0.08] max-h-[360px] overflow-y-auto">
-                        {props.reasoning}
-                      </div>
-                    </div>
-                  </Show>
+                    </Show>
 
-                  <Show when={props.interimContent && props.interimContent.trim()}>
-                    <div class="mb-2">
-                      <div class="flex items-center text-[11px] font-medium mb-1 text-white/40">
-                        <Icon name="document" size={11} class="mr-1.5 opacity-60" />
-                        {t('agent.step.interim')}
+                    <Show when={props.interimContent && props.interimContent.trim()}>
+                      <div
+                        class="mb-2 border-l-2 pl-2.5"
+                        style={{ 'border-left-color': 'rgba(156,163,175,0.35)' }}
+                      >
+                        <div class="flex items-center text-[11px] font-medium mb-1 text-[rgba(var(--text-base-rgb),0.4)]">
+                          <Icon name="document" size={11} class="mr-1.5 opacity-60" />
+                          {t('agent.step.interim')}
+                        </div>
+                        <div class="text-[12.5px] leading-relaxed italic whitespace-pre-wrap break-words text-[rgba(var(--text-base-rgb),0.55)] px-2.5 py-2 max-h-[360px] overflow-y-auto">
+                          <Markdown content={props.interimContent!} />
+                        </div>
                       </div>
-                      <div class="text-[12.5px] leading-relaxed italic whitespace-pre-wrap break-words text-white/55 px-2.5 py-2 rounded-md bg-black/15 border-l-2 border-l-white/[0.08] max-h-[360px] overflow-y-auto">
-                        <Markdown content={props.interimContent!} />
-                      </div>
-                    </div>
-                  </Show>
+                    </Show>
 
-                  <Show when={props.toolCalls && props.toolCalls.length > 0}>
-                    <div class="agent-process-toolcalls">
-                      <For each={props.toolCalls}>
-                        {(tc) => (
-                          <ToolCallBubble
-                            toolCall={tc}
-                            state={tc.state ?? 'calling'}
-                            result={tc.result}
-                            error={tc.error}
-                          />
-                        )}
-                      </For>
-                    </div>
-                  </Show>
+                    <Show when={props.toolCalls && props.toolCalls.length > 0}>
+                      <div class="agent-process-toolcalls">
+                        <For each={props.toolCalls}>
+                          {(tc) => (
+                            <div
+                              class="border-l-2 pl-2.5"
+                              style={{
+                                'border-left-color': getToolBorderColor(tc.state),
+                              }}
+                            >
+                              <ToolCallBubble
+                                toolCall={tc}
+                                state={tc.state ?? 'calling'}
+                                result={tc.result}
+                                error={tc.error}
+                              />
+                            </div>
+                          )}
+                        </For>
+                      </div>
+                    </Show>
+                  </div>
                 </Show>
               </div>
             </div>

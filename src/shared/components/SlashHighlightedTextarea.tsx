@@ -104,7 +104,7 @@ const SlashHighlightedTextarea: Component<SlashHighlightedTextareaProps> = (prop
         classList={{ 'opacity-0': composing() }}
       >
         <div
-          class="whitespace-pre-wrap break-words font-inherit text-base leading-relaxed text-white px-[5px] pb-[5px]"
+          class="whitespace-pre-wrap break-words font-inherit text-base leading-relaxed text-[rgb(var(--text-base-rgb))] px-[5px] pb-[5px]"
           style={{
             transform: `translateY(-${scrollTop()}px)`,
             width: contentWidth() > 0 ? `${contentWidth()}px` : undefined,
@@ -128,8 +128,11 @@ const SlashHighlightedTextarea: Component<SlashHighlightedTextareaProps> = (prop
           textarea = el;
           props.textareaRef?.(el);
         }}
-        class={`relative z-10 bg-transparent border-none placeholder:text-white/25 font-inherit text-base leading-relaxed min-h-[40px] max-h-[20vh] outline-none overflow-y-hidden px-[5px] pb-[5px] resize-none w-full focus:overflow-y-auto ${props.class ?? ''}`}
-        classList={{ 'text-transparent': !composing(), 'text-white': composing() }}
+        class={`relative z-10 bg-transparent border-none placeholder:text-[rgba(var(--text-base-rgb),0.25)] font-inherit text-base leading-relaxed min-h-[40px] max-h-[20vh] outline-none overflow-y-hidden px-[5px] pb-[5px] resize-none w-full focus:overflow-y-auto ${props.class ?? ''}`}
+        classList={{
+          'text-transparent': !composing(),
+          'text-[rgb(var(--text-base-rgb))]': composing(),
+        }}
         style={{ 'caret-color': 'rgb(var(--primary-rgb))' }}
         placeholder={props.placeholder}
         value={props.value}

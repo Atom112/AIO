@@ -9,11 +9,11 @@ Welcome! This file is the **process guide** (issues, branches, commits, testing,
 
 ## Language Policy
 
-English is the primary language of this repository. Commit messages, code comments, PR and issue descriptions, and the root governance documents (`README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `SECURITY.md`) are written in English first. Chinese is maintained as a full second-language mirror: `README.zh-CN.md`, `CONTRIBUTING.zh-CN.md`, `AGENTS.zh-CN.md`, and `docs/zh/`.
+English is the primary language of this repository. Commit messages, code comments, PR and issue descriptions, and the root governance documents (`README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `SECURITY.md`) are written in English first. `AGENTS.md` is English-only (it is consumed by coding agents); the other contributor-facing documents have Chinese mirrors: `README.zh-CN.md`, `CONTRIBUTING.zh-CN.md`, and `docs/zh/`.
 
 - When a document, comment, or message carries both languages, English comes first and Chinese follows.
 - User-facing UI strings remain localized through `t()` with keys in both `locales/zh-CN.json` and `locales/en-US.json`; this policy does not replace i18n.
-- The Chinese mirror is a full translation, not a summary: facts, structure, links, and code samples must stay identical.
+- For documents that have a Chinese mirror, the mirror is a full translation, not a summary: facts, structure, links, and code samples must stay identical.
 
 ---
 
@@ -115,7 +115,7 @@ AIO is developed heavily with AI coding agents, and contributors are welcome to 
 ## 7. Documentation and Screenshots
 
 - **Bilingual mirror**: `docs/zh/` and `docs/en/` are file-by-file mirrors; substantive edits must update both sides in the same PR. Links must pass `npm run check:docs`.
-- **English first**: root governance docs (`README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `SECURITY.md`) are English-primary; their `*.zh-CN.md` counterparts are full Chinese mirrors.
+- **English first**: root governance docs (`README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `SECURITY.md`) are English-primary. `AGENTS.md` is agent-facing and English-only; the other governance docs have full Chinese mirrors (`*.zh-CN.md`).
 - **Docs follow code**: behavior changes ship with doc updates; unshipped plugins are explicitly marked (see the note at the top of [docs/en/README.md](docs/en/README.md)).
 - **Screenshot discipline**: no personal data, real conversations, or machine paths. Use a clean data profile or fabricated demo content. 1600x1000 webp under `docs/assets/screenshots/`.
 - **No one-off artifacts**: interim reports, review logs, and phase plans do not live in `docs/` — put them in PR descriptions or issues. `docs/` keeps only documentation that evolves with the product.

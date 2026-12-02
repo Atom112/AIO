@@ -124,13 +124,13 @@ const ToolApprovalBubble: Component<ToolApprovalBubbleProps> = (props) => {
     >
       <div class="flex items-center gap-1.5 mb-1.5">
         <Icon name={toolIcon() as any} size={15} class="text-[var(--color-pri)]/60 shrink-0" />
-        <span class="text-[13px] font-semibold text-white/85 font-mono">
+        <span class="text-[13px] font-semibold text-[rgba(var(--text-base-rgb),0.85)] font-mono">
           {props.approval.toolName}
         </span>
         <Show when={serverLabel()}>
           {(sid) => (
             <span
-              class="text-[10px] text-white/35 font-mono rounded bg-white/5 px-1 py-px truncate max-w-[160px]"
+              class="text-[10px] text-[rgba(var(--text-base-rgb),0.35)] font-mono rounded bg-[rgba(var(--overlay-rgb),0.05)] px-1 py-px truncate max-w-[160px]"
               title={sid()}
             >
               {sid()}
@@ -143,27 +143,27 @@ const ToolApprovalBubble: Component<ToolApprovalBubbleProps> = (props) => {
           </span>
         </Show>
       </div>
-      <div class="text-[11px] text-white/55 bg-black/20 rounded-md px-2 py-1.5 mb-1.5 overflow-hidden text-ellipsis whitespace-nowrap">
+      <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.55)] bg-[rgba(var(--overlay-rgb),0.06)] rounded-md px-2 py-1.5 mb-1.5 overflow-hidden text-ellipsis whitespace-nowrap">
         <code>{formatArgs()}</code>
       </div>
       {/* Backend reason carries the specifics (untrusted MCP server name, danger
           annotations, sandbox notices); the static title is only the fallback. */}
-      <div class="text-[11px] text-white/45 mb-2.5 leading-[1.4] whitespace-pre-wrap break-words max-h-32 overflow-y-auto">
+      <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.45)] mb-2.5 leading-[1.4] whitespace-pre-wrap break-words max-h-32 overflow-y-auto">
         {props.approval.reason || t('agent.approval.title')}
       </div>
       <Show when={props.approval.previewDiff}>
         <div
-          class="mb-2.5 rounded-md overflow-hidden border border-white/[0.06]"
-          style={{ background: 'rgba(0,0,0,0.3)' }}
+          class="mb-2.5 rounded-md overflow-hidden border border-[rgba(var(--border-rgb),0.06)]"
+          style={{ background: 'rgba(var(--overlay-rgb),0.06)' }}
         >
           <div
-            class="text-[10px] text-white/35 px-2 py-1 border-b border-white/[0.04]"
+            class="text-[10px] text-[rgba(var(--text-base-rgb),0.35)] px-2 py-1 border-b border-[rgba(var(--border-rgb),0.04)]"
             style={{ 'font-family': 'monospace' }}
           >
             {props.approval.filePath || t('agent.approval.diffPreview')}
           </div>
           <pre
-            class="text-[11px] leading-[1.5] p-2 m-0 overflow-x-auto text-white/60"
+            class="text-[11px] leading-[1.5] p-2 m-0 overflow-x-auto text-[rgba(var(--text-base-rgb),0.6)]"
             style={{
               'font-family': "'JetBrains Mono', 'Fira Code', monospace",
               'max-height': '200px',
@@ -175,7 +175,9 @@ const ToolApprovalBubble: Component<ToolApprovalBubbleProps> = (props) => {
       </Show>
       <div class="flex gap-2 justify-end">
         <Show when={props.disabled}>
-          <span class="text-[11px] text-white/45 self-center">{t('chat.collab.hostDeciding')}</span>
+          <span class="text-[11px] text-[rgba(var(--text-base-rgb),0.45)] self-center">
+            {t('chat.collab.hostDeciding')}
+          </span>
         </Show>
         <Show when={!props.disabled}>
           <button type="button" class={btnDangerOutline} onClick={handleReject}>

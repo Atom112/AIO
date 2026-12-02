@@ -45,7 +45,7 @@ export function useToast(defaultMs = 3000) {
 export const ToastBubble: Component<{ toast: ToastState | null }> = (props) => (
   <Show when={props.toast}>
     <div
-      class="border border-white/[0.08] rounded-xl px-[18px] py-[10px] text-white text-[13px] font-medium shadow-[0_8px_32px_rgba(0,0,0,0.45)] fixed bottom-6 left-1/2 z-50"
+      class="border border-[rgba(var(--border-rgb),0.08)] rounded-xl px-[18px] py-[10px] text-[rgb(var(--text-base-rgb))] text-[13px] font-medium shadow-[0_8px_32px_rgba(0,0,0,0.45)] fixed bottom-6 left-1/2 z-50"
       classList={{
         'text-green-300': props.toast!.ok,
         'text-red-300': !props.toast!.ok,

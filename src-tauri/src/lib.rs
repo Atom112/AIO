@@ -196,8 +196,6 @@ pub fn run() {
             commands::config::load_fetched_models,
             commands::attachment::store_chat_attachment,
             commands::attachment::discard_chat_attachment,
-            commands::appearance::save_app_background,
-            commands::appearance::delete_app_background,
             commands::fonts::list_installed_fonts,
             commands::export::save_binary_file,
             commands::export::copy_stored_image,

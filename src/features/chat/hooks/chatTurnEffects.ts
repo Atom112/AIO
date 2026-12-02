@@ -111,14 +111,13 @@ export const cancelActiveTitleGen = () => {
 };
 
 /**
- * Auto-rename non-default topics after the first conversation turn.
+ * Auto-rename topics after the first conversation turn.
  * Rules:
- *   1. Skip the default topic (first entry in each assistant's topic list)
- *   2. Skip already-renamed topics (topic.renamed === true)
- *   3. Skip empty or errored AI replies
- *   4. Prefer LLM-generated titles; fall back to the heuristic on failure
- *   5. On success update topic.name, set renamed=true, and persist to the backend
- *   6. Cancel unfinished callback handling via activeTitleGen when the user switches topics
+ *   1. Skip already-renamed topics (topic.renamed === true)
+ *   2. Skip empty or errored AI replies
+ *   3. Prefer LLM-generated titles; fall back to the heuristic on failure
+ *   4. On success update topic.name, set renamed=true, and persist to the backend
+ *   5. Cancel unfinished callback handling via activeTitleGen when the user switches topics
  */
 export const checkAndRename = async (eventAsstId: string, eventTopicId: string) => {
   // cancel any unfinished title-generation task (the user switched topics or triggered a new rename)
@@ -141,12 +140,7 @@ export const checkAndRename = async (eventAsstId: string, eventTopicId: string) 
     return;
   }
 
-  // 1. never rename the default topic
-  if (asst.topics[0]?.id === topic.id) {
-    if (activeTitleGen === task) activeTitleGen = null;
-    return;
-  }
-  // 2. never rename an already-renamed topic
+  // 1. never rename an already-renamed topic
   if (topic.renamed) {
     if (activeTitleGen === task) activeTitleGen = null;
     return;
@@ -208,10 +202,6 @@ export const checkAndRename = async (eventAsstId: string, eventTopicId: string) 
   const latestAsst = datas.assistants.find((a) => a.id === eventAsstId);
   const latestTopic = latestAsst?.topics.find((tp) => tp.id === eventTopicId);
   if (!latestAsst || !latestTopic) {
-    if (activeTitleGen === task) activeTitleGen = null;
-    return;
-  }
-  if (latestAsst.topics[0]?.id === latestTopic.id) {
     if (activeTitleGen === task) activeTitleGen = null;
     return;
   }

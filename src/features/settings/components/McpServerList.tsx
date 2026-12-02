@@ -325,14 +325,7 @@ const McpServerList: Component = () => {
   };
 
   return (
-    <div
-      class="flex flex-col h-full overflow-hidden p-6 gap-4"
-      style={{ color: 'rgba(var(--text-base-rgb),0.88)' }}
-    >
-      <div class="flex items-start justify-between gap-4 animate-row-in">
-        <h2 class="text-xl font-semibold">{t('mcp.title')}</h2>
-      </div>
-
+    <div class="flex flex-col p-6 gap-4" style={{ color: 'rgba(var(--text-base-rgb),0.88)' }}>
       <div
         class="flex items-center justify-between gap-3 flex-wrap animate-row-in"
         style={{ 'animation-delay': '30ms' }}
@@ -364,7 +357,7 @@ const McpServerList: Component = () => {
               class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[rgba(var(--text-base-rgb),0.4)] pointer-events-none"
             />
             <input
-              class="w-[280px] max-w-full bg-black/25 border border-white/[0.08] rounded-lg text-white transition-[border-color,background,box-shadow] duration-200 placeholder:text-white/30 hover:border-white/[0.14] focus:outline-none pl-8 pr-3 py-2 text-sm"
+              class="w-[280px] max-w-full bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.3)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none pl-8 pr-3 py-2 text-sm"
               value={query()}
               onInput={(event) => onQueryInput(event.currentTarget.value)}
               placeholder={t('mcp.search')}
@@ -403,10 +396,10 @@ const McpServerList: Component = () => {
         </div>
       </Show>
 
-      <div class="flex-1 overflow-y-auto min-h-0">
+      <div class="min-h-0">
         <Show when={loading()}>
           <div
-            class="h-full flex items-center justify-center text-sm"
+            class="py-16 flex items-center justify-center text-sm"
             style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
           >
             {t('mcp.loadingRegistry')}
@@ -670,7 +663,10 @@ const McpServerList: Component = () => {
             <Show when={selectedDelivery()}>
               <div
                 class="px-3 py-2 rounded font-mono text-xs break-all"
-                style={{ background: 'rgba(0,0,0,0.25)', color: 'rgba(var(--text-base-rgb),0.6)' }}
+                style={{
+                  background: 'rgba(var(--overlay-rgb),0.05)',
+                  color: 'rgba(var(--text-base-rgb),0.6)',
+                }}
               >
                 {selectedDelivery()!.kind === 'http'
                   ? selectedDelivery()!.url
@@ -687,7 +683,7 @@ const McpServerList: Component = () => {
                       type={input.secret ? 'password' : 'text'}
                       class="px-3 py-2 rounded-lg text-sm outline-none"
                       style={{
-                        background: 'rgba(0,0,0,0.3)',
+                        background: 'rgba(var(--overlay-rgb),0.06)',
                         border: '1px solid var(--border-dim)',
                       }}
                       value={installValues()[input.name] ?? ''}

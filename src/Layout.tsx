@@ -1,11 +1,11 @@
 /**
  * @file Layout.tsx
- * @description Root layout component: the whole window is a single acrylic panel (NavBar + pages share one glass surface);
- * the background is the `--app-bg` multi-color gradient (unaffected by the theme color) plus an optional user
- * background layer (solid / gradient / image, light mode only), and the theme color only applies to interactive
- * elements like buttons and switches.
+ * @description Root layout component: a frameless window with a persistent background layer; pages own their own chrome.
+ * The background is the active palette's flat `--app-bg`, and the palette's primary color applies to
+ * interactive elements like buttons and switches.
  */
-import NavBar from './shared/components/NavBar';
+import AppBootstrap from './shared/components/AppBootstrap';
+import WindowControls from './shared/components/WindowControls';
 import { AnnouncementBanner } from './shared/components/AnnouncementBanner';
 import UpdateNotification from './shared/components/UpdateNotification';
 import GlobalKeyboardHandler from './shared/components/GlobalKeyboardHandler';
@@ -14,14 +14,16 @@ import { Transition } from 'solid-transition-group';
 import {
   Component,
   createEffect,
-  createMemo,
   createSignal,
   onCleanup,
   onMount,
   ParentProps,
   Show,
 } from 'solid-js';
-import { convertFileSrc } from '@tauri-apps/api/core';
+import { useLocation, useNavigate } from '@solidjs/router';
+import { t } from './core/i18n';
+import { openSettingsTab, setSettingsTabActive } from './core/store/store';
+import Icon from './shared/components/Icon';
 import { loadProviderConfigs } from './core/api/config';
 import { checkAppUpdate } from './core/api/update';
 import { closeSplashscreen } from './core/api/splashscreen';
@@ -45,9 +47,6 @@ import {
   setModelsCatalogVersion,
   setModelsCatalogGeneratedAt,
   setProviderConfigs,
-  appBackground,
-  isDarkMode,
-  buildBackgroundLayerStyle,
   appFont,
   appFontStack,
   appFontSize,
@@ -64,6 +63,14 @@ import { registerHarnessEventListeners } from './features/harness/hooks/harnessE
  * @returns a content area with global navigation and transition animations
  */
 const Layout: Component<ParentProps> = (props) => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  /** Auxiliary full-page routes (apps/harness) get a slim home bar; chat/settings
+   *  carry their own VSCode-style shell. */
+  const isAuxRoute = () => {
+    const p = location.pathname;
+    return !p.startsWith('/chat') && !p.startsWith('/settings');
+  };
   // Whether the window is maximized (a transparent window should drop rounded corners when maximized so the desktop doesn't show through the corners)
   const [windowMaximized, setWindowMaximized] = createSignal(false);
   const appWindow = new Window('main');
@@ -199,11 +206,6 @@ const Layout: Component<ParentProps> = (props) => {
     unlistenResized?.();
   });
 
-  // Custom background layer (solid / gradient / image) — null in dark mode or on defaults.
-  const backgroundStyle = createMemo(() =>
-    buildBackgroundLayerStyle(appBackground(), isDarkMode(), convertFileSrc),
-  );
-
   // App font (settings → App settings): applied on <body> so every page inherits it
   // (index.css gives `html, body` an explicit font stack, so the root alone would not
   // cascade); mono/code surfaces keep their own explicit font-family stacks.
@@ -224,24 +226,45 @@ const Layout: Component<ParentProps> = (props) => {
 
   return (
     <div
-      class="app-container relative h-screen flex flex-col overflow-hidden rounded-xl"
-      classList={{ 'rounded-none': windowMaximized() }}
+      class="app-container relative h-screen flex flex-col overflow-hidden"
+      classList={{ maximized: windowMaximized() }}
       style={{ background: 'var(--app-bg)' }}
     >
-      {/* Sits between the default --app-bg and the UI; opacity < 100 lets --app-bg show through */}
-      <Show when={backgroundStyle()}>
-        <div class="app-bg-layer" style={backgroundStyle()!} aria-hidden="true" />
-      </Show>
       <div id="app-content" class="relative z-[1] flex flex-col flex-1 min-h-0">
+        <AppBootstrap />
         <GlobalKeyboardHandler />
         <CommandPalette />
-        <NavBar />
         <AnnouncementBanner />
+        <Show when={isAuxRoute()}>
+          <div class="h-10 shrink-0 flex items-center gap-1 px-3 [app-region:drag]">
+            <button
+              class="w-8 h-8 flex items-center justify-center rounded-md text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] [app-region:no-drag]"
+              title={t('nav.chat')}
+              onClick={() => {
+                setSettingsTabActive(false);
+                navigate('/chat');
+              }}
+            >
+              <Icon name="chat" size={16} />
+            </button>
+            <button
+              class="w-8 h-8 flex items-center justify-center rounded-md text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] [app-region:no-drag]"
+              title={t('nav.settings')}
+              onClick={() => {
+                navigate('/chat');
+                openSettingsTab();
+              }}
+            >
+              <Icon src="/icons/app-logo/settings-gear.svg" class="w-4 h-4" />
+            </button>
+          </div>
+        </Show>
         <main class="flex-1 relative overflow-hidden">
           <Transition name="page-fade">{props.children}</Transition>
         </main>
         <UpdateNotification />
       </div>
+      <WindowControls />
     </div>
   );
 };

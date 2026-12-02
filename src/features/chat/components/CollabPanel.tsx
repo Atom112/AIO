@@ -154,7 +154,9 @@ export const CollabRoomStrip: Component<TopicProps> = (props) => {
             <For each={collabPendingRequests()}>
               {(request) => (
                 <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs text-white/80 truncate">{request.name}</span>
+                  <span class="text-xs text-[rgba(var(--text-base-rgb),0.8)] truncate">
+                    {request.name}
+                  </span>
                   <div class="flex items-center gap-1.5">
                     <button
                       type="button"
@@ -184,7 +186,7 @@ export const CollabRoomStrip: Component<TopicProps> = (props) => {
             <For each={approvedGuests()}>
               {(participant) => (
                 <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs text-white/80 truncate">
+                  <span class="text-xs text-[rgba(var(--text-base-rgb),0.8)] truncate">
                     {`${participant.name} · ${
                       participant.access === 'control'
                         ? t('chat.collab.access.control')
@@ -231,7 +233,7 @@ export const CollabComposerBanner: Component<
     <>
       {/* Guest: room participation */}
       <Show when={room() && role() !== 'host'}>
-        <div class="mb-2 rounded-lg border border-[var(--border-dim)] bg-white/[0.04] px-3 py-2 text-xs text-white/60 flex items-center gap-2 flex-wrap">
+        <div class="mb-2 rounded-lg border border-[var(--border-dim)] bg-[rgba(var(--overlay-rgb),0.04)] px-3 py-2 text-xs text-[rgba(var(--text-base-rgb),0.6)] flex items-center gap-2 flex-wrap">
           <Icon name="users" size={13} />
           <Show when={room()?.status !== 'live' || collabStatus() === 'ended'}>
             <span>{t('chat.collab.ended')}</span>
@@ -250,7 +252,9 @@ export const CollabComposerBanner: Component<
             <Show when={role() === 'controller' || canPrompt()}>
               <span>{t('chat.collab.access.control')}</span>
               <Show when={!canPrompt()}>
-                <span class="text-white/40">{t('chat.collab.waitingHost')}</span>
+                <span class="text-[rgba(var(--text-base-rgb),0.4)]">
+                  {t('chat.collab.waitingHost')}
+                </span>
               </Show>
             </Show>
             <Show when={role() !== 'none' && role() !== 'pending'}>
@@ -275,11 +279,11 @@ export const CollabComposerBanner: Component<
       {/* Host: a guest prompt is waiting for a decision */}
       <Show when={role() === 'host' && collabPendingPrompt()}>
         {(request) => (
-          <div class="mb-2 rounded-lg border border-[var(--border-dim)] bg-white/[0.04] px-3 py-2">
-            <div class="text-xs text-white/70">
+          <div class="mb-2 rounded-lg border border-[var(--border-dim)] bg-[rgba(var(--overlay-rgb),0.04)] px-3 py-2">
+            <div class="text-xs text-[rgba(var(--text-base-rgb),0.7)]">
               {t('chat.collab.guestPrompt', { name: request().name })}
             </div>
-            <div class="text-sm text-white/85 whitespace-pre-wrap line-clamp-4 my-1.5">
+            <div class="text-sm text-[rgba(var(--text-base-rgb),0.85)] whitespace-pre-wrap line-clamp-4 my-1.5">
               {request().text}
             </div>
             <Show when={hostBusy()}>
@@ -309,7 +313,9 @@ export const CollabComposerBanner: Component<
       {/* Guest: own prompt lifecycle */}
       <Show when={role() === 'controller'}>
         <Show when={collabGuestTurn() === 'pending' || collabGuestTurn() === 'running'}>
-          <div class="mb-2 text-xs text-white/50">{t('chat.collab.waitingHost')}</div>
+          <div class="mb-2 text-xs text-[rgba(var(--text-base-rgb),0.5)]">
+            {t('chat.collab.waitingHost')}
+          </div>
         </Show>
         <Show when={collabGuestTurn() === 'failed'}>
           <div class="mb-2 text-xs text-danger">{t('chat.collab.error')}</div>

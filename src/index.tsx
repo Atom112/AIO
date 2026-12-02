@@ -3,8 +3,8 @@
  * @description App entry point: renders the root node, wires up all routes, and enables lazy loading with Suspense.
  */
 import { render } from 'solid-js/web';
-import { Router, Route, Navigate } from '@solidjs/router';
-import { lazy, Suspense } from 'solid-js';
+import { Router, Route, Navigate, useLocation, useNavigate } from '@solidjs/router';
+import { lazy, Suspense, Component, onMount } from 'solid-js';
 import Layout from './Layout.tsx';
 import './index.css';
 import {
@@ -21,10 +21,21 @@ import { t } from './core/i18n';
 import { reconcileActiveStreamKeys } from './core/api/chat';
 import { setIsThinking } from './core/store/stream';
 import { initCloud } from './core/store/cloud';
+import { openSettingsTab, openToolSettingsTab } from './core/store/store';
 
 // Apply the persisted app font-size scale before the first render (avoids a
 // standard-size flash; Layout keeps it in sync afterwards).
 document.documentElement.style.setProperty('--app-font-scale', String(appFontScale(appFontSize())));
+
+// Set the mode before first paint so a persisted dark scheme never flashes the
+// light defaults; the palette effect replaces the default scheme tokens afterwards.
+try {
+  if (localStorage.getItem('dark-mode') === 'true') {
+    document.documentElement.setAttribute('data-theme', 'dark');
+  }
+} catch {
+  // Restricted storage: the CSS default (light) stays valid.
+}
 
 // Initialize the project list on app startup
 initProjects();
@@ -68,54 +79,42 @@ function enableWebKitGTKDegrade() {
 }
 enableWebKitGTKDegrade();
 
-const Settings = lazy(() => import('./features/settings/SettingsPage'));
-const ProviderList = lazy(() => import('./features/settings/components/ProviderList'));
-const ProviderDetail = lazy(() => import('./features/settings/ProviderDetailPage'));
-const AppSettings = lazy(() => import('./features/settings/components/AppSettings'));
-const TeamSettingsPage = lazy(() => import('./features/settings/TeamSettingsPage'));
-const McpServerList = lazy(() => import('./features/settings/components/McpServerList'));
-const SkillList = lazy(() => import('./features/settings/components/SkillList'));
-const SubagentModelSettings = lazy(
-  () => import('./features/settings/components/SubagentModelSettings'),
-);
-const UsageSettings = lazy(() => import('./features/settings/components/UsageSettings'));
-const EmbeddingModelSettings = lazy(
-  () => import('./features/settings/components/EmbeddingModelSettings'),
-);
-const LocalModelMarket = lazy(() => import('./features/settings/components/LocalModelMarket'));
-const HarnessToolsList = lazy(() => import('./features/settings/components/HarnessToolsList'));
-const HarnessToolConfig = lazy(
-  () => import('./features/settings/components/HarnessToolConfigPage'),
-);
+const ChatPage = lazy(() => import('./features/chat/ChatPage'));
+
+/**
+ * Legacy /settings deep links (including `#settings-app` and `?tool=<id>`) open the
+ * settings tab inside the chat shell and immediately replace the route.
+ */
+const SettingsRedirect: Component = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  onMount(() => {
+    const hash = location.hash;
+    const section = hash.startsWith('#settings-') ? hash.slice('#settings-'.length) : undefined;
+    const tool = new URLSearchParams(location.search).get('tool') ?? undefined;
+    if (tool) openToolSettingsTab(tool);
+    else openSettingsTab({ section });
+    navigate('/chat', { replace: true });
+  });
+  return null;
+};
 
 render(
   () => (
     <Suspense
       fallback={
-        <div class="flex items-center justify-center h-screen w-screen text-white/40">
+        <div class="flex items-center justify-center h-screen w-screen text-[rgba(var(--text-base-rgb),0.4)]">
           {t('common.loading')}
         </div>
       }
     >
       <Router root={Layout}>
         <Route path="/" component={() => <Navigate href="/chat" />} />
-        <Route path="/chat" component={lazy(() => import('./features/chat/ChatPage'))} />
+        <Route path="/chat" component={ChatPage} />
         <Route path="/harness" component={lazy(() => import('./features/harness/HarnessPage'))} />
         <Route path="/apps" component={lazy(() => import('./features/apps/AppsPage'))} />
-        <Route path="/settings" component={Settings}>
-          <Route path="" component={ProviderList} />
-          <Route path="/provider/:providerId" component={ProviderDetail} />
-          <Route path="/mcp" component={McpServerList} />
-          <Route path="/skills" component={SkillList} />
-          <Route path="/usage" component={UsageSettings} />
-          <Route path="/team" component={TeamSettingsPage} />
-          <Route path="/app" component={AppSettings} />
-          <Route path="/subagent-models" component={SubagentModelSettings} />
-          <Route path="/embedding-models" component={EmbeddingModelSettings} />
-          <Route path="/local-models" component={LocalModelMarket} />
-          <Route path="/cli-tools" component={HarnessToolsList} />
-          <Route path="/cli-tools/:toolId" component={HarnessToolConfig} />
-        </Route>
+        {/* Settings is a tab of the chat shell; the route only forwards deep links. */}
+        <Route path="/settings" component={SettingsRedirect} />
       </Router>
     </Suspense>
   ),

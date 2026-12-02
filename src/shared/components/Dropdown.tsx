@@ -57,10 +57,10 @@ export const Dropdown = <V extends string = string>(props: DropdownProps<V>) => 
   const [open, setOpen] = createSignal(false);
   const [menuStyle, setMenuStyle] = createSignal<JSX.CSSProperties>({});
   const [menuZ, setMenuZ] = createSignal(90);
-  // Page-level menus must not paint inside the (transparent) navbar strip; modal
-  // menus keep their overlay-relative layering. `NavBar` is h-[60px].
+  // Page-level menus live in the page stacking context; modal menus keep their
+  // overlay-relative layering (there is no top navigation bar anymore).
   const [pageLevel, setPageLevel] = createSignal(true);
-  const NAVBAR_HEIGHT = 60;
+  const NAVBAR_HEIGHT = 0;
   const [portalTarget, setPortalTarget] = createSignal<HTMLElement>();
   let containerRef: HTMLDivElement | undefined;
   let triggerRef: HTMLButtonElement | undefined;
@@ -74,7 +74,7 @@ export const Dropdown = <V extends string = string>(props: DropdownProps<V>) => 
   const current = () => props.options.find((o) => o.value === props.value);
 
   /**
-   * Pick the menu layer: below the navbar for page-level dropdowns, above the
+   * Pick the menu layer: page stacking context for page-level dropdowns, above the
    * nearest fixed overlay when the trigger lives inside a modal.
    */
   const updateMenuLayer = () => {
@@ -208,8 +208,8 @@ export const Dropdown = <V extends string = string>(props: DropdownProps<V>) => 
         class={
           props.variant === 'ghost'
             ? // Ghost variant: transparent trigger matching the language-selector style
-              'w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-xs text-left cursor-pointer outline-none border border-[var(--border-dim)] transition-all duration-150 text-white/80 hover:border-[rgba(var(--primary-rgb),0.5)]'
-            : `border border-white/[0.08] rounded-lg text-white px-[14px] cursor-pointer hover:border-white/[0.14] focus:outline-none focus:border-[rgba(var(--primary-rgb),0.55)] focus:bg-[rgba(0,0,0,0.35)] focus:shadow-[0_0_0_3px_rgba(var(--primary-rgb),0.12)] flex items-center gap-1.5 w-full text-center py-1 text-xs ${props.triggerClass ?? ''}`
+              'w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-xs text-left cursor-pointer outline-none border border-[var(--border-dim)] transition-all duration-150 text-[rgba(var(--text-base-rgb),0.8)] hover:border-[rgba(var(--primary-rgb),0.5)]'
+            : `border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] px-[14px] cursor-pointer hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none focus:border-[rgba(var(--primary-rgb),0.55)] focus:bg-[rgba(0,0,0,0.35)] focus:shadow-[0_0_0_3px_rgba(var(--primary-rgb),0.12)] flex items-center gap-1.5 w-full text-center py-1 text-xs ${props.triggerClass ?? ''}`
         }
         style={
           props.variant === 'ghost'
@@ -257,14 +257,18 @@ export const Dropdown = <V extends string = string>(props: DropdownProps<V>) => 
         <Icon
           name="chevron-down"
           size={props.variant === 'ghost' ? 10 : 14}
-          class={props.variant === 'ghost' ? 'shrink-0 text-white/30' : 'shrink-0 opacity-60'}
+          class={
+            props.variant === 'ghost'
+              ? 'shrink-0 text-[rgba(var(--text-base-rgb),0.3)]'
+              : 'shrink-0 opacity-60'
+          }
         />
       </button>
 
       <Portal mount={portalTarget()}>
         <div
           ref={menuRef}
-          class={`dropdown-menu fixed rounded-[10px] p-1 overflow-y-auto ${props.menuUp ? 'origin-bottom' : 'origin-top'}`}
+          class={`dropdown-menu menu-surface fixed p-1 overflow-y-auto ${props.menuUp ? 'origin-bottom' : 'origin-top'}`}
           style={{ ...menuStyle(), 'z-index': `${menuZ()}` }}
           classList={{
             'invisible opacity-0 scale-95 translate-y-1 pointer-events-none': !open(),
@@ -276,13 +280,10 @@ export const Dropdown = <V extends string = string>(props: DropdownProps<V>) => 
           <For each={props.options}>
             {(opt) => (
               <div
-                class={`flex items-center gap-1.5 px-2.5 py-[7px] rounded-md text-white/[0.78] cursor-pointer transition-[background,color] duration-[120ms] select-none hover:bg-[rgba(var(--text-base-rgb),0.06)] ${opt.value === props.value ? 'selected' : ''}`}
+                class="menu-item"
                 role="option"
                 aria-selected={opt.value === props.value}
-                classList={{
-                  'opacity-40 pointer-events-none': opt.disabled,
-                  '!bg-[rgba(var(--primary-rgb),0.12)]': opt.value === props.value,
-                }}
+                aria-disabled={opt.disabled ? 'true' : undefined}
                 onClick={() => {
                   if (opt.disabled) return;
                   props.onChange(opt.value);

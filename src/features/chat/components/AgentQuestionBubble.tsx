@@ -102,9 +102,11 @@ const AgentQuestionBubble: Component<AgentQuestionBubbleProps> = (props) => {
     >
       <div class="flex items-center gap-1.5 mb-2">
         <Icon name="chat" size={15} class="text-[var(--color-pri)]/60 shrink-0" />
-        <span class="text-[13px] font-semibold text-white/85">{t('agent.question.title')}</span>
+        <span class="text-[13px] font-semibold text-[rgba(var(--text-base-rgb),0.85)]">
+          {t('agent.question.title')}
+        </span>
         <Show when={total() > 1}>
-          <span class="ml-auto text-[11px] font-mono text-white/40">
+          <span class="ml-auto text-[11px] font-mono text-[rgba(var(--text-base-rgb),0.4)]">
             {t('agent.question.progress', { current: curIdx() + 1, total: total() })}
           </span>
         </Show>
@@ -115,7 +117,7 @@ const AgentQuestionBubble: Component<AgentQuestionBubbleProps> = (props) => {
       <Show when={curQ()} keyed>
         {(q) => (
           <div>
-            <div class="text-[12px] font-medium text-white/80 mb-1.5 leading-[1.45]">
+            <div class="text-[12px] font-medium text-[rgba(var(--text-base-rgb),0.8)] mb-1.5 leading-[1.45]">
               {q.question}
             </div>
             <div class="space-y-1">
@@ -125,9 +127,9 @@ const AgentQuestionBubble: Component<AgentQuestionBubbleProps> = (props) => {
                     type="button"
                     class="w-full text-left rounded-md border px-2.5 py-1.5 text-xs transition-all duration-150 cursor-pointer"
                     classList={{
-                      'border-[rgba(var(--primary-rgb),0.5)] bg-[rgba(var(--primary-rgb),0.1)] text-white':
+                      'border-[rgba(var(--primary-rgb),0.5)] bg-[rgba(var(--primary-rgb),0.1)] text-[rgb(var(--text-base-rgb))]':
                         selectedOf(q.questionId) === idx(),
-                      'border-white/10 bg-black/20 text-white/65 hover:bg-white/[0.04] hover:text-white/85':
+                      'border-[rgba(var(--border-rgb),0.1)] bg-[rgba(var(--overlay-rgb),0.06)] text-[rgba(var(--text-base-rgb),0.65)] hover:bg-[var(--hover-bg)] hover:text-[rgba(var(--text-base-rgb),0.85)]':
                         selectedOf(q.questionId) !== idx(),
                     }}
                     onClick={() => pickOption(q.questionId, idx())}
@@ -141,7 +143,7 @@ const AgentQuestionBubble: Component<AgentQuestionBubbleProps> = (props) => {
                       <span class="font-medium">{opt.label}</span>
                     </span>
                     <Show when={opt.description}>
-                      <span class="block text-white/45 text-[11px] mt-0.5 leading-[1.4]">
+                      <span class="block text-[rgba(var(--text-base-rgb),0.45)] text-[11px] mt-0.5 leading-[1.4]">
                         {opt.description}
                       </span>
                     </Show>
@@ -152,7 +154,7 @@ const AgentQuestionBubble: Component<AgentQuestionBubbleProps> = (props) => {
             <Show when={q.allowCustom}>
               <input
                 type="text"
-                class="w-full mt-1.5 rounded-md bg-black/25 border border-white/10 px-2.5 py-1.5 text-xs text-white/85 outline-none transition-colors duration-150 placeholder:text-white/25 focus:border-[rgba(var(--primary-rgb),0.45)]"
+                class="w-full mt-1.5 rounded-md bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.1)] px-2.5 py-1.5 text-xs text-[rgba(var(--text-base-rgb),0.85)] outline-none transition-colors duration-150 placeholder:text-[rgba(var(--text-base-rgb),0.25)] focus:border-[rgba(var(--primary-rgb),0.45)]"
                 placeholder={t('agent.question.customPlaceholder')}
                 value={customOf(q.questionId)}
                 onInput={(e) => setCustomText(q.questionId, e.currentTarget.value)}

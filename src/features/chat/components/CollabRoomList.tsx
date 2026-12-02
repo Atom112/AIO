@@ -13,10 +13,16 @@ import {
   refreshCollabActive,
   type ActiveCollabRoom,
 } from '../../../core/store/collab';
-import { datas, setCurrentAssistantId, setCurrentTopicId } from '../../../core/store/store';
+import {
+  datas,
+  setCurrentAssistantId,
+  setCurrentTopicId,
+  setSettingsTabActive,
+} from '../../../core/store/store';
 import { syncNow } from '../../../core/store/cloud';
 import Icon from '../../../shared/components/Icon';
 import { t } from '../../../core/i18n';
+import { sidebarRow, sidebarSectionLabel } from '../../../shared/components/buttonStyles';
 
 /** Localized one-word state of the caller's participation in a room. */
 function stateLabel(room: ActiveCollabRoom): string {
@@ -48,6 +54,7 @@ const CollabRoomList: Component = () => {
       return;
     }
     setSyncPending(false);
+    setSettingsTabActive(false);
     setCurrentAssistantId(room.assistantId);
     setCurrentTopicId(room.threadId);
   };
@@ -58,32 +65,20 @@ const CollabRoomList: Component = () => {
 
   return (
     <Show when={collabActiveRooms().length > 0}>
-      <div class="mt-[15px] space-y-1">
-        <div
-          class="flex items-center gap-1.5 px-3 text-[11px]"
-          style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
-        >
-          <Icon name="users" size={13} />
+      <div class="mt-3 space-y-0.5">
+        <div class={sidebarSectionLabel}>
+          <Icon name="users" size={12} />
           <span>{t('chat.collab.section')}</span>
         </div>
         <For each={collabActiveRooms()}>
           {(room) => (
-            <div
-              class="group flex items-center gap-2 cursor-pointer px-3 h-12 rounded-3xl bg-white/[0.03] border border-white/[0.04] transition-all duration-200 text-white/75 hover:bg-white/[0.06]"
-              onClick={() => void openRoom(room)}
-            >
-              <Icon name="users" size={15} class="shrink-0 text-pri" />
+            <div class={sidebarRow + ' !h-auto py-1.5'} onClick={() => void openRoom(room)}>
+              <Icon name="users" size={14} class="shrink-0 text-pri" />
               <div class="flex flex-col min-w-0 flex-1">
-                <span
-                  class="text-[0.9rem] truncate"
-                  style={{ color: 'rgba(var(--text-base-rgb),0.75)' }}
-                >
+                <span class="text-[0.85rem] truncate">
                   {room.title || t('chat.untitledTopic', { time: '' })}
                 </span>
-                <span
-                  class="text-[11px] truncate"
-                  style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
-                >
+                <span class="text-[11px] truncate text-[rgba(var(--text-base-rgb),0.4)]">
                   {`${t('chat.collab.host')}: ${room.hostName} · ${stateLabel(room)}`}
                 </span>
               </div>

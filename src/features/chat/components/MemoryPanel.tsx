@@ -559,7 +559,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
           onClick={(e) => e.stopPropagation()}
         >
           {/* Header */}
-          <div class="flex justify-between items-center border-b border-[rgba(var(--text-base-rgb),0.27)] pb-3">
+          <div class="flex justify-between items-center border-b border-[rgba(var(--text-base-rgb),0.12)] pb-3">
             <h2 class="m-0 text-xl">{t('project.memoryPanel.title')}</h2>
             <button class={btnClose} onClick={() => props.onClose()} aria-label={t('common.close')}>
               <Icon name="x" size={18} class="stroke-[2.5]" />
@@ -584,7 +584,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
           <Show when={stats()}>
             <div class="flex flex-col gap-1.5">
               <div class="flex items-center justify-between gap-3">
-                <label class="text-[10px] text-white/45 uppercase tracking-[1.5px] font-semibold">
+                <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold">
                   {t('project.memoryPanel.qTitle')}
                 </label>
                 <div class="flex items-center gap-1.5">
@@ -623,7 +623,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
 
           {/* Embedding model (project-level; switching clears and re-embeds all of this project's vectors) */}
           <div class="flex flex-col gap-1.5">
-            <label class="text-[10px] text-white/45 uppercase tracking-[1.5px] font-semibold">
+            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold">
               {t('project.memoryPanel.embeddingTitle')}
             </label>
             <div class="flex items-center justify-between gap-3">
@@ -652,7 +652,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
               </Show>
             </div>
             <Show when={editingEmbedding()}>
-              <div class="flex flex-col gap-2 rounded-lg border border-dark-100 p-2.5">
+              <div class="flex flex-col gap-2 rounded-lg border border-[var(--border-dim)] p-2.5">
                 <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
                   {t('project.memoryPanel.embeddingPickLocal')}
                 </div>
@@ -677,7 +677,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
                   }
                 />
                 <input
-                  class="w-full p-2.5 bg-dark-300 border border-dark-100 rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-sm placeholder:text-white/25 focus:outline-none focus:border-pri-50"
+                  class="w-full p-2.5 bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-sm placeholder:text-[rgba(var(--text-base-rgb),0.25)] focus:outline-none focus:border-pri-50"
                   type="number"
                   min={0}
                   placeholder={t('project.memoryPanel.embeddingDims')}
@@ -732,12 +732,12 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
 
           {/* Search */}
           <div class="flex flex-col gap-1.5">
-            <label class="text-[10px] text-white/45 uppercase tracking-[1.5px] font-semibold">
+            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold">
               {t('project.memoryPanel.search')}
             </label>
             <div class="flex items-center gap-2">
               <input
-                class="flex-1 px-3 py-1.5 bg-dark-300 border border-dark-100 rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs placeholder:text-white/25 focus:outline-none focus:border-pri-50"
+                class="flex-1 px-3 py-1.5 bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs placeholder:text-[rgba(var(--text-base-rgb),0.25)] focus:outline-none focus:border-pri-50"
                 value={query()}
                 onInput={(e) => setQuery(e.currentTarget.value)}
                 onKeyDown={(e) => {
@@ -769,13 +769,13 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
               </For>
             </div>
             {/* Entry list scrolls independently with a 240px cap so many entries don't consume the panel's own scroll space */}
-            <div class="flex flex-col rounded-lg border border-dark-100 p-2.5 max-h-[240px] overflow-y-auto scrollbar-thin">
+            <div class="flex flex-col rounded-lg border border-[var(--border-dim)] p-2.5 max-h-[240px] overflow-y-auto scrollbar-thin">
               <For each={facts()}>
                 {(f) => (
-                  <div class="rounded-md px-2.5 py-2 transition-colors hover:bg-white/5">
+                  <div class="rounded-md px-2.5 py-2 transition-colors hover:bg-[var(--hover-bg)]">
                     <div class="flex items-start justify-between gap-3">
                       <div class="flex-1 min-w-0">
-                        <div class="text-[13px] text-white/85 leading-relaxed whitespace-pre-wrap break-words">
+                        <div class="text-[13px] text-[rgba(var(--text-base-rgb),0.85)] leading-relaxed whitespace-pre-wrap break-words">
                           {f.content}
                         </div>
                         <div
@@ -817,7 +817,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
                       </div>
                     </div>
                     <Show when={expanded()[f.id]}>
-                      <div class="mt-2 ml-1 flex flex-col gap-1 rounded-lg bg-dark-300/60 p-2 text-[11px]">
+                      <div class="mt-2 ml-1 flex flex-col gap-1 rounded-lg bg-[rgba(var(--overlay-rgb),0.08)] p-2 text-[11px]">
                         <For each={expanded()[f.id]}>
                           {(v) => (
                             <div style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}>
@@ -855,7 +855,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
 
           {/* Code index and search */}
           <div class="flex flex-col gap-1.5">
-            <label class="text-[10px] text-white/45 uppercase tracking-[1.5px] font-semibold">
+            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold">
               {t('project.memoryPanel.codeIndex')}
             </label>
             <div class="flex items-center gap-2">
@@ -867,7 +867,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
                 {indexing() ? '...' : t('project.memoryPanel.codeIndex')}
               </button>
               <input
-                class="flex-1 px-3 py-1.5 bg-dark-300 border border-dark-100 rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs placeholder:text-white/25 focus:outline-none focus:border-pri-50"
+                class="flex-1 px-3 py-1.5 bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs placeholder:text-[rgba(var(--text-base-rgb),0.25)] focus:outline-none focus:border-pri-50"
                 value={codeQuery()}
                 onInput={(e) => setCodeQuery(e.currentTarget.value)}
                 onKeyDown={(e) => {
@@ -895,7 +895,9 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
                       <span class="text-pri/80">
                         {h.filePath}:{h.startLine}-{h.endLine}
                       </span>
-                      <div class="text-white/60 line-clamp-2 whitespace-pre-wrap">{h.content}</div>
+                      <div class="text-[rgba(var(--text-base-rgb),0.6)] line-clamp-2 whitespace-pre-wrap">
+                        {h.content}
+                      </div>
                     </div>
                   )}
                 </For>

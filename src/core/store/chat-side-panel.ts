@@ -1,10 +1,11 @@
-// Chat right-side panel tabs: the topic list plus file-change diffs opened from the chat.
+// Chat right-side panel tabs: file-change diffs opened from the chat (topics live in
+// the left sidebar, so the right panel is diff-only).
 //
 // File-change bubbles keep living in the conversation; clicking one opens its diff in
-// the right-hand panel as a tab ("文件1", "文件2", ... next to the "话题" tab) instead
-// of expanding the diff inline in the message stream. Tabs are session-only: diffs can
-// be large and belong to the conversation, so they are not persisted and are cleared
-// when the user switches assistant/topic.
+// the right-hand panel as a tab ("文件1", "文件2", ...) instead of expanding the diff
+// inline in the message stream. Tabs are session-only: diffs can be large and belong
+// to the conversation, so they are not persisted and are cleared when the user
+// switches assistant/topic.
 
 import { createSignal } from 'solid-js';
 import type { FileChangeInfo } from './types';
@@ -21,7 +22,7 @@ export interface DiffPanelTab {
 }
 
 const [diffPanelTabs, setDiffPanelTabs] = createSignal<DiffPanelTab[]>([]);
-/** Active right-panel tab: `'topics'` or the id of an open diff tab. */
+/** Active right-panel tab. `'topics'` is the historical sentinel for "no diff tab" — the panel hides then. */
 export const [activeSidePanelTab, setActiveSidePanelTab] = createSignal<string>('topics');
 
 /** Open files, in the order their tabs were created (tab labels are positional). */
@@ -73,7 +74,7 @@ export const openDiffPanelTab = (change: FileChangeInfo, allReverted = false): v
 
 /**
  * Close a diff tab. Closing the active tab activates its right-hand neighbour,
- * then its left-hand one, and finally falls back to the topic list.
+ * then its left-hand one, and finally leaves no active diff (panel hidden).
  * @param id tab id to close
  */
 export const closeDiffPanelTab = (id: string): void => {
@@ -87,7 +88,7 @@ export const closeDiffPanelTab = (id: string): void => {
   }
 };
 
-/** Drop every diff tab and return the panel to the topic list (topic/assistant switch). */
+/** Drop every diff tab (topic/assistant switch); the panel hides with none active. */
 export const resetDiffPanelTabs = (): void => {
   setDiffPanelTabs([]);
   setActiveSidePanelTab('topics');

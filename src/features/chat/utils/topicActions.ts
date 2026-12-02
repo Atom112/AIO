@@ -56,9 +56,7 @@ export const handleStopGeneration = async () => {
 export const switchToChat = () => {
   setCurrentAssistantId(DEFAULT_ASST_ID);
   const asst = datas.assistants.find((a) => a.id === DEFAULT_ASST_ID);
-  if (asst?.topics?.length) {
-    setCurrentTopicId(asst.topics[0].id);
-  }
+  setCurrentTopicId(asst?.topics?.length ? asst.topics[0].id : null);
 };
 
 /** Switch to the given project */
@@ -73,30 +71,10 @@ export const switchToProject = async (projectId: string) => {
     setCurrentAssistantId(asstId);
     initMcpServers(projectId);
     const asst = datas.assistants.find((a) => a.id === asstId);
-    if (asst?.topics?.length) {
-      setCurrentTopicId(asst.topics[0].id);
-    }
+    setCurrentTopicId(asst?.topics?.length ? asst.topics[0].id : null);
   } catch (e) {
     console.error('Failed to switch project:', e);
   }
-};
-
-/**
- * Add a new topic to the current assistant.
- * Creates the topic and makes it the selected one
- */
-export const addTopic = async () => {
-  const asstId = currentAssistantId();
-  if (!asstId) return;
-  const newT = createTopic();
-  setDatas(
-    'assistants',
-    (a) => a.id === asstId,
-    'topics',
-    (prev) => [...prev, newT],
-  );
-  setCurrentTopicId(newT.id);
-  await saveSingleAssistantToBackend(asstId);
 };
 
 /**

@@ -56,27 +56,16 @@ Chinese-speaking users can also join the QQ community group **1130943633**.
 
 ## Visual Theme
 
-The accent color is adjusted with the ring picker in "Settings -> App Settings -> App Background" (shared with the background colors; the switch above the picker selects the target), including saturation/lightness sliders and built-in presets. Colors apply immediately and are saved in the WebView `localStorage`; they are not written to the project's `.aio/`.
+Colors are managed as complete schemes under "Settings -> App Settings -> Appearance & colors". Each scheme defines the background, card surfaces, text, borders, accent color and hover/active colors together; freeform color picking and gradient backgrounds are gone so individual elements cannot drift apart.
 
-### Dark Mode
+### Color Mode and Schemes
 
-Choose dark or light mode under "Settings -> App Settings -> Color Mode".
+Choose light or dark in "Appearance & colors"; the list shows the 10 soft, low-saturation schemes for that mode (Catppuccin, Rosé Pine, Nord, Solarized, Everforest, Kanagawa, Gruvbox, Tokyo Night, One Light, GitHub, and others).
 
-- When toggling, the `data-theme` attribute is set on `document.documentElement`, overriding CSS variables (`--surface-bg`, `--surface-alt-bg`, etc.);
-- The selection is persisted via `localStorage` and survives restarts;
-- The state signals `isDarkMode` / `setIsDarkMode` are located in `src/core/store/store.ts`;
-- i18n keys: `app.darkMode.title` / `app.darkMode.description` / `app.darkMode.on` / `app.darkMode.off`.
-
-### App Background
-
-In light mode, "Settings -> App Settings -> App Background" replaces the default background with a solid color, a two-color linear gradient, or a custom image, and adjusts the layer opacity (below 100% the default background shows through). Dark mode keeps its fixed background; the custom layer is not rendered there.
-
-Colors use the same ring picker as the theme color: the switch above the picker selects whether it edits the theme color, the solid background color, or the gradient start/end color, and the ring and sliders follow that color when you switch.
-
-- Settings live in the WebView `localStorage` key `aio-app-background-v1`, not in the app config or SQLite;
-- The picked image is copied into the app data `backgrounds/` directory (named by SHA-256); the original file is only read, never moved;
-- Only `png` / `jpg` / `jpeg` / `webp` up to 20 MB are accepted;
-- Images are served through the Tauri asset protocol, which only exposes the `backgrounds/` directory.
+- Switching modes restores the scheme last selected for that mode; each mode keeps its own selection;
+- A scheme is applied atomically through CSS variables (`--app-bg`, `--surface-bg`, `--surface-alt-bg`, `--text-base-rgb`, `--border-dim`, `--primary-rgb`, `--hover-bg`, `--active-bg`, etc.), so components no longer invent their own colors;
+- The selection is saved in WebView `localStorage` under `aio-theme-palettes-v1` and applies immediately;
+- The legacy freeform `theme-color` value is no longer used.
 
 ### App Font
 

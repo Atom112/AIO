@@ -64,7 +64,7 @@ const AppConsentDialog: Component<{
       >
         <div class="flex items-center gap-2">
           <Icon name="lock" size={15} class="text-pri" />
-          <span class="text-sm font-semibold text-white/85">
+          <span class="text-sm font-semibold text-[rgba(var(--text-base-rgb),0.85)]">
             {t('apps.consent.title', {
               name:
                 props.prepared.name['zh-CN'] || props.prepared.name['en-US'] || props.prepared.id,
@@ -74,7 +74,7 @@ const AppConsentDialog: Component<{
         <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
           {`${props.prepared.id} · ${t('apps.version', { version: props.prepared.version })}`}
         </div>
-        <div class="text-xs text-white/65 whitespace-pre-wrap">
+        <div class="text-xs text-[rgba(var(--text-base-rgb),0.65)] whitespace-pre-wrap">
           {props.prepared.description['zh-CN'] ||
             props.prepared.description['en-US'] ||
             t('apps.detail.noDescription')}
@@ -87,15 +87,19 @@ const AppConsentDialog: Component<{
           <div class="flex flex-col gap-1.5">
             <For each={props.prepared.capabilities}>
               {(capability) => (
-                <div class="flex items-center gap-2 rounded-lg border border-[var(--border-dim)] bg-white/[0.03] px-2.5 py-1.5">
+                <div class="flex items-center gap-2 rounded-lg border border-[var(--border-dim)] bg-[rgba(var(--overlay-rgb),0.03)] px-2.5 py-1.5">
                   <Checkbox
                     checked={selected().includes(capability)}
                     onChange={() => toggle(capability)}
                   >
-                    <span class="text-xs text-white/80">{capabilityLabel(capability)}</span>
-                    <span class="text-[10px] font-mono text-white/35">{capability}</span>
+                    <span class="text-xs text-[rgba(var(--text-base-rgb),0.8)]">
+                      {capabilityLabel(capability)}
+                    </span>
+                    <span class="text-[10px] font-mono text-[rgba(var(--text-base-rgb),0.35)]">
+                      {capability}
+                    </span>
                     <Show when={props.prepared.newCapabilities.includes(capability)}>
-                      <span class="text-[10px] rounded px-1 py-px bg-white/[0.06] text-warn">
+                      <span class="text-[10px] rounded px-1 py-px bg-[rgba(var(--overlay-rgb),0.06)] text-warn">
                         {t('apps.consent.newCapability')}
                       </span>
                     </Show>

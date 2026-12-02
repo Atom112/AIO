@@ -1,10 +1,8 @@
 # AIO (All-In-One AI) — Agent Coding Guide
 
-**English** | [简体中文](AGENTS.zh-CN.md)
-
 ## Language Policy
 
-English is the primary language of this repository. Code comments, commit messages, PR and issue descriptions, and the root governance documents (`README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `SECURITY.md`) are written in English first. Chinese is maintained as a full second-language mirror: `README.zh-CN.md`, `CONTRIBUTING.zh-CN.md`, `AGENTS.zh-CN.md`, and `docs/zh/`.
+English is the primary language of this repository. Code comments, commit messages, PR and issue descriptions, and the root governance documents (`README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `SECURITY.md`) are written in English first. `AGENTS.md` is intentionally English-only because it is consumed by coding agents; it has no Chinese mirror. The other contributor-facing documents have Chinese mirrors: `README.zh-CN.md`, `CONTRIBUTING.zh-CN.md`, and `docs/zh/`.
 
 - When a comment or document carries both languages, English comes first and Chinese follows (see "Code Comments").
 - Commit messages use an English subject and body; an optional Chinese translation follows the English body (see [CONTRIBUTING.md](CONTRIBUTING.md) §3).

@@ -22,8 +22,9 @@ export interface PanelResizeDeps {
   setLeftCollapsed: (collapsed: boolean) => void;
   leftPanelWidth: Accessor<number>;
   setLeftPanelWidth: (v: number) => void;
-  rightPanelWidth: Accessor<number>;
-  setRightPanelWidth: (v: number) => void;
+  /** Fallback commit target for the right panel when the caller passes no onCommit. */
+  rightPanelWidth?: Accessor<number>;
+  setRightPanelWidth?: (v: number) => void;
   isRightCollapsed: Accessor<boolean>;
 }
 
@@ -34,14 +35,8 @@ const LEFT_MAX_WIDTH_PCT = 30;
 const LEFT_RELEASE_DEADZONE_PX = 12;
 
 export function usePanelResize(deps: PanelResizeDeps) {
-  const {
-    chatPageRef,
-    isLeftCollapsed,
-    setLeftCollapsed,
-    leftPanelWidth,
-    setLeftPanelWidth,
-    setRightPanelWidth,
-  } = deps;
+  const { chatPageRef, isLeftCollapsed, setLeftCollapsed, leftPanelWidth, setLeftPanelWidth } =
+    deps;
 
   const [isResizing, setIsResizing] = createSignal(false);
   /** Live width preview (%) while dragging: rendered during tracking, cleared on release to fall back to the remembered leftPanelWidth */
@@ -180,7 +175,7 @@ export function usePanelResize(deps: PanelResizeDeps) {
       setIsResizing(false);
       const dragged = rightDragWidth();
       if (dragged !== null) {
-        (onCommit ?? setRightPanelWidth)(dragged);
+        (onCommit ?? deps.setRightPanelWidth)?.(dragged);
         setRightDragWidth(null);
       }
     };

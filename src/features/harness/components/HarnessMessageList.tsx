@@ -162,8 +162,8 @@ const HarnessMessageList: Component = () => {
           <div
             class={`leading-relaxed max-w-full min-h-[1.5em] break-words ${
               msg().role === 'assistant'
-                ? 'text-white'
-                : 'rounded-[10px] rounded-tr-[2px] px-[14px] py-[10px] text-white'
+                ? 'text-[rgb(var(--text-base-rgb))]'
+                : 'rounded-[10px] rounded-tr-[2px] px-[14px] py-[10px] text-[rgb(var(--text-base-rgb))]'
             }`}
             style={
               msg().role === 'assistant'
@@ -240,7 +240,7 @@ const HarnessMessageList: Component = () => {
       </Show>
       <Show when={empty()}>
         <div class="flex-1 flex items-center justify-center">
-          <div class="text-xs text-white/30 text-center max-w-[420px] leading-5">
+          <div class="text-xs text-[rgba(var(--text-base-rgb),0.3)] text-center max-w-[420px] leading-5">
             {t('harness.chat.emptyHint')}
           </div>
         </div>

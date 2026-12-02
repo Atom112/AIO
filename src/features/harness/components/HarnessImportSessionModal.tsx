@@ -79,42 +79,58 @@ const HarnessImportSessionModal: Component<HarnessImportSessionModalProps> = (pr
           <Icon name="x" class="w-4 h-4" />
         </button>
 
-        <div class="text-sm font-medium text-white/85 mb-4">{t('harness.import.title')}</div>
+        <div class="text-sm font-medium text-[rgba(var(--text-base-rgb),0.85)] mb-4">
+          {t('harness.import.title')}
+        </div>
 
         <div class="flex-1 min-h-0 overflow-y-auto -mx-1 px-1">
           <Show
             when={!loading()}
-            fallback={<div class="text-xs text-white/40 py-4">{t('harness.import.loading')}</div>}
+            fallback={
+              <div class="text-xs text-[rgba(var(--text-base-rgb),0.4)] py-4">
+                {t('harness.import.loading')}
+              </div>
+            }
           >
             <Show
               when={supported()}
               fallback={
-                <div class="text-xs text-white/40 py-4">{t('harness.import.unsupported')}</div>
+                <div class="text-xs text-[rgba(var(--text-base-rgb),0.4)] py-4">
+                  {t('harness.import.unsupported')}
+                </div>
               }
             >
               <Show
                 when={sessions().length > 0}
-                fallback={<div class="text-xs text-white/40 py-4">{t('harness.import.empty')}</div>}
+                fallback={
+                  <div class="text-xs text-[rgba(var(--text-base-rgb),0.4)] py-4">
+                    {t('harness.import.empty')}
+                  </div>
+                }
               >
                 <div class="space-y-1">
                   <For each={sessions()}>
                     {(session) => (
                       <button
-                        class="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left border border-white/[0.06] bg-white/[0.03] transition-colors cursor-pointer disabled:cursor-default hover:bg-white/[0.07] disabled:hover:bg-white/[0.03]"
+                        class="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left border border-[rgba(var(--border-rgb),0.06)] bg-[rgba(var(--overlay-rgb),0.03)] transition-colors cursor-pointer disabled:cursor-default hover:bg-[var(--hover-bg)] disabled:hover:bg-[var(--hover-bg)]"
                         disabled={session.imported || importing() !== null}
                         title={updatedLabel(session)}
                         onClick={() => void adopt(session)}
                       >
-                        <Icon name="chat" size={13} class="shrink-0 text-white/35" />
+                        <Icon
+                          name="chat"
+                          size={13}
+                          class="shrink-0 text-[rgba(var(--text-base-rgb),0.35)]"
+                        />
                         <span class="flex-1 min-w-0">
-                          <span class="block text-xs text-white/80 truncate">
+                          <span class="block text-xs text-[rgba(var(--text-base-rgb),0.8)] truncate">
                             {session.title?.trim() || t('harness.import.untitled')}
                           </span>
-                          <span class="block text-[10px] text-white/30 truncate font-mono">
+                          <span class="block text-[10px] text-[rgba(var(--text-base-rgb),0.3)] truncate font-mono">
                             {session.sessionId}
                           </span>
                         </span>
-                        <span class="shrink-0 text-[10px] text-white/30">
+                        <span class="shrink-0 text-[10px] text-[rgba(var(--text-base-rgb),0.3)]">
                           <Show when={session.messageCount !== undefined}>
                             {t('harness.import.messageCount', {
                               count: formatNumber(session.messageCount!),
@@ -122,7 +138,7 @@ const HarnessImportSessionModal: Component<HarnessImportSessionModalProps> = (pr
                           </Show>
                         </span>
                         <span
-                          class={`shrink-0 text-[11px] ${session.imported ? 'text-white/25' : 'text-pri'}`}
+                          class={`shrink-0 text-[11px] ${session.imported ? 'text-[rgba(var(--text-base-rgb),0.25)]' : 'text-pri'}`}
                         >
                           {session.imported
                             ? t('harness.import.imported')

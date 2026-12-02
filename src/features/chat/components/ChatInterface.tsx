@@ -102,6 +102,8 @@ interface ChatInterfaceProps {
   pendingQuestions: PendingQuestion[];
   /** Callback after a question bubble resolves (answered / skipped / expired) */
   onResolveQuestion: (requestId: string) => void;
+  /** New-topic draft view: no persisted title yet, so only the project name may label it. */
+  isDraft?: boolean;
   /** Whether to show the share button (plain chat mode only) */
   canShare: boolean;
   /** Callback to open the share modal (enters message selection mode) */
@@ -505,7 +507,9 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
               class="text-sm font-medium truncate"
               style={{ color: 'rgba(var(--text-base-rgb),0.7)' }}
             >
-              {(currentProject()?.name || props.activeTopic?.name) ?? ''}
+              {props.isDraft
+                ? (currentProject()?.name ?? '')
+                : ((currentProject()?.name || props.activeTopic?.name) ?? '')}
             </span>
             <div class="flex items-center">
               <CollabRoomStrip topic={() => props.activeTopic} />
@@ -539,7 +543,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
             </button>
           </div>
           <div class="flex items-center gap-3">
-            <span class="text-xs text-white/50">
+            <span class="text-xs text-[rgba(var(--text-base-rgb),0.5)]">
               {t('chat.selectedMessages', { count: formatNumber(props.selectedMessageIds.size) })}
             </span>
             <button
@@ -824,7 +828,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                               el.classList.add('opacity-100', 'scale-100');
                             })
                           }
-                          class="absolute bottom-full left-0 mb-2 z-[41] w-[200px] rounded-xl overflow-hidden opacity-0 scale-95 transition-all duration-200 ease-out origin-bottom"
+                          class="menu-surface absolute bottom-full left-0 mb-2 z-[41] w-[200px] rounded-xl overflow-hidden opacity-0 scale-95 transition-all duration-200 ease-out origin-bottom"
                           style={{
                             background: 'var(--popup-bg)',
                             border: '1px solid var(--border-dim)',
@@ -904,7 +908,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                   <Show when={project && selectedModel()?.engine_type && localEngineName()}>
                     <span
                       class="w-px h-3 shrink-0"
-                      style={{ background: 'rgba(var(--text-base-rgb),0.15)' }}
+                      style={{ background: 'rgba(var(--text-base-rgb),0.08)' }}
                     />
                   </Show>
                   <Show when={selectedModel()?.engine_type && localEngineName()}>
@@ -926,7 +930,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                           src="/icons/app-logo/loading.svg"
                           class="w-3 h-3 animate-spin shrink-0"
                         />
-                        <span class="text-white/80">
+                        <span class="text-[rgba(var(--text-base-rgb),0.8)]">
                           {t('chat.localEngineConnecting', { engine: localEngineName() })}
                         </span>
                       </Show>
@@ -952,21 +956,42 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
           onDenyPrompt={(request) => props.onDenyCollabPrompt(request)}
         />
         <Show when={teamReadOnly() && !collabCanPrompt()}>
-          <div class="mb-2 rounded-lg border border-[var(--border-dim)] bg-white/[0.04] px-3 py-2 text-xs text-white/60">
+          <div class="mb-2 rounded-lg border border-[var(--border-dim)] bg-[rgba(var(--overlay-rgb),0.04)] px-3 py-2 text-xs text-[rgba(var(--text-base-rgb),0.6)]">
             {t('chat.topic.readOnly')}
           </div>
         </Show>
         <CloudRunBar message={props.inputMessage} onConsumed={() => props.setInputMessage('')} />
         <div
           class="rounded-xl box-border flex flex-col gap-[10px] mt-[3px] p-[10px] transition-all duration-200 w-full"
-          style={{ background: 'rgba(0,0,0,0.25)', border: '1px solid var(--border-dim)' }}
+          style={{
+            background: 'rgba(var(--overlay-rgb),0.05)',
+            border: '1px solid var(--border-dim)',
+          }}
         >
           <SlashHighlightedTextarea
             value={props.inputMessage}
             onInput={props.setInputMessage}
             onKeyDown={(e) => {
               if (composerDisabled()) return;
-              if (e.key === 'Enter' && !e.ctrlKey && !e.shiftKey) {
+              // Ctrl/Cmd+Enter is explicitly a newline. Insert it here instead of
+              // relying on the browser default so the slash-menu capture listener
+              // cannot consume the key while a command popup is open.
+              if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                const el = textareaRef;
+                if (!el) return;
+                const value = props.inputMessage;
+                const start = el.selectionStart ?? value.length;
+                const end = el.selectionEnd ?? start;
+                props.setInputMessage(`${value.slice(0, start)}\n${value.slice(end)}`);
+                requestAnimationFrame(() => {
+                  el.selectionStart = start + 1;
+                  el.selectionEnd = start + 1;
+                  el.scrollTop = el.scrollHeight;
+                });
+                return;
+              }
+              if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
                 props.handleSendMessage();
               }
@@ -1011,7 +1036,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                   }
                 }}
                 onMouseEnter={(e) => {
-                  e.currentTarget.style.background = 'rgba(var(--text-base-rgb),0.06)';
+                  e.currentTarget.style.background = 'var(--hover-bg)';
                   e.currentTarget.style.color = 'rgba(var(--primary-rgb),0.6)';
                 }}
                 onMouseLeave={(e) => {
@@ -1038,7 +1063,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                   }
                 }}
                 onMouseEnter={(e) => {
-                  e.currentTarget.style.background = 'rgba(var(--text-base-rgb),0.06)';
+                  e.currentTarget.style.background = 'var(--hover-bg)';
                   e.currentTarget.style.color = 'rgba(var(--primary-rgb),0.6)';
                 }}
                 onMouseLeave={(e) => {
@@ -1076,8 +1101,8 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                 </button>
               </Show>
               <button
-                class={`flex items-center justify-center border-none rounded-lg cursor-pointer h-8 w-8 transition-all duration-100 hover:opacity-90 hover:scale-105 active:scale-95 ${props.isThinking ? 'bg-[var(--color-danger)] text-white' : 'text-white'}`}
-                style={!props.isThinking ? { background: 'rgba(var(--primary-rgb),0.3)' } : {}}
+                class={`flex items-center justify-center border-none rounded-lg cursor-pointer h-8 w-8 transition-all duration-100 hover:opacity-90 hover:scale-105 active:scale-95 ${props.isThinking ? 'bg-[var(--color-danger)] text-[var(--on-semantic)]' : 'text-[var(--on-primary)]'}`}
+                style={!props.isThinking ? { background: 'rgb(var(--primary-rgb))' } : {}}
                 disabled={composerDisabled()}
                 onClick={() => {
                   if (composerDisabled()) return;
@@ -1103,7 +1128,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
           style={{ background: 'rgba(0,0,0,0.5)', 'backdrop-filter': 'blur(8px)' }}
         >
           <div
-            class="relative flex flex-col items-center justify-center w-[420px] h-[280px] rounded-xl text-white text-center p-5"
+            class="relative flex flex-col items-center justify-center w-[420px] h-[280px] rounded-xl text-[rgb(var(--text-base-rgb))] text-center p-5"
             style={{
               background: 'rgba(var(--surface-bg), 0.7)',
               border: '1px solid var(--border-dim)',
@@ -1176,7 +1201,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
       <Show when={branchToast()}>
         <Portal>
           <div
-            class="fixed bottom-5 left-5 z-[9999] max-w-[25vw] rounded-xl px-[18px] py-[10px] text-white text-[13px] font-medium shadow-[0_8px_32px_rgba(0,0,0,0.45)] select-none cursor-pointer"
+            class="fixed bottom-5 left-5 z-[9999] max-w-[25vw] rounded-xl px-[18px] py-[10px] text-[rgb(var(--text-base-rgb))] text-[13px] font-medium shadow-[0_8px_32px_rgba(0,0,0,0.45)] select-none cursor-pointer"
             style={{
               color: 'var(--color-danger)',
               background: 'var(--popup-bg)',

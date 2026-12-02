@@ -56,27 +56,16 @@ AIO 支持简体中文（`zh-CN`）和英语（`en-US`）。首次启动会读�
 
 ## 视觉主题
 
-主题色通过“设置 → 应用设置 → 应用背景”里的色环选择器调整（与背景色共用同一个选择器，用上方开关切换编辑对象），支持饱和度/亮度滑块与内置预设。颜色立即应用，并保存在 WebView 的 `localStorage` 中；它不会写入项目 `.aio/`。
+配色由“设置 → 应用设置 → 外观与配色”中的方案列表统一管理。每套方案同时定义背景、卡片、文字、边框、主题色与 hover/active 颜色；不再提供自由取色或渐变背景，避免各元素颜色互相冲突。
 
-### 暗色模式
+### 颜色模式与配色方案
 
-在"设置 → 应用设置 → 颜色模式"中选择深色或浅色。
+在“外观与配色”里选择浅色或深色，列表只显示当前模式对应的 10 套柔和低饱和方案（Catppuccin、Rosé Pine、Nord、Solarized、Everforest、Kanagawa、Gruvbox、Tokyo Night、One Light、GitHub 等）。
 
-- 切换时设置 `document.documentElement` 的 `data-theme` 属性，覆盖 CSS 变量（`--surface-bg`、`--surface-alt-bg` 等）；
-- 选择结果通过 `localStorage` 持久化，重启后保持；
-- 状态信号 `isDarkMode` / `setIsDarkMode` 位于 `src/core/store/store.ts`；
-- i18n keys: `app.darkMode.title` / `app.darkMode.description` / `app.darkMode.on` / `app.darkMode.off`。
-
-### 应用背景
-
-浅色模式下，“设置 → 应用设置 → 应用背景”可以把默认背景换成单色、双色线性渐变或自定义图片，并调整背景层透明度（低于 100% 时透出默认背景）。深色模式保持原有固定背景，自定义层不生效。
-
-颜色通过主题色同款的色环选择器设置：选择器顶部的切换按钮决定它当前编辑主题色、背景单色还是渐变的起始/结束色，切换时色环与滑块会同步到对应颜色。
-
-- 设置保存在 WebView `localStorage` 的 `aio-app-background-v1`，不写入应用配置或 SQLite；
-- 图片会被复制到应用数据目录的 `backgrounds/`（按 SHA-256 命名），原文件只读取、不移动；
-- 仅支持 `png` / `jpg` / `jpeg` / `webp`，单文件不超过 20 MB；
-- 背景图经 Tauri asset 协议显示，该协议只放行 `backgrounds/` 目录。
+- 切换模式时会恢复该模式上次选中的方案；每个模式的方案选择分开保存；
+- 方案通过 CSS 变量（`--app-bg`、`--surface-bg`、`--surface-alt-bg`、`--text-base-rgb`、`--border-dim`、`--primary-rgb`、`--hover-bg`、`--active-bg` 等）一次性应用，组件不再各自定义颜色；
+- 选择结果保存在 WebView `localStorage` 的 `aio-theme-palettes-v1`，切换立即生效；
+- 旧的 `theme-color` 自由取色不再使用。
 
 ### 应用字体
 

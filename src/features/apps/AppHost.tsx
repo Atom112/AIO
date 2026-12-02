@@ -209,7 +209,7 @@ const AppHost: Component<{ app: InstalledApp }> = (props) => {
     <div class="flex flex-col h-full min-h-0 relative">
       <Show when={notice()}>
         {(current) => (
-          <div class="flex items-center gap-2 px-3 py-2 mb-2 rounded-lg border border-warn/40 bg-white/[0.04] text-xs text-white/70">
+          <div class="flex items-center gap-2 px-3 py-2 mb-2 rounded-lg border border-warn/40 bg-[rgba(var(--overlay-rgb),0.04)] text-xs text-[rgba(var(--text-base-rgb),0.7)]">
             <Icon name="info" size={13} class="text-warn shrink-0" />
             <span>{current().text}</span>
           </div>

@@ -457,7 +457,7 @@ export function isEditableTarget(target: EventTarget | null): boolean {
  * Only Escape (stop generation/close dialogs) and Enter (send message) may fire while typing
  */
 export function isInputPassthrough(keys: string): boolean {
-  return keys === 'Escape' || keys === 'Enter';
+  return keys === 'Escape' || keys === 'Enter' || keys === 'Ctrl+Enter' || keys === 'Meta+Enter';
 }
 
 // ---- Module-level pre-registration: command metadata (with no-op handlers) ----

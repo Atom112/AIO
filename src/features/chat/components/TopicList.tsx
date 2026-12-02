@@ -17,28 +17,34 @@ import { canToggleTopicVisibility } from '../../../core/store/topicVisibility';
 import { collabActiveRooms } from '../../../core/store/collab';
 import CollabRoomList from './CollabRoomList';
 import Icon from '../../../shared/components/Icon';
-import { formatDateTime, t } from '../../../core/i18n';
+import { t } from '../../../core/i18n';
+import {
+  menuItem,
+  menuItemDanger,
+  sidebarRow,
+  sidebarRowSm,
+} from '../../../shared/components/buttonStyles';
 import { searchChatHistory, type ChatSearchMatch } from '../utils/searchHistory';
 
-interface TopicSidebarProps {
-  currentAssistant: Assistant | undefined;
+interface TopicListProps {
+  /** Assistant whose topics are rendered (the active one, or the assistant of an expanded project). */
+  assistant: Assistant | undefined;
   editingTopicId: string | null;
   setEditingTopicId: (id: string | null) => void;
-  addTopic: () => void;
   /** Opens the export dialog for the given topic */
   onExportTopic: (topicId: string) => void;
+  /**
+   * Selects a topic. Defaults to `setCurrentTopicId` (the list belongs to the
+   * active assistant); the project submenu overrides it to switch project first.
+   */
+  onSelectTopic?: (assistantId: string, topicId: string) => void;
+  /** Render the history search box (top-level list only). */
+  showSearch?: boolean;
+  /** Render the live collaboration rooms list (top-level list only). */
+  showCollab?: boolean;
+  /** Dense rows: used for the topic list nested under a project. */
+  compact?: boolean;
 }
-
-const createTopic = (name?: string): Topic => ({
-  id: Date.now().toString(),
-  name:
-    name ||
-    t('chat.untitledTopic', {
-      time: formatDateTime(Date.now(), { hour: '2-digit', minute: '2-digit' }),
-    }),
-  history: [],
-  summary: '',
-});
 
 /** Build a topic tree from parentTopicId. Returns [root topic list, children map (parentId → children)] */
 const buildTopicTree = (topics: Topic[]): { roots: Topic[]; children: Map<string, Topic[]> } => {
@@ -56,22 +62,21 @@ const buildTopicTree = (topics: Topic[]): { roots: Topic[]; children: Map<string
   return { roots, children };
 };
 
-// ---- Branch fold state (module scope, persisted) ----
-// Module-level so the fold state survives sidebar remounts: window/view
-// switches (e.g. entering/leaving the subagent conversation view) unmount the
-// whole chat column, and component-local state reset every fold to expanded.
-// Additionally persisted to localStorage per assistant (a single global key
-// would be wiped by assistant switches): { [assistantId]: [topicId, ...] }.
-// Stale ids (deleted topics) never match and are harmless.
-const [collapsedTopicIds, setCollapsedTopicIds] = createSignal<Set<string>>(new Set());
-let prevChildCounts = new Map<string, number>();
-let foldAssistantId: string | undefined;
-
 // P3（localStorage 裸调收编）：折叠状态持久化经 core/store/layout 域 API
 const loadFoldState = loadTopicFoldState;
 const saveFoldState = saveTopicFoldState;
 
-const TopicSidebar: Component<TopicSidebarProps> = (props) => {
+const TopicList: Component<TopicListProps> = (props) => {
+  // ---- Branch fold state (per instance, persisted per assistant) ----
+  // Instance-scoped: the same component now renders twice at once (the active
+  // context list and an expanded project's submenu). Module-level state made the
+  // two lists restore each other's assistant and overwrite the same persistence
+  // bucket. Persistence stays per assistant: { [assistantId]: [topicId, ...] }
+  // so stale ids (deleted topics) never match and remounts restore folds.
+  const [collapsedTopicIds, setCollapsedTopicIds] = createSignal<Set<string>>(new Set());
+  let prevChildCounts = new Map<string, number>();
+  let foldAssistantId: string | undefined;
+
   const [showTopicMenuDiv, setShowTopicMenuDiv] = createSignal(false);
   const [isTopicMenuAnimatingOut, setIsTopicMenuAnimatingOut] = createSignal(false);
   const [topicMenuState, setTopicMenuState] = createSignal({
@@ -89,7 +94,7 @@ const TopicSidebar: Component<TopicSidebarProps> = (props) => {
   let searchRootRef: HTMLDivElement | undefined;
 
   const runSearch = (q: string) => {
-    const asst = props.currentAssistant;
+    const asst = props.assistant;
     if (!q.trim() || !asst) {
       setSearchResults(null);
       return;
@@ -125,7 +130,7 @@ const TopicSidebar: Component<TopicSidebarProps> = (props) => {
   // child-count increase and auto-expanded the very topic the user had just
   // collapsed (the "click twice to fold" bug).
   createEffect(() => {
-    const asst = props.currentAssistant;
+    const asst = props.assistant;
     if (!asst) return;
     if (asst.id !== foldAssistantId) {
       foldAssistantId = asst.id;
@@ -224,21 +229,15 @@ const TopicSidebar: Component<TopicSidebarProps> = (props) => {
   const deleteTopic = async (asstId: string, topicId: string) => {
     const asst = datas.assistants.find((a) => a.id === asstId);
     if (!asst) return;
-    if (asst.topics.length <= 1) {
-      const newT = createTopic(t('chat.defaultTopic'));
-      setDatas('assistants', (a) => a.id === asstId, 'topics', [newT]);
-      setCurrentTopicId(newT.id);
-    } else {
-      setDatas(
-        'assistants',
-        (a) => a.id === asstId,
-        'topics',
-        (topics: any[]) => topics.filter((t: Topic) => t.id !== topicId),
-      );
-      if (currentTopicId() === topicId) {
-        const remaining = asst.topics.filter((t: Topic) => t.id !== topicId);
-        if (remaining.length > 0) setCurrentTopicId(remaining[0].id);
-      }
+    setDatas(
+      'assistants',
+      (a) => a.id === asstId,
+      'topics',
+      (topics: any[]) => topics.filter((t: Topic) => t.id !== topicId),
+    );
+    if (currentTopicId() === topicId) {
+      const remaining = asst.topics.filter((t: Topic) => t.id !== topicId);
+      setCurrentTopicId(remaining.length > 0 ? remaining[0].id : null);
     }
     await saveSingleAssistantToBackend(asstId);
     closeTopicMenu();
@@ -246,160 +245,135 @@ const TopicSidebar: Component<TopicSidebarProps> = (props) => {
 
   /**
    * Manually regenerate the topic title.
-   * Only available for non-default topics (the default topic is never renamed).
    * Notifies ChatPage via `requestRenameTopic` to perform the actual LLM call.
    */
   const handleRegenerateTitle = () => {
-    const asst = props.currentAssistant;
+    const asst = props.assistant;
     const targetId = topicMenuState().targetTopicId;
     if (!asst || !targetId) return;
     const target = asst.topics.find((t: Topic) => t.id === targetId);
     if (!target) return;
-    const ok = requestRenameTopic(asst.id, target.id);
-    if (!ok) {
-      // Default topic: the menu item should already be hidden; this is a defensive warning
-      console.warn('The default topic does not support title regeneration');
-    }
+    requestRenameTopic(asst.id, target.id);
     closeTopicMenu();
-  };
-
-  /**
-   * Whether the context-menu target topic is the default topic.
-   * The default topic hides the "regenerate title" menu item.
-   */
-  const isMenuTargetDefault = (): boolean => {
-    const asst = props.currentAssistant;
-    const targetId = topicMenuState().targetTopicId;
-    if (!asst || !targetId) return true;
-    const target = asst.topics.find((t: Topic) => t.id === targetId);
-    if (!target) return true;
-    return asst.topics[0]?.id === target.id;
   };
 
   return (
     <>
-      <Show when={props.currentAssistant}>
+      <Show when={props.assistant}>
         {(asst) => (
-          <div class="flex flex-col h-full">
+          <div class="flex flex-col">
             {/* Chat history search: scoped to the current assistant (per-project
                   isolation; pure chat = the default assistant as its own scope).
                   Matches list drops down below the input; clicking a row hands the
                   jump to ChatInterface via the pendingSearchJump store signal. */}
-            <div ref={searchRootRef} class="relative mb-[15px]">
-              <div
-                class="w-full flex items-center rounded-2xl"
-                style={{
-                  background: 'rgba(var(--text-base-rgb),0.04)',
-                  border: '1px solid var(--border-dim)',
-                }}
-              >
-                <Icon
-                  name="search"
-                  size={13}
-                  class="w-[13px] h-[13px] shrink-0 ml-3"
-                  style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
-                />
-                <input
-                  class="flex-1 min-w-0 bg-transparent border-none outline-none px-2 h-10 text-[0.82rem]"
-                  style={{ color: 'rgba(var(--text-base-rgb),0.8)' }}
-                  placeholder={t('chat.searchHistory')}
-                  value={searchQuery()}
-                  onInput={(e) => onSearchInput(e.currentTarget.value)}
-                  onFocus={() => {
-                    if (searchQuery().trim()) runSearch(searchQuery());
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Escape') {
-                      onSearchInput('');
-                      e.currentTarget.blur();
-                    }
-                  }}
-                />
-                <Show when={searchQuery()}>
-                  <button
-                    type="button"
-                    class="flex items-center justify-center shrink-0 mr-2 w-5 h-5 rounded-md border-none bg-transparent cursor-pointer transition-all duration-150 hover:bg-[rgba(var(--text-base-rgb),0.08)] active:scale-90"
-                    style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
-                    title={t('common.cancel')}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onSearchInput('');
-                    }}
-                  >
-                    <Icon name="x" size={11} />
-                  </button>
-                </Show>
-              </div>
-              <Show when={searchResults() !== null}>
+            <Show when={props.showSearch}>
+              <div ref={searchRootRef} class="relative mb-3">
                 <div
-                  class="absolute left-0 right-0 top-full mt-2 z-[1400] rounded-2xl overflow-y-auto py-1 animate-fade-in"
+                  class="w-full flex items-center rounded-lg"
                   style={{
-                    'max-height': '55vh',
-                    background: 'var(--acrylic-bg)',
-                    'backdrop-filter': 'blur(24px) saturate(150%)',
-                    border: '1px solid var(--acrylic-border)',
-                    'box-shadow': 'var(--shadow-acrylic)',
+                    background: 'rgba(var(--text-base-rgb),0.04)',
+                    border: '1px solid var(--border-dim)',
                   }}
                 >
-                  <Show
-                    when={(searchResults()?.length ?? 0) > 0}
-                    fallback={
-                      <div
-                        class="px-3 py-3 text-xs"
-                        style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
-                      >
-                        {t('chat.searchNoResults')}
-                      </div>
-                    }
-                  >
-                    <For each={searchResults() ?? []}>
-                      {(m) => (
-                        <button
-                          type="button"
-                          class="w-full text-left px-3 py-2 rounded-xl border-none bg-transparent cursor-pointer transition-colors duration-150 hover:bg-pri-10"
-                          onClick={() => jumpToMatch(m)}
-                        >
-                          <div
-                            class="text-[11px] truncate mb-0.5"
-                            style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
-                          >
-                            {m.topicName}
-                          </div>
-                          <div
-                            class="text-xs leading-relaxed line-clamp-2 break-words"
-                            style={{ color: 'rgba(var(--text-base-rgb),0.75)' }}
-                          >
-                            {m.snippet.before}
-                            <span class="font-medium" style={{ color: 'rgb(var(--primary-rgb))' }}>
-                              {m.snippet.hit}
-                            </span>
-                            {m.snippet.after}
-                          </div>
-                        </button>
-                      )}
-                    </For>
+                  <Icon
+                    name="search"
+                    size={13}
+                    class="w-[13px] h-[13px] shrink-0 ml-3"
+                    style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
+                  />
+                  <input
+                    class="flex-1 min-w-0 bg-transparent border-none outline-none px-2 h-10 text-[0.82rem]"
+                    style={{ color: 'rgba(var(--text-base-rgb),0.8)' }}
+                    placeholder={t('chat.searchHistory')}
+                    value={searchQuery()}
+                    onInput={(e) => onSearchInput(e.currentTarget.value)}
+                    onFocus={() => {
+                      if (searchQuery().trim()) runSearch(searchQuery());
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Escape') {
+                        onSearchInput('');
+                        e.currentTarget.blur();
+                      }
+                    }}
+                  />
+                  <Show when={searchQuery()}>
+                    <button
+                      type="button"
+                      class="flex items-center justify-center shrink-0 mr-2 w-5 h-5 rounded-md border-none bg-transparent cursor-pointer transition-all duration-150 hover:bg-[rgba(var(--text-base-rgb),0.08)] active:scale-90"
+                      style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+                      title={t('common.cancel')}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onSearchInput('');
+                      }}
+                    >
+                      <Icon name="x" size={11} />
+                    </button>
                   </Show>
                 </div>
-              </Show>
-            </div>
-            <button
-              class="w-full px-3 h-12 inline-flex items-center justify-center rounded-3xl cursor-pointer transition-all duration-300"
-              style={{
-                background: 'rgba(var(--text-base-rgb),0.04)',
-                border: '1px solid var(--border-dim)',
-                color: 'rgba(var(--text-base-rgb),0.6)',
-              }}
-              onClick={props.addTopic}
-              onMouseEnter={(e) =>
-                (e.currentTarget.style.background = 'rgba(var(--primary-rgb),0.12)')
-              }
-              onMouseLeave={(e) =>
-                (e.currentTarget.style.background = 'rgba(var(--text-base-rgb),0.04)')
-              }
-            >
-              {t('chat.newTopic')}
-            </button>
-            <div class="mt-[15px] space-y-1">
+                <Show when={searchResults() !== null}>
+                  <div
+                    class="menu-surface absolute left-0 right-0 top-full mt-1.5 z-[1400] rounded-lg overflow-y-auto py-1 animate-fade-in"
+                    style={{
+                      'max-height': '55vh',
+                      background: 'var(--acrylic-bg)',
+                      'backdrop-filter': 'blur(24px) saturate(150%)',
+                      border: '1px solid var(--acrylic-border)',
+                      'box-shadow': 'var(--shadow-acrylic)',
+                    }}
+                  >
+                    <Show
+                      when={(searchResults()?.length ?? 0) > 0}
+                      fallback={
+                        <div
+                          class="px-3 py-3 text-xs"
+                          style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+                        >
+                          {t('chat.searchNoResults')}
+                        </div>
+                      }
+                    >
+                      <For each={searchResults() ?? []}>
+                        {(m) => (
+                          <button
+                            type="button"
+                            class="w-full text-left px-3 py-2 rounded-md border-none bg-transparent cursor-pointer transition-colors duration-150 hover:bg-[var(--hover-bg)]"
+                            onClick={() => jumpToMatch(m)}
+                          >
+                            <div
+                              class="text-[11px] truncate mb-0.5"
+                              style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                            >
+                              {m.topicName}
+                            </div>
+                            <div
+                              class="text-xs leading-relaxed line-clamp-2 break-words"
+                              style={{ color: 'rgba(var(--text-base-rgb),0.75)' }}
+                            >
+                              {m.snippet.before}
+                              <span
+                                class="font-medium"
+                                style={{ color: 'rgb(var(--primary-rgb))' }}
+                              >
+                                {m.snippet.hit}
+                              </span>
+                              {m.snippet.after}
+                            </div>
+                          </button>
+                        )}
+                      </For>
+                    </Show>
+                  </div>
+                </Show>
+              </div>
+            </Show>
+            <Show when={asst().topics.length === 0}>
+              <div class="px-2.5 py-2 text-[0.75rem] select-none leading-relaxed text-[rgba(var(--text-base-rgb),0.3)]">
+                {t('chat.sidebar.noTopics')}
+              </div>
+            </Show>
+            <div class="mt-3 space-y-0.5">
               {(() => {
                 const { roots, children } = buildTopicTree(asst().topics);
                 // Render the topic tree recursively. Connector geometry bridges the
@@ -455,16 +429,26 @@ const TopicSidebar: Component<TopicSidebarProps> = (props) => {
                   return (
                     <>
                       <div
-                        class={`group flex items-center justify-between cursor-pointer rounded-2xl transition-all duration-200 text-white/75 hover:bg-white/[0.06] ${isChild ? 'ml-5 h-7 px-1.5 bg-transparent' : 'px-3 h-12 rounded-3xl bg-white/[0.03] border border-white/[0.04]'}`}
+                        class={
+                          isChild
+                            ? 'group relative flex items-center gap-1 ml-5 h-7 px-1.5 rounded-md cursor-pointer text-[0.78rem] text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgba(var(--text-base-rgb),0.8)] hover:bg-[var(--hover-bg)] transition-colors duration-150 select-none'
+                            : props.compact
+                              ? sidebarRowSm
+                              : sidebarRow
+                        }
                         classList={{
-                          // Active: keep the resting border/background untouched;
-                          // only the themed inner glow marks the state. Child rows
-                          // (28px stadium) use the size-scaled variant so the glow
-                          // reaches the text instead of ringing it.
-                          [isChild ? 'active-glow-sm' : 'active-glow']:
+                          // Selected: flat primary tint + hairline left accent (index.css
+                          // active-glow). Child rows keep the connector rail visible
+                          // through the transparent part of the tint.
+                          [isChild
+                            ? 'active-glow-sm text-[rgba(var(--text-base-rgb),0.9)]'
+                            : 'active-glow text-[rgb(var(--text-base-rgb))]']:
                             topic.id === currentTopicId(),
                         }}
-                        onClick={() => setCurrentTopicId(topic.id)}
+                        onClick={() => {
+                          if (props.onSelectTopic) props.onSelectTopic(asst().id, topic.id);
+                          else setCurrentTopicId(topic.id);
+                        }}
                       >
                         {/* Branch marker for child topics: rounded elbow connector.
                               The SVG may overflow the row box (margin-top negative /
@@ -491,14 +475,10 @@ const TopicSidebar: Component<TopicSidebarProps> = (props) => {
                           when={props.editingTopicId === topic.id}
                           fallback={
                             <span
+                              class="flex-1 min-w-0 truncate pr-2 select-none"
                               style={{
                                 color: `rgba(var(--text-base-rgb),${isChild ? '0.45' : '0.75'})`,
                                 'font-size': isChild ? '0.78rem' : '0.9rem',
-                                overflow: 'hidden',
-                                'text-overflow': 'ellipsis',
-                                'white-space': 'nowrap',
-                                'padding-right': '8px',
-                                'user-select': 'none',
                               }}
                             >
                               {topic.name}
@@ -508,7 +488,7 @@ const TopicSidebar: Component<TopicSidebarProps> = (props) => {
                           <input
                             class="rounded px-2 py-0.5 text-[0.85rem] h-5 outline-none w-[80%]"
                             style={{
-                              background: 'rgba(0,0,0,0.3)',
+                              background: 'rgba(var(--overlay-rgb),0.06)',
                               border: '1px solid var(--border-dim)',
                               color: 'rgba(var(--text-base-rgb),0.85)',
                             }}
@@ -534,14 +514,14 @@ const TopicSidebar: Component<TopicSidebarProps> = (props) => {
                               watching/prompting right now. Row click still selects the topic. */}
                           <Show when={collabActiveRooms().some((r) => r.threadId === topic.id)}>
                             <span
-                              class="flex items-center justify-center rounded-full bg-pri-10 text-pri"
+                              class="flex items-center justify-center shrink-0 rounded-md bg-pri-10 text-pri"
                               style={{
-                                width: isChild ? '22px' : '30px',
-                                height: isChild ? '22px' : '30px',
+                                width: isChild ? '20px' : '24px',
+                                height: isChild ? '20px' : '24px',
                               }}
                               title={t('chat.collab.live')}
                             >
-                              <Icon name="users" size={isChild ? 13 : 15} />
+                              <Icon name="users" size={isChild ? 12 : 14} />
                             </span>
                           </Show>
                           {/* Visibility: share with the team / make private. Shared
@@ -550,14 +530,14 @@ const TopicSidebar: Component<TopicSidebarProps> = (props) => {
                           <Show when={canToggleTopicVisibility(topic, cloudSession())}>
                             <button
                               type="button"
-                              class={`flex items-center justify-center border-none rounded-full cursor-pointer transition-all duration-200 active:scale-90 ${
+                              class={`flex items-center justify-center shrink-0 rounded-md cursor-pointer border-none bg-transparent transition-colors duration-150 ${
                                 topic.visibility === 'workspace'
-                                  ? 'bg-pri-10 text-pri opacity-100 hover:bg-white/[0.08]'
-                                  : 'bg-white/[0.06] text-white/60 hover:bg-pri-10 opacity-0 group-hover:opacity-100'
+                                  ? 'text-pri opacity-100 hover:bg-[var(--hover-bg)]'
+                                  : 'text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgba(var(--text-base-rgb),0.85)] hover:bg-[var(--hover-bg)] opacity-0 group-hover:opacity-100'
                               }`}
                               style={{
-                                width: isChild ? '22px' : '30px',
-                                height: isChild ? '22px' : '30px',
+                                width: isChild ? '20px' : '24px',
+                                height: isChild ? '20px' : '24px',
                               }}
                               title={
                                 topic.visibility === 'workspace'
@@ -588,7 +568,7 @@ const TopicSidebar: Component<TopicSidebarProps> = (props) => {
                           <Show when={hasKids}>
                             <button
                               type="button"
-                              class="flex items-center justify-center border-none bg-transparent cursor-pointer rounded-md text-white/40 hover:text-white/85 transition-all duration-200 active:scale-90 opacity-0 group-hover:opacity-100"
+                              class="flex items-center justify-center border-none bg-transparent cursor-pointer rounded-md text-[rgba(var(--text-base-rgb),0.4)] hover:text-[rgba(var(--text-base-rgb),0.85)] transition-all duration-200 active:scale-90 opacity-0 group-hover:opacity-100"
                               style={{
                                 width: isChild ? '18px' : '24px',
                                 height: isChild ? '18px' : '24px',
@@ -617,16 +597,16 @@ const TopicSidebar: Component<TopicSidebarProps> = (props) => {
                             </button>
                           </Show>
                           <button
-                            class="flex items-center justify-center border-none rounded-full cursor-pointer transition-all duration-200 active:scale-90 opacity-0 group-hover:opacity-100 bg-white/[0.06] text-white/60 hover:bg-pri-10"
+                            class="flex items-center justify-center shrink-0 border-none rounded-full cursor-pointer bg-transparent text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgba(var(--text-base-rgb),0.85)] hover:bg-[var(--hover-bg)] transition-colors duration-150 opacity-0 group-hover:opacity-100"
                             style={{
-                              width: isChild ? '22px' : '30px',
-                              height: isChild ? '22px' : '30px',
+                              width: isChild ? '20px' : '24px',
+                              height: isChild ? '20px' : '24px',
                             }}
                             onClick={(e) => openTopicMenu(e as MouseEvent, topic.id)}
                           >
                             <Icon
                               src="/icons/app-logo/dot-menu.svg"
-                              class={isChild ? 'w-[13px] h-[13px]' : 'w-[18px] h-[18px]'}
+                              class={isChild ? 'w-[13px] h-[13px]' : 'w-4 h-4'}
                             />
                           </button>
                         </div>
@@ -690,12 +670,14 @@ const TopicSidebar: Component<TopicSidebarProps> = (props) => {
       {/* Team collaboration: live rooms of this workspace. A shared conversation hosted by
           a teammate lives under the host's assistant, so it cannot be reached through this
           tree — this list is the guest's entry point. */}
-      <CollabRoomList />
+      <Show when={props.showCollab}>
+        <CollabRoomList />
+      </Show>
 
       {showTopicMenuDiv() && (
         <Portal>
           <div
-            class="fixed z-[1500] min-w-[150px] rounded-lg shadow-[0_12px_40px_rgba(0,0,0,0.35)] py-1 origin-top-left"
+            class="menu-surface fixed z-[1500] min-w-[150px] p-1 origin-top-left"
             style={{
               top: `${topicMenuState().y}px`,
               left: `${topicMenuState().x}px`,
@@ -709,7 +691,7 @@ const TopicSidebar: Component<TopicSidebarProps> = (props) => {
             onClick={(e) => e.stopPropagation()}
           >
             <button
-              class="w-full text-left px-3 py-2 bg-transparent border-none cursor-pointer rounded-lg transition-all duration-200 text-white/75 hover:bg-pri-10 hover:text-white"
+              class={menuItem}
               onClick={() => {
                 props.setEditingTopicId(topicMenuState().targetTopicId);
                 closeTopicMenu();
@@ -717,17 +699,12 @@ const TopicSidebar: Component<TopicSidebarProps> = (props) => {
             >
               {t('chat.renameTopic')}
             </button>
-            <Show when={!isMenuTargetDefault()}>
-              <button
-                class="w-full text-left px-3 py-2 bg-transparent border-none cursor-pointer rounded-lg transition-all duration-200 text-white/75 hover:bg-pri-10 hover:text-white"
-                onClick={handleRegenerateTitle}
-              >
-                {t('chat.regenerateTitle')}
-              </button>
-            </Show>
+            <button class={menuItem} onClick={handleRegenerateTitle}>
+              {t('chat.regenerateTitle')}
+            </button>
 
             <button
-              class="w-full text-left px-3 py-2 bg-transparent border-none cursor-pointer rounded-lg transition-all duration-200 text-white/75 hover:bg-pri-10 hover:text-white"
+              class={menuItem}
               onClick={() => {
                 props.onExportTopic(topicMenuState().targetTopicId!);
                 closeTopicMenu();
@@ -736,11 +713,8 @@ const TopicSidebar: Component<TopicSidebarProps> = (props) => {
               {t('chat.export')}
             </button>
             <button
-              class="w-full text-left px-3 py-2 bg-transparent border-none cursor-pointer rounded-lg transition-all duration-200 text-white/75 hover:bg-pri-10 hover:text-white"
-              style={{ color: 'rgba(255,77,77,0.8)' }}
-              onClick={() =>
-                deleteTopic(props.currentAssistant!.id, topicMenuState().targetTopicId!)
-              }
+              class={menuItemDanger}
+              onClick={() => deleteTopic(props.assistant!.id, topicMenuState().targetTopicId!)}
             >
               {t('chat.deleteTopic')}
             </button>
@@ -751,4 +725,4 @@ const TopicSidebar: Component<TopicSidebarProps> = (props) => {
   );
 };
 
-export default TopicSidebar;
+export default TopicList;

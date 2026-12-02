@@ -2,18 +2,18 @@
 
 **简体中文** | [English](CONTRIBUTING.md)
 
-欢迎参与 AIO 开发！本文是**流程规范**（issue、分支、提交、测试、PR）；**编码规范**（代码风格、注释、接口、门禁）以 [AGENTS.zh-CN.md](AGENTS.zh-CN.md)（英文原版 [AGENTS.md](AGENTS.md)）为唯一事实源——人类贡献者与 AI 代理都适用同一套编码标准。
+欢迎参与 AIO 开发！本文是**流程规范**（issue、分支、提交、测试、PR）；**编码规范**（代码风格、注释、接口、门禁）以 [AGENTS.md](AGENTS.md) 为唯一事实源（该文件面向 AI 代理，仅提供英文版）——人类贡献者与 AI 代理都适用同一套编码标准。
 
 - 交流渠道：[GitHub Discussions](https://github.com/Atom112/AIO/discussions)（问答与功能想法）、QQ 群 **1130943633**（中文社区）
 - 安全漏洞报告：请勿开公开 issue，见 [SECURITY.md](SECURITY.md)
 
 ## 语言政策
 
-英文是本仓库的第一语言。提交信息、代码注释、PR / issue 描述与根目录治理文档（`README.md`、`CONTRIBUTING.md`、`AGENTS.md`、`SECURITY.md`）一律英文优先；中文作为第二语言完整镜像：`README.zh-CN.md`、`CONTRIBUTING.zh-CN.md`、`AGENTS.zh-CN.md` 与 `docs/zh/`。
+英文是本仓库的第一语言。提交信息、代码注释、PR / issue 描述与根目录治理文档（`README.md`、`CONTRIBUTING.md`、`AGENTS.md`、`SECURITY.md`）一律英文优先；`AGENTS.md` 面向 AI 代理，仅提供英文版；其余面向贡献者的文档提供中文镜像：`README.zh-CN.md`、`CONTRIBUTING.zh-CN.md` 与 `docs/zh/`。
 
 - 同一文档、注释或消息同时包含两种语言时，英文在前，中文在后。
 - 面向用户的界面文案仍走 `t()` 双语键（`zh-CN` / `en-US`），本政策不替代 i18n。
-- 中文镜像是完整翻译而非摘要：事实、结构、链接与代码示例必须保持一致。
+- 中文镜像（`AGENTS.md` 除外）是完整翻译而非摘要：事实、结构、链接与代码示例必须保持一致。
 
 ---
 
@@ -106,7 +106,7 @@ PR 尽量小而聚焦：评审负荷控制在一次可读完的范围；大特�
 
 ## 6. AI 代理协作开发
 
-AIO 的开发大量使用 AI 编码代理，也欢迎贡献者这样做。代理行为规范以 [AGENTS.zh-CN.md](AGENTS.zh-CN.md) 的「Agent 协作守则」一节为准（英文原版 [AGENTS.md](AGENTS.md)），核心红线：
+AIO 的开发大量使用 AI 编码代理，也欢迎贡献者这样做。代理行为规范以 [AGENTS.md](AGENTS.md) 的「Agent Collaboration Rules」一节为准，核心红线：
 
 - **验证诚实**：声明「已验证」必须附实际执行的命令与结果；未运行的测试不得声称通过。
 - **不越门禁**：不改门禁阈值、不 `--no-verify`、不为通过检查而特化代码。
@@ -117,7 +117,7 @@ AIO 的开发大量使用 AI 编码代理，也欢迎贡献者这样做。代理
 ## 7. 文档与截图
 
 - **双语镜像**：`docs/zh/` 与 `docs/en/` 逐文件对应；任何一侧的实质变更必须在同一 PR 内同步另一侧。链接必须通过 `npm run check:docs`。
-- **英文优先**：根目录治理文档（`README.md`、`CONTRIBUTING.md`、`AGENTS.md`、`SECURITY.md`）以英文为主；对应的 `*.zh-CN.md` 是完整中文镜像。
+- **英文优先**：根目录治理文档（`README.md`、`CONTRIBUTING.md`、`AGENTS.md`、`SECURITY.md`）以英文为主；`AGENTS.md` 面向 AI 代理，仅提供英文版，其余治理文档提供完整中文镜像。
 - **文档随代码**：行为变更 PR 附文档更新；未开放的插件/能力在文档中明确标注（见 [docs/zh/README.md](docs/zh/README.md) 顶部的约定）。
 - **截图纪律**：截图不得包含个人数据、真实会话内容或本机路径；使用空白数据档案或虚构演示内容；统一 1600x1000 webp，存放 `docs/assets/screenshots/`。
 - **一次性产物不入库**：中间报告、审查记录、阶段性计划不进 `docs/`——写在 PR 描述或 issue 里，事毕随 issue 归档。`docs/` 只保留随版本演进的用户与开发者文档。

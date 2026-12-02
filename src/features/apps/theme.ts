@@ -10,7 +10,8 @@
 // - Colours come from `--aio-*` tokens; no hex/rgb()/hsl() literals.
 // - Fonts come from the host stack; no custom `font-family` outside the allowlist.
 // - Radii and spacing use the documented scale (constants below), not arbitrary values.
-import { isDarkMode, themeColor } from '../../core/store/ui-prefs';
+import { isDarkMode } from '../../core/store/ui-prefs';
+import { paletteSelections } from '../../core/store/theme-palettes';
 
 /** Stable token names. Renaming one is a breaking change for every installed app. */
 export const APP_THEME_TOKENS = [
@@ -81,9 +82,9 @@ button, input, textarea, select { font: inherit; color: inherit; }
 
 /** Snapshot of the host theme (also used as a reactive dependency by the theme effect). */
 export function readAppTheme(): AppTheme {
-  // `isDarkMode` and `themeColor` are read so a caller inside an effect re-sends the theme
-  // when either changes; the CSS variables themselves are resolved from the live style.
-  void themeColor();
+  // `isDarkMode` and `paletteSelections` are read so a caller inside an effect re-sends the
+  // theme when the mode or scheme changes; CSS variables are resolved from the live style.
+  void paletteSelections();
   const style = getComputedStyle(document.documentElement);
   const tokens: Record<string, string> = {};
   for (const token of APP_THEME_TOKENS) {

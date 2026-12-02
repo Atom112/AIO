@@ -85,7 +85,7 @@ Provider API Key 和 MCP 环境变量/请求头中的密钥优先写入系统凭
 | 键或类别                         | 内容                  |
 | -------------------------------- | --------------------- |
 | `aio-shortcut-bindings`          | 自定义快捷键          |
-| `theme-color`                    | 主题色                |
+| `aio-theme-palettes-v1`          | 深/浅模式配色方案选择 |
 | `chat-reasoning-level`           | 推理强度              |
 | `chat-web-search`                | 联网搜索开关          |
 | `aio-last-agent-project-id`      | 最近使用的 Agent 项目 |

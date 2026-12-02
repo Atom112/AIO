@@ -17,7 +17,7 @@ const DiffPanel = (props: { tab: DiffPanelTab }) => {
   return (
     <div class="flex flex-col h-full min-h-0">
       <div class="flex items-center gap-2 pb-3 shrink-0 min-w-0">
-        <span class="truncate font-mono text-[13px] text-white/75 flex-1 min-w-0">
+        <span class="truncate font-mono text-[13px] text-[rgba(var(--text-base-rgb),0.75)] flex-1 min-w-0">
           {props.tab.filePath}
         </span>
         <span
@@ -53,7 +53,7 @@ const DiffPanel = (props: { tab: DiffPanelTab }) => {
         </Show>
       </div>
       <div
-        class="flex-1 min-h-0 overflow-auto rounded-md border border-white/[0.06] bg-white/[0.01]"
+        class="flex-1 min-h-0 overflow-auto rounded-md border border-[rgba(var(--border-rgb),0.06)] bg-[rgba(var(--overlay-rgb),0.01)]"
         classList={{ 'opacity-40': props.tab.allReverted }}
         style={{
           'font-family': "'Cascadia Code', 'Fira Code', 'JetBrains Mono', Consolas, monospace",

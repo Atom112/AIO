@@ -11,7 +11,6 @@ const files = [
   join(root, 'CONTRIBUTING.zh-CN.md'),
   join(root, 'SECURITY.md'),
   join(root, 'AGENTS.md'),
-  join(root, 'AGENTS.zh-CN.md'),
 ];
 const walk = (dir) => {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {

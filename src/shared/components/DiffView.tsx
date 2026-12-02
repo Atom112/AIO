@@ -39,12 +39,12 @@ const DiffView = (props: DiffViewProps) => {
 
         return (
           <div
-            class="rounded-md overflow-hidden mb-1.5 border border-white/[0.06] bg-white/[0.01] transition-opacity duration-300"
+            class="rounded-md overflow-hidden mb-1.5 border border-[rgba(var(--border-rgb),0.06)] bg-[rgba(var(--overlay-rgb),0.01)] transition-opacity duration-300"
             classList={{ 'opacity-40': !!props.allReverted }}
           >
             <button
               type="button"
-              class="flex items-center gap-2 w-full px-2.5 py-1.5 cursor-pointer select-none bg-white/[0.03] border-none text-[13px] transition-colors hover:bg-white/[0.05]"
+              class="flex items-center gap-2 w-full px-2.5 py-1.5 cursor-pointer select-none bg-[rgba(var(--overlay-rgb),0.03)] border-none text-[13px] transition-colors hover:bg-[var(--hover-bg)]"
               title={sidePanel() ? t('chat.sidePanel.openDiff') : undefined}
               onClick={() =>
                 sidePanel()
@@ -53,13 +53,13 @@ const DiffView = (props: DiffViewProps) => {
               }
             >
               <span
-                class="flex items-center justify-center w-4 h-4 rounded bg-white/[0.05] shrink-0"
+                class="flex items-center justify-center w-4 h-4 rounded bg-[rgba(var(--overlay-rgb),0.05)] shrink-0"
                 style={{ 'font-size': '11px' }}
               >
                 {'<>'}
               </span>
               <span
-                class="truncate font-mono text-white/70 flex-1 min-w-0 text-left"
+                class="truncate font-mono text-[rgba(var(--text-base-rgb),0.7)] flex-1 min-w-0 text-left"
                 style={props.allReverted ? 'text-decoration: line-through;' : ''}
               >
                 {change.filePath}
@@ -91,7 +91,7 @@ const DiffView = (props: DiffViewProps) => {
               </span>
               <Show when={!props.allReverted}>
                 <span
-                  class="flex items-center justify-center w-5 h-5 rounded hover:bg-white/[0.08] shrink-0 text-white/25 hover:text-red-400 transition-colors cursor-pointer"
+                  class="flex items-center justify-center w-5 h-5 rounded hover:bg-[var(--hover-bg)] shrink-0 text-[rgba(var(--text-base-rgb),0.25)] hover:text-red-400 transition-colors cursor-pointer"
                   title={t('diff.revert')}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -115,7 +115,7 @@ const DiffView = (props: DiffViewProps) => {
                 </span>
               </Show>
               <span
-                class="flex items-center justify-center shrink-0 text-white/20 transition-transform duration-150 w-4 h-4"
+                class="flex items-center justify-center shrink-0 text-[rgba(var(--text-base-rgb),0.2)] transition-transform duration-150 w-4 h-4"
                 style={{
                   transform: !sidePanel() && expanded() ? 'rotate(180deg)' : 'rotate(0deg)',
                 }}

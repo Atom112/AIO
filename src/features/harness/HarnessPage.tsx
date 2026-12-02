@@ -17,6 +17,7 @@ import {
   savePanelWidth,
 } from '../../core/store/layout';
 import { usePanelResize } from '../chat/hooks/usePanelResize';
+import { openToolSettingsTab } from '../../core/store/store';
 import {
   harnessAddWorkspace,
   harnessDeleteCustomAgent,
@@ -404,7 +405,10 @@ const HarnessPage: Component = () => {
               .catch(console.error);
           }
         }}
-        onToolSettings={(toolId) => navigate(`/settings/cli-tools/${toolId}`)}
+        onToolSettings={(toolId) => {
+          navigate('/chat');
+          openToolSettingsTab(toolId);
+        }}
         onEditInstruction={(workspaceId) => {
           const ws = harnessWorkspaces().find((w) => w.id === workspaceId);
           const tool = harnessTools().find((x) => x.id === ws?.toolId);

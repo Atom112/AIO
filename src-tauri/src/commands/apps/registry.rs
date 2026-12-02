@@ -564,12 +564,8 @@ pub(crate) fn parse_registry(
     }
     for entry in &payload.apps {
         manifest::AppManifest::parse(&serde_json::to_string(&entry.manifest).unwrap_or_default())?;
-        if !entry
-            .artifact
-            .sha256
-            .eq_ignore_ascii_case(&entry.artifact.sha256)
-            || entry.artifact.sha256.len() != 64
-        {
+        let sha256 = &entry.artifact.sha256;
+        if sha256.len() != 64 || !sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(crate::ierr!(
                 "微应用 {} 的产物哈希非法",
                 "The artifact hash of app {} is invalid",
@@ -995,7 +991,7 @@ pub(crate) fn commit_install(
     })
     .unwrap_or_default();
 
-    let dest = state.bundle_dir(app_id, version);
+    let dest = state.bundle_dir(app_id, version)?;
     if dest.exists() {
         std::fs::remove_dir_all(&dest).map_err(|e| e.to_string())?;
     }
@@ -1184,6 +1180,31 @@ mod tests {
         .to_string()
         .into_bytes();
         let err = parse_registry(&envelope(&payload, None), None, false).expect_err("bad hash");
+        assert!(err.contains("artifact") || err.contains("哈希"));
+
+        // 64 characters that are not hex must be rejected too: the old check
+        // compared the digest with itself and let this shape through.
+        let payload = serde_json::json!({
+            "updatedAt": "",
+            "apps": [{
+                "id": "io.a.bad",
+                "version": "0.1.0",
+                "manifest": {
+                    "id": "io.a.bad",
+                    "name": { "en-US": "Bad" },
+                    "version": "0.1.0",
+                    "entry": "index.html",
+                    "ui": { "mode": "canvas" },
+                    "capabilities": []
+                },
+                "artifact": { "url": "x.zip", "sha256": "z".repeat(64) }
+            }],
+            "revoked": []
+        })
+        .to_string()
+        .into_bytes();
+        let err = parse_registry(&envelope(&payload, None), None, false)
+            .expect_err("non-hex 64-char hash");
         assert!(err.contains("artifact") || err.contains("哈希"));
     }
 

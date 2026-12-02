@@ -473,6 +473,17 @@ async fn image(
             Err(_) => return BridgeResponse::err("upstream_error", "invalid b64_json payload"),
         }
     } else if let Some(url) = item.get("url").and_then(Value::as_str) {
+        // SSRF gate: the URL comes from the provider's response, not from this host —
+        // validate it exactly like the host's own image pipeline does for the same
+        // "provider returns a URL" case (`local_engine` preset, as in generated_images).
+        if crate::utils::url_validation::validate_http_url(
+            url,
+            &crate::utils::url_validation::HttpUrlOptions::local_engine(),
+        )
+        .is_err()
+        {
+            return BridgeResponse::err("invalid_params", "the image URL is not allowed");
+        }
         match client.get(url).send().await {
             Ok(response) if response.status().is_success() => match response.bytes().await {
                 Ok(bytes) => bytes.to_vec(),

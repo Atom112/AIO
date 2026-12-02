@@ -100,9 +100,24 @@ impl AppsStore {
     /// now so uninstall semantics stay true.
     #[cfg(test)]
     pub(crate) fn app_dir(&self, app_id: &str) -> Result<PathBuf, String> {
-        let dir = self.root.join(app_id);
+        let dir = self.app_root(app_id)?;
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         Ok(dir)
+    }
+
+    /// Validated per-app directory under the store root. Every id that reaches a
+    /// filesystem join goes through here: a traversal-shaped id must be refused
+    /// before the join, never after (the store must not depend on command-layer
+    /// discipline).
+    fn app_root(&self, app_id: &str) -> Result<PathBuf, String> {
+        if !super::manifest::is_valid_app_id(app_id) {
+            return Err(crate::ierr!(
+                "非法的应用 ID: {}",
+                "Illegal app id: {}",
+                app_id
+            ));
+        }
+        Ok(self.root.join(app_id))
     }
 
     /// Ensures the per-app bookkeeping row exists (called on first use, not on install,
@@ -382,7 +397,7 @@ impl AppsStore {
 
     /// Directory holding one app's files, created on demand.
     pub(crate) fn files_dir(&self, app_id: &str) -> Result<PathBuf, String> {
-        let dir = self.root.join(app_id).join("files");
+        let dir = self.app_root(app_id)?.join("files");
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         Ok(dir)
     }
@@ -559,7 +574,17 @@ impl AppsStore {
     }
 
     /// Removes every row and file belonging to one app (uninstall path).
+    ///
+    /// The id reaches a recursive delete: it is validated before any join, and the
+    /// delete happens only when it resolves inside the store root.
     pub(crate) fn purge_app(&self, app_id: &str) -> Result<(), String> {
+        if !super::manifest::is_valid_app_id(app_id) {
+            return Err(crate::ierr!(
+                "非法的应用 ID: {}",
+                "Illegal app id: {}",
+                app_id
+            ));
+        }
         {
             let conn = self.db.lock();
             conn.execute("DELETE FROM app_kv WHERE app_id = ?1", params![app_id])
@@ -569,7 +594,7 @@ impl AppsStore {
             conn.execute("DELETE FROM app_vectors WHERE app_id = ?1", params![app_id])
                 .map_err(|e| e.to_string())?;
         }
-        let dir = self.root.join(app_id);
+        let dir = self.app_root(app_id)?;
         if dir.exists() {
             std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
         }
@@ -785,6 +810,29 @@ mod tests {
         store.purge_app("io.a.one").expect("purge");
         assert!(store.kv_get("io.a.one", "note").unwrap().is_none());
         assert!(!blob_dir.exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A traversal-shaped id must be refused before the join: neither `purge_app`
+    /// nor `files_dir` may touch the filesystem for an id that could escape the
+    /// store root.
+    #[test]
+    fn illegal_app_ids_are_refused_before_any_join() {
+        let (store, dir) = temp_store();
+        let marker = dir.join("sentinel.txt");
+        std::fs::write(&marker, b"survivor").expect("marker");
+
+        for id in ["../evil", "..\\evil", "../../evil"] {
+            assert!(store.purge_app(id).is_err(), "purge_app must refuse {id}");
+            assert!(store.files_dir(id).is_err(), "files_dir must refuse {id}");
+        }
+        assert!(
+            marker.exists(),
+            "nothing outside the store root was deleted"
+        );
+        // The purge path is reachable: a valid id still purges.
+        assert!(store.purge_app("io.a.one").is_ok());
+
         let _ = std::fs::remove_dir_all(dir);
     }
 }

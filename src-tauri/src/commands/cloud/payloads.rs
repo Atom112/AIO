@@ -98,7 +98,7 @@ pub(crate) fn gzip(json: &str) -> Result<Vec<u8>, String> {
 /// compromised server must not exhaust memory.
 pub(crate) fn maybe_gunzip(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
     if bytes.len() > 2 && bytes[0] == 0x1f && bytes[1] == 0x8b {
-        let mut decoder = GzDecoder::new(&bytes[..]);
+        let decoder = GzDecoder::new(&bytes[..]);
         // take(cap + 1): a body inflating past the cap yields exactly cap+1 bytes
         // (silent truncation at cap would be indistinguishable from a legal
         // exactly-cap body), which the check below turns into a user-facing error.

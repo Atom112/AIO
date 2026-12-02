@@ -2090,6 +2090,14 @@ mod tests {
     /// through load_permissions, and dedupes an identical rule on the second call.
     #[test]
     fn persist_allow_rule_roundtrip_and_dedupe() {
+        // Join the shared trust-store fixture ordering: the host-write flow records
+        // a trust marker, so the store dir must be pinned before any write (the
+        // OnceLock is process-wide; without the lock a parallel test's flip makes
+        // this test write to one store and read from another).
+        let _guard = test_trust_lock().lock();
+        let _ = test_set_trust_store_dir(
+            std::env::temp_dir().join(format!("aio-perm-trust-store-{}", std::process::id())),
+        );
         let dir = std::env::temp_dir().join(format!(
             "aio-permission-persist-test-{}",
             std::process::id()
@@ -2126,6 +2134,10 @@ mod tests {
     /// hand-written rules for the same server and other servers' rules survive.
     #[test]
     fn remove_auto_rules_for_server_scopes_correctly() {
+        let _guard = test_trust_lock().lock();
+        let _ = test_set_trust_store_dir(
+            std::env::temp_dir().join(format!("aio-perm-trust-store-{}", std::process::id())),
+        );
         let dir =
             std::env::temp_dir().join(format!("aio-permission-purge-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);

@@ -69,7 +69,6 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
     }
   });
 
-
   const memoryEnabled = () => memoryStatus()?.enabled ?? false;
   const memoryReady = () => memoryStatus()?.embedder.available ?? false;
   const memoryStatsText = () => {
@@ -625,7 +624,6 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
             </div>
           </div>
 
-
           {/* Repo-shipped permission rules confirmation (security gate) */}
           <Show when={permStatus()?.hasRules && !permStatus()!.confirmed}>
             <div class="flex flex-col gap-1.5">
@@ -638,10 +636,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                     count: String(permStatus()!.pendingAllowRules.length),
                   })}
                 </div>
-                <button
-                  class={btnSecondarySm}
-                  onClick={() => setShowPermRules((v) => !v)}
-                >
+                <button class={btnSecondarySm} onClick={() => setShowPermRules((v) => !v)}>
                   {showPermRules()
                     ? t('project.permissions.hideRules')
                     : t('project.permissions.viewRules')}
@@ -665,9 +660,10 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                           <span style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}>
                             {t('project.permissions.ruleMeta', {
                               priority: String(rule.priority),
-                              modes: rule.modes.length === 0
-                                ? t('project.permissions.allModes')
-                                : rule.modes.join(', '),
+                              modes:
+                                rule.modes.length === 0
+                                  ? t('project.permissions.allModes')
+                                  : rule.modes.join(', '),
                             })}
                           </span>
                         </li>

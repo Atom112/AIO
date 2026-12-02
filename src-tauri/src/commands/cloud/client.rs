@@ -515,16 +515,42 @@ pub(crate) async fn put_presigned(
     Ok(())
 }
 
-/// Downloads an object from a presigned URL into memory (attachments are size-capped).
+/// Downloads an object from a presigned URL into memory. The read is bounded
+/// by the payload/attachment cap ([`crate::commands::cloud::payloads::MAX_PAYLOAD_BYTES`]):
+/// a compromised server must not be able to exhaust memory with an unbounded body.
 pub(crate) async fn get_presigned(
     client: &reqwest::Client,
     url: &str,
 ) -> Result<Vec<u8>, HttpError> {
-    let response = client.get(url).send().await?;
+    let cap = crate::commands::cloud::payloads::MAX_PAYLOAD_BYTES;
+    let mut response = client.get(url).send().await?;
     if !response.status().is_success() {
         return Err(to_http_error(response).await);
     }
-    Ok(response.bytes().await?.to_vec())
+    if let Some(length) = response.content_length() {
+        if length > cap {
+            return Err(HttpError {
+                status: None,
+                message: format!("attachment exceeds download cap: {length} > {cap} bytes"),
+                code: Some("attachment_too_large".to_string()),
+            });
+        }
+    }
+    let mut bytes: Vec<u8> = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        bytes.extend_from_slice(&chunk);
+        if bytes.len() as u64 > cap {
+            return Err(HttpError {
+                status: None,
+                message: format!(
+                    "attachment exceeds download cap: {} > {cap} bytes",
+                    bytes.len()
+                ),
+                code: Some("attachment_too_large".to_string()),
+            });
+        }
+    }
+    Ok(bytes)
 }
 
 /// One local file queued for upload.

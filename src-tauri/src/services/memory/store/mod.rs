@@ -608,6 +608,21 @@ impl MemoryStore {
         Ok(())
     }
 
+    /// Writes a batch of fact embeddings in ONE transaction (M-4: one commit per
+    /// batch instead of one autocommit fsync per fact — reindex backfills pay
+    /// thousands of those). Shares `write_embedding`'s per-row statement sequence.
+    fn write_embeddings_batch(
+        &self,
+        batch: &[(String, (String, usize, Vec<f32>))],
+    ) -> Result<(), String> {
+        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        for (id, emb) in batch {
+            self.write_embedding(&tx, id, emb)?;
+        }
+        tx.commit().map_err(|e| e.to_string())
+    }
+
     /// Updates a fact's vector alone (called after arbitration revises the content; None clears the vector).
     pub fn set_embedding(
         &self,
@@ -979,33 +994,43 @@ impl MemoryStore {
                 let _ = crate::services::memory::vec0::vec0_clear(&conn);
             }
         }
-        let ids: Vec<String> = {
+        let pairs: Vec<(String, String)> = {
             let conn = self.conn.lock().map_err(|e| e.to_string())?;
             let mut stmt = conn
                 .prepare("SELECT id, content FROM facts WHERE status = ?1 AND embedding IS NULL")
                 .map_err(|e| e.to_string())?;
             let rows = stmt
-                .query_map(params![STATUS_ACTIVE], |r| r.get::<_, String>(0))
+                .query_map(params![STATUS_ACTIVE], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                })
                 .map_err(|e| e.to_string())?;
             rows.collect_rows("store")
         };
         let mut embedded = 0usize;
         let mut failed = 0usize;
-        let total = ids.len();
-        for id in ids {
-            let content = self.get_fact(&id).map(|f| f.content).unwrap_or_default();
+        let total = pairs.len();
+        // M-4: embedding writes are flushed per REINDEX_WRITE_BATCH rows inside one
+        // transaction (previously one autocommit commit — one WAL fsync — per fact).
+        // Progress stays per-fact: `embedded` counts facts whose vector is computed,
+        // and the pending batch is always flushed before this function returns.
+        let mut batch: Vec<(String, (String, usize, Vec<f32>))> = Vec::new();
+        for (id, content) in pairs {
             on_progress(embedded, total);
             match embed_one(content).await {
                 Ok(Some((model, dim, v))) => {
-                    let conn = self.conn.lock().map_err(|e| e.to_string())?;
-                    self.write_embedding(&conn, &id, &(model, dim, v))
-                        .map_err(|e| e.to_string())?;
-                    drop(conn);
+                    batch.push((id, (model, dim, v)));
                     embedded += 1;
+                    if batch.len() >= REINDEX_WRITE_BATCH {
+                        self.write_embeddings_batch(&batch)?;
+                        batch.clear();
+                    }
                 }
                 Ok(None) => {}
                 Err(_) => failed += 1,
             }
+        }
+        if !batch.is_empty() {
+            self.write_embeddings_batch(&batch)?;
         }
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         conn.execute(
@@ -1016,6 +1041,9 @@ impl MemoryStore {
         Ok((embedded, failed))
     }
 }
+
+/// Reindex embedding-write batch size (facts per transaction; one WAL commit per batch).
+const REINDEX_WRITE_BATCH: usize = 100;
 
 const META_LAST_REINDEX: &str = "last_reindex_at";
 const META_EMBEDDING_DIM: &str = "embedding_dim";

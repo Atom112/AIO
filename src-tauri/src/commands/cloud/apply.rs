@@ -493,3 +493,483 @@ pub(crate) fn apply_conflict(
     outbox::remove(conn, entity, entity_id)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// In-memory DB with the real schema (base + full migration table), the same
+    /// fixture approach the harness driver tests use — no temp files, no AppHandle.
+    fn conn() -> Connection {
+        let conn = Connection::open_in_memory().expect("open in-memory db");
+        crate::core::db::create_base_schema(&conn).expect("base schema");
+        crate::core::migrate::run_migrations(&conn, crate::core::db::CHAT_DB_MIGRATIONS)
+            .expect("migrations");
+        conn
+    }
+
+    fn count(conn: &Connection, sql: &str) -> i64 {
+        conn.query_row(sql, [], |row| row.get(0))
+            .unwrap_or_else(|e| panic!("count failed ({sql}): {e}"))
+    }
+
+    fn assistant_payload(id: &str, name: &str, version: i64) -> Value {
+        serde_json::json!({ "id": id, "name": name, "version": version })
+    }
+
+    fn thread_payload(id: &str, assistant: &str, title: &str, version: i64) -> Value {
+        serde_json::json!({
+            "id": id, "assistantId": assistant, "title": title, "version": version
+        })
+    }
+
+    fn message_payload(id: &str, thread: &str, content: &str, version: i64) -> Value {
+        serde_json::json!({
+            "id": id, "threadId": thread, "seq": 1, "role": "user",
+            "content": content, "version": version
+        })
+    }
+
+    fn change(change_type: &str, id: &str, version: i64, payload: Value) -> RemoteChange {
+        RemoteChange {
+            cursor: None,
+            change_type: change_type.to_string(),
+            id: id.to_string(),
+            op: String::new(),
+            version,
+            payload: Some(payload),
+        }
+    }
+
+    /// A1: assistant → thread → message → edit → delete, applied in cursor order;
+    /// the final state matches, and the outbox/sync-state bookkeeping is consistent.
+    #[test]
+    fn add_edit_delete_sequence_applies_in_order() {
+        let conn = conn();
+        // Parents travel first (push order guarantees it): assistant, thread, message.
+        let out = apply_changes(
+            &conn,
+            &[
+                change("assistant", "a1", 1, assistant_payload("a1", "First", 1)),
+                change("thread", "t1", 1, thread_payload("t1", "a1", "Topic", 1)),
+                change("message", "m1", 1, message_payload("m1", "t1", "hello", 1)),
+            ],
+        )
+        .expect("apply batch 1");
+        assert_eq!(out.applied, 3);
+        assert_eq!(out.changed_topic_ids, vec!["t1".to_string()]);
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM assistants"), 1);
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM topics"), 1);
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM messages"), 1);
+
+        // Edit: message content replaced (server-wins upsert).
+        apply_changes(
+            &conn,
+            &[change(
+                "message",
+                "m1",
+                2,
+                message_payload("m1", "t1", "edited", 2),
+            )],
+        )
+        .expect("apply edit");
+        let content: String = conn
+            .query_row("SELECT content FROM messages WHERE id = 'm1'", [], |r| {
+                r.get(0)
+            })
+            .expect("read message");
+        assert_eq!(content, "\"edited\"");
+
+        // Delete (dotted push form) — the thread is owned by the local cloud user
+        // (cloud_account row absent → owner_user_id NULL → not "mine" → physical delete).
+        let out = apply_changes(
+            &conn,
+            &[RemoteChange {
+                cursor: None,
+                change_type: "message.delete".to_string(),
+                id: "m1".to_string(),
+                op: "delete".to_string(),
+                version: 3,
+                payload: None,
+            }],
+        )
+        .expect("apply delete");
+        assert_eq!(out.applied, 1);
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM messages"), 0);
+        // cloud_sync_state still records the deletion (server cursor bookkeeping).
+        let ver: i64 = conn
+            .query_row(
+                "SELECT remote_version FROM cloud_sync_state WHERE entity_type = 'message' AND entity_id = 'm1'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("read sync state");
+        assert_eq!(ver, 3);
+    }
+
+    /// A2: server-wins conflict resolution (Phase 1): a 409's current server payload
+    /// overwrites the local row, records the server version, and drops the queue row.
+    #[test]
+    fn conflict_resolution_is_server_wins() {
+        let conn = conn();
+        // Link an account: without a cloud_account row every enqueue is a silent
+        // no-op (signed-out semantics), so the queue would stay empty.
+        conn.execute(
+            "INSERT INTO cloud_account (id, server_url, workspace_id, user_id, user_login, device_id, last_cursor, created_at)
+             VALUES (1, 'https://cloud.test', 'ws1', 'u1', 'tester', 'dev1', NULL, CURRENT_TIMESTAMP)",
+            [],
+        )
+        .expect("link account");
+        apply_changes(
+            &conn,
+            &[
+                change("assistant", "a1", 1, assistant_payload("a1", "Base", 1)),
+                change("thread", "t1", 1, thread_payload("t1", "a1", "Topic", 1)),
+                change(
+                    "message",
+                    "m1",
+                    1,
+                    message_payload("m1", "t1", "local text", 1),
+                ),
+            ],
+        )
+        .expect("seed");
+
+        // A queued local edit (the push that hit the 409).
+        outbox::enqueue_best_effort(
+            &conn,
+            &outbox::EnqueueChange {
+                entity_type: "message",
+                entity_id: "m1",
+                op: "upsert",
+                payload: Some(&message_payload("m1", "t1", "stale local edit", 1)),
+                base_version: Some(1),
+                local_order: None,
+                priority: 1,
+            },
+        );
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM cloud_outbox"), 1);
+
+        // 409: the server's current payload wins, version recorded, queue dropped.
+        apply_conflict(
+            &conn,
+            "m1",
+            "message.upsert",
+            5,
+            Some(&message_payload("m1", "t1", "server text", 5)),
+        )
+        .expect("apply conflict");
+        let content: String = conn
+            .query_row("SELECT content FROM messages WHERE id = 'm1'", [], |r| {
+                r.get(0)
+            })
+            .expect("read message");
+        assert_eq!(content, "\"server text\"");
+        assert_eq!(
+            count(&conn, "SELECT COUNT(*) FROM cloud_outbox"),
+            0,
+            "queue row dropped after server-wins"
+        );
+        let version: i64 = conn
+            .query_row(
+                "SELECT cloud_version FROM messages WHERE id = 'm1'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("read message version");
+        assert_eq!(version, 5);
+    }
+
+    /// A3: one batch containing a thread edit AND a message edit of the same
+    /// thread: both apply, the topic is reported exactly once.
+    #[test]
+    fn reorder_and_edit_same_thread_in_one_batch() {
+        let conn = conn();
+        apply_changes(
+            &conn,
+            &[
+                change("assistant", "a1", 1, assistant_payload("a1", "A", 1)),
+                change(
+                    "thread",
+                    "t1",
+                    1,
+                    thread_payload("t1", "a1", "Old title", 1),
+                ),
+                change("message", "m1", 1, message_payload("m1", "t1", "hello", 1)),
+            ],
+        )
+        .expect("seed");
+
+        // Same batch: thread rename + message edit (cursor order: thread first).
+        let out = apply_changes(
+            &conn,
+            &[
+                change(
+                    "thread",
+                    "t1",
+                    2,
+                    thread_payload("t1", "a1", "New title", 2),
+                ),
+                change("message", "m1", 2, message_payload("m1", "t1", "edited", 2)),
+            ],
+        )
+        .expect("apply same-batch");
+        assert_eq!(out.applied, 2);
+        // BTreeSet dedupe: the topic shows up once in changed_topic_ids.
+        assert_eq!(out.changed_topic_ids, vec!["t1".to_string()]);
+        let title: String = conn
+            .query_row("SELECT name FROM topics WHERE id = 't1'", [], |r| r.get(0))
+            .expect("read topic");
+        assert_eq!(title, "New title");
+        let content: String = conn
+            .query_row("SELECT content FROM messages WHERE id = 'm1'", [], |r| {
+                r.get(0)
+            })
+            .expect("read message");
+        assert_eq!(content, "\"edited\"");
+    }
+
+    /// A4: idempotent replay — applying the same batch twice writes the same
+    /// rows (upserts), no duplicates, and the sync state converges.
+    #[test]
+    fn replaying_the_same_batch_is_idempotent() {
+        let conn = conn();
+        let batch = || {
+            vec![
+                change("assistant", "a1", 1, assistant_payload("a1", "A", 1)),
+                change("thread", "t1", 1, thread_payload("t1", "a1", "Topic", 1)),
+                change("message", "m1", 1, message_payload("m1", "t1", "hello", 1)),
+            ]
+        };
+        let first = apply_changes(&conn, &batch()).expect("first apply");
+        assert_eq!(first.applied, 3);
+        let second = apply_changes(&conn, &batch()).expect("replay");
+        // The upserts run again and still count as applied (no cursor guard inside
+        // apply_changes itself — the guard lives in the pull loop's cursor advance;
+        // replay is idempotent only because every write is an upsert/ON CONFLICT,
+        // not because the apply skips already-seen versions).
+        assert_eq!(second.applied, 3);
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM assistants"), 1);
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM topics"), 1);
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM messages"), 1);
+        // Sync state converges to the last-seen version.
+        let version: i64 = conn
+            .query_row(
+                "SELECT remote_version FROM cloud_sync_state WHERE entity_type = 'message' AND entity_id = 'm1'",
+                [],
+                |r| r.get(0),
+            )
+            .expect("read sync state");
+        assert_eq!(version, 1);
+    }
+
+    /// Thread-delete semantics: two wire shapes reach `apply_change`.
+    ///
+    /// Pull tombstones use `op=delete` (no payload) → physical delete, no ownership
+    /// check. A pull/snapshot UPSERT carrying `deletedAt` routes through
+    /// `apply_thread`'s soft-delete branch → the owner keeps a private copy,
+    /// everyone else's row is removed.
+    #[test]
+    fn thread_delete_branches_by_ownership_and_visibility() {
+        // Shape 1 — pull tombstone (`message.delete` op): physical delete. The
+        // ownership/private preservation in apply_thread NEVER runs on this path
+        // (apply_change's op=="delete" arm dispatches straight to delete_topic).
+        // CHARACTERIZATION (known defect): a thread delete arriving as a
+        // tombstone physically removes the topic even when THIS device owns it —
+        // the "owner keeps a private copy" logic only guards the deletedAt-upsert
+        // shape, not the tombstone shape.
+        {
+            let conn = conn();
+            conn.execute(
+                "INSERT INTO cloud_account (id, server_url, workspace_id, user_id, user_login, device_id, last_cursor, created_at)
+                 VALUES (1, 'https://cloud.test', 'ws1', 'u1', 'tester', 'dev1', NULL, CURRENT_TIMESTAMP)",
+                [],
+            )
+            .expect("link account");
+            apply_changes(
+                &conn,
+                &[
+                    change("assistant", "a1", 1, assistant_payload("a1", "A", 1)),
+                    // ownerUserId = the signed-in user u1 → this device owns it.
+                    change(
+                        "thread",
+                        "t1",
+                        1,
+                        serde_json::json!({
+                            "id": "t1", "assistantId": "a1", "title": "Mine",
+                            "ownerUserId": "u1", "version": 1
+                        }),
+                    ),
+                    change("message", "m1", 1, message_payload("m1", "t1", "mine", 1)),
+                ],
+            )
+            .expect("seed");
+            // Seed a checkpoint row so the delete's checkpoint cleanup is exercised.
+            conn.execute(
+                "INSERT INTO agent_turn_checkpoints (topic_id, turn_id, round, messages_json, status, created_at)
+                 VALUES ('t1', 'turn-1', 1, '[]', 'active', 0)",
+                [],
+            )
+            .expect("seed checkpoint");
+
+            let out = apply_changes(
+                &conn,
+                &[RemoteChange {
+                    cursor: None,
+                    change_type: "thread.delete".to_string(),
+                    id: "t1".to_string(),
+                    op: "delete".to_string(),
+                    version: 2,
+                    payload: None,
+                }],
+            )
+            .expect("apply tombstone delete");
+            // No topic reported: delete_topic is not the Some(topic) path.
+            assert_eq!(out.changed_topic_ids, Vec::<String>::new());
+            assert_eq!(count(&conn, "SELECT COUNT(*) FROM topics"), 0);
+            assert_eq!(count(&conn, "SELECT COUNT(*) FROM messages"), 0);
+            assert_eq!(
+                count(&conn, "SELECT COUNT(*) FROM agent_turn_checkpoints"),
+                0
+            );
+        }
+        // Shape 2 — deletedAt upsert, owner branch: "mine" (owner_user_id ==
+        // signed-in user) → the topic survives locally, flipped private.
+        {
+            let conn = conn();
+            conn.execute(
+                "INSERT INTO cloud_account (id, server_url, workspace_id, user_id, user_login, device_id, last_cursor, created_at)
+                 VALUES (1, 'https://cloud.test', 'ws1', 'u1', 'tester', 'dev1', NULL, CURRENT_TIMESTAMP)",
+                [],
+            )
+            .expect("link account");
+            apply_changes(
+                &conn,
+                &[
+                    change("assistant", "a1", 1, assistant_payload("a1", "A", 1)),
+                    change(
+                        "thread",
+                        "t1",
+                        1,
+                        serde_json::json!({
+                            "id": "t1", "assistantId": "a1", "title": "Mine",
+                            "ownerUserId": "u1", "version": 1
+                        }),
+                    ),
+                    change(
+                        "message",
+                        "m1",
+                        1,
+                        message_payload("m1", "t1", "keep me", 1),
+                    ),
+                ],
+            )
+            .expect("seed");
+
+            let out = apply_changes(
+                &conn,
+                &[change(
+                    "thread",
+                    "t1",
+                    2,
+                    serde_json::json!({
+                        "id": "t1", "assistantId": "a1", "title": "Mine",
+                        "ownerUserId": "u1", "version": 2, "deletedAt": "2026-01-01T00:00:00Z"
+                    }),
+                )],
+            )
+            .expect("apply mine soft-delete");
+            // The kept topic is reported as changed (refreshed), not removed.
+            assert_eq!(out.changed_topic_ids, vec!["t1".to_string()]);
+            assert_eq!(count(&conn, "SELECT COUNT(*) FROM topics"), 1);
+            let (visibility, owner, version): (String, Option<String>, i64) = conn
+                .query_row(
+                    "SELECT visibility, owner_user_id, cloud_version FROM topics WHERE id = 't1'",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .expect("read topic");
+            assert_eq!(
+                (visibility.as_str(), owner.is_none(), version),
+                ("private", true, 2)
+            );
+            // Messages survive with the kept topic.
+            assert_eq!(count(&conn, "SELECT COUNT(*) FROM messages"), 1);
+        }
+        // Shape 3 — deletedAt upsert, not-mine branch: physical delete.
+        {
+            let conn = conn();
+            apply_changes(
+                &conn,
+                &[
+                    change("assistant", "a1", 1, assistant_payload("a1", "A", 1)),
+                    change("thread", "t1", 1, thread_payload("t1", "a1", "Theirs", 1)),
+                    change(
+                        "message",
+                        "m1",
+                        1,
+                        message_payload("m1", "t1", "drop me", 1),
+                    ),
+                ],
+            )
+            .expect("seed");
+            let out = apply_changes(
+                &conn,
+                &[change(
+                    "thread",
+                    "t1",
+                    2,
+                    serde_json::json!({
+                        "id": "t1", "assistantId": "a1", "title": "Theirs",
+                        "version": 2, "deletedAt": "2026-01-01T00:00:00Z"
+                    }),
+                )],
+            )
+            .expect("apply not-mine soft-delete");
+            assert_eq!(out.changed_topic_ids, vec!["t1".to_string()]);
+            assert_eq!(count(&conn, "SELECT COUNT(*) FROM topics"), 0);
+            assert_eq!(count(&conn, "SELECT COUNT(*) FROM messages"), 0);
+        }
+        // Shape 4 — deletedAt upsert, private-branch: a private topic survives a
+        // server delete unconditionally (echo of this device's own unshare).
+        {
+            let conn = conn();
+            apply_changes(
+                &conn,
+                &[change(
+                    "assistant",
+                    "a1",
+                    1,
+                    assistant_payload("a1", "A", 1),
+                )],
+            )
+            .expect("seed assistant");
+            conn.execute(
+                "INSERT INTO topics (id, assistant_id, name, visibility) VALUES ('t1', 'a1', 'Private', 'private')",
+                [],
+            )
+            .expect("seed private topic");
+            conn.execute(
+                "INSERT INTO messages (id, topic_id, role, content) VALUES ('m1', 't1', 'user', '[]')",
+                [],
+            )
+            .expect("seed message");
+            let out = apply_changes(
+                &conn,
+                &[change(
+                    "thread",
+                    "t1",
+                    2,
+                    serde_json::json!({
+                        "id": "t1", "assistantId": "a1", "title": "Private",
+                        "version": 2, "deletedAt": "2026-01-01T00:00:00Z"
+                    }),
+                )],
+            )
+            .expect("apply private soft-delete");
+            assert_eq!(count(&conn, "SELECT COUNT(*) FROM topics"), 1);
+            assert_eq!(count(&conn, "SELECT COUNT(*) FROM messages"), 1);
+            assert_eq!(out.changed_topic_ids, vec!["t1".to_string()]);
+        }
+    }
+}

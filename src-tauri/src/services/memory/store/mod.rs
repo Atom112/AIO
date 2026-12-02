@@ -357,10 +357,26 @@ impl MemoryStore {
         fact: &NewFact,
         embedding: Option<(String, usize, Vec<f32>)>,
     ) -> Result<MemoryFact, String> {
-        let now = now_iso();
-        let new_id = uuid::Uuid::new_v4().to_string();
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
         let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let fid = self.upsert_fact_in_tx(&tx, fact, embedding.as_ref())?;
+        tx.commit().map_err(|e| e.to_string())?;
+        drop(conn);
+        self.get_fact(&fid)
+    }
+
+    /// The transactional body of [`Self::upsert_fact`]: dedup-by-key lookup, version
+    /// audit on update, embedding write, and FTS5 sync — all inside the caller's
+    /// transaction. Returns the fact id; read-back is the caller's choice (the
+    /// import batch skips it: a 500-fact import would otherwise re-SELECT every row).
+    fn upsert_fact_in_tx(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        fact: &NewFact,
+        embedding: Option<&(String, usize, Vec<f32>)>,
+    ) -> Result<String, String> {
+        let now = now_iso();
+        let new_id = uuid::Uuid::new_v4().to_string();
         let existing: Option<String> = if let Some(k) = &fact.key {
             let sql = "SELECT id FROM facts WHERE key = ?1 AND status != ?2";
             tx.query_row(sql, params![k, STATUS_ARCHIVED], |r| r.get(0))
@@ -384,7 +400,7 @@ impl MemoryStore {
                 )
                 .map_err(|e| e.to_string())?;
                 log_version_tx(
-                    &tx,
+                    tx,
                     &fid,
                     "update",
                     old_content.as_deref(),
@@ -404,9 +420,9 @@ impl MemoryStore {
                         fact.category,
                         fact.importance,
                         STATUS_ACTIVE,
-                        embedding.as_ref().map(|(_, _, v)| f32_to_bytes(v)),
-                        embedding.as_ref().map(|(m, _, _)| m.clone()),
-                        embedding.as_ref().map(|(_, d, _)| *d as i64),
+                        embedding.map(|(_, _, v)| f32_to_bytes(v)),
+                        embedding.map(|(m, _, _)| m.clone()),
+                        embedding.map(|(_, d, _)| *d as i64),
                         fact.importance,
                         fact.source_type,
                         fact.source_refs,
@@ -422,8 +438,8 @@ impl MemoryStore {
             }
         };
         // When a vector is explicitly provided (applies to both insert and update; also syncs vec0).
-        if let Some(emb) = &embedding {
-            self.write_embedding(&tx, &fid, emb)?;
+        if let Some(emb) = embedding {
+            self.write_embedding(tx, &fid, emb)?;
         }
         // FTS5 sync (implicit rowid of the facts table).
         tx.execute(
@@ -431,9 +447,7 @@ impl MemoryStore {
             params!["", fid],
         )
         .map_err(|e| e.to_string())?;
-        tx.commit().map_err(|e| e.to_string())?;
-        drop(conn);
-        self.get_fact(&fid)
+        Ok(fid)
     }
 
     /// Reads a fact by id.
@@ -675,6 +689,10 @@ impl MemoryStore {
     }
 
     /// Imports facts from exported JSON (deduplicated by key; returns the number imported).
+    ///
+    /// All writes run in ONE transaction (batched writes: avoids per-fact autocommit
+    /// fsync — the same M-4 fix the code-chunk indexer already has). On any error the
+    /// whole import rolls back, so a partial import can never leave the store mid-state.
     pub fn import_facts(&self, json: &str) -> Result<usize, String> {
         let parsed: serde_json::Value = serde_json::from_str(json)
             .map_err(|e| ierr!("解析导入数据失败: {}", "Failed to parse import data: {}", e))?;
@@ -688,6 +706,12 @@ impl MemoryStore {
                 )
             })?;
         let mut count = 0usize;
+        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+        // BEGIN IMMEDIATE (batched writes, same pattern as commands/config.rs:
+        // one commit for the whole import instead of per-fact autocommit fsync).
+        let tx = conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
         for item in facts {
             let fact = NewFact {
                 key: item
@@ -725,9 +749,13 @@ impl MemoryStore {
             if fact.content.trim().is_empty() {
                 continue;
             }
-            self.upsert_fact(&fact, None)?;
+            if let Err(e) = self.upsert_fact_in_tx(&tx, &fact, None) {
+                let _ = tx.rollback();
+                return Err(e);
+            }
             count += 1;
         }
+        tx.commit().map_err(|e| e.to_string())?;
         Ok(count)
     }
 

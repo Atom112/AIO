@@ -101,7 +101,10 @@ import {
   toolSettingsTab,
   toolSettingsTabActive,
   setToolSettingsTabActive,
+  persistenceError,
+  setPersistenceError,
 } from '../../core/store/store';
+import { ToastBubble, useToast } from '../../shared/components/Toast';
 // P3（localStorage 裸调收编）：面板布局持久化经 core/store/layout 域 API
 import {
   loadDiffPanelWidth,
@@ -856,6 +859,18 @@ const ChatPage: Component = () => {
     }
   });
 
+  // F4: surface swallowed chat-persistence failures (store save helpers never
+  // throw; this signal is their only visible seam). Toast the last error and
+  // clear it — the store keeps only the most recent failure.
+  const { toast: persistenceToast, showToast: showPersistenceToast } = useToast(5000);
+  createEffect(() => {
+    const err = persistenceError();
+    if (err) {
+      showPersistenceToast(t('chat.persistFailed'), false);
+      setPersistenceError(null);
+    }
+  });
+
   // exit the subagent conversation view when the topic switches (or the assistant switches, which implies a topic switch), returning to the main agent conversation
   createEffect(() => {
     currentTopicId();
@@ -1134,6 +1149,9 @@ const ChatPage: Component = () => {
       </Portal>
 
       <ProblemsPanel />
+
+      {/* F4: chat-persistence failure toast (last swallowed save error) */}
+      <ToastBubble toast={persistenceToast()} />
     </div>
   );
 };

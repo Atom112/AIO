@@ -112,6 +112,7 @@ export async function refreshCollabRoom(threadId: string | null): Promise<void> 
   }
   try {
     const room = await cloudCollabRoom(threadId);
+    if (trackedTopicId !== threadId) return; // F5: a newer switch superseded this fetch
     setCollabRoom(room);
     if (!room) {
       setCollabStatus('idle');
@@ -125,6 +126,7 @@ export async function refreshCollabRoom(threadId: string | null): Promise<void> 
     // The host reads the full membership; a guest only ever knows their own row.
     if (room.hostUserId === cloudSession().userId) {
       await refreshCollabParticipants(room.id);
+      if (trackedTopicId !== threadId) return; // F5: bail before applying later state
     }
     const participant = room.participant;
     if (participant?.status === 'pending') {
@@ -161,6 +163,7 @@ function startPendingPoll(threadId: string): void {
     void (async () => {
       try {
         const room = await cloudCollabRoom(threadId);
+        if (trackedTopicId !== threadId) return; // F5: poll from a stale topic — drop
         setCollabRoom(room);
         if (!room || room.status !== 'live') {
           stopPendingPoll();

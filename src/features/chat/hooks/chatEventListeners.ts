@@ -21,6 +21,7 @@ import type {
   LlmToolResultPayload,
   LlmCompressionPayload,
   ToolApprovalRequestedPayload,
+  AgentQuestionExpiredPayload,
   SubagentStartPayload,
   SubagentStepPayload,
   SubagentDeltaPayload,
@@ -33,7 +34,7 @@ import { reasoningLevel } from '../../../core/store/store';
 import {
   datas,
   persistMessagesIncrementally,
-  saveSingleAssistantToBackend,
+  saveTopicCoreToBackend,
   selectedModel,
   setAgentTaskBoard,
   beginCompaction,
@@ -59,7 +60,14 @@ import { TOOL_INTERRUPTED } from '../constants';
  * Stream listeners: registered once from the root Layout, alive for the whole app.
  * Returns the unlisten promises (Layout never unmounts; kept for symmetry).
  */
+/** Stream listeners installed-once flag (same pattern as chat.ts mcpListenersInstalled). */
+let streamListenersInstalled = false;
+
 export function registerChatStreamListeners(): Promise<UnlistenFn>[] {
+  // F6: guard against double registration (HMR remount / error-boundary retry) —
+  // without it all 18 listeners re-register and every chunk double-applies.
+  if (streamListenersInstalled) return [];
+  streamListenersInstalled = true;
   // ===== Stream content batching (CHAT-7 / CHAT-9) =====
   // Keyed per stream (assistant::topic): interleaved streams previously shared ONE
   // batch slot, so a second stream's tokens appended into the first stream's message.
@@ -788,7 +796,10 @@ export function registerChatStreamListeners(): Promise<UnlistenFn>[] {
         (t: Topic) => t.id === topic_id,
         { summary, contextTrimCount: newTrim },
       );
-      saveSingleAssistantToBackend(assistant_id);
+      // F7: the handler only mutates topic-level fields (summary/contextTrimCount) —
+      // the topic-core save is sufficient; the full-assistant save deep-clones the
+      // whole session on the UI thread (the H-2 freeze pattern).
+      saveTopicCoreToBackend(assistant_id, topic_id);
     }),
     // A handoff doc was generated for unfinished work: record a traceable handoff step in the last assistant message's timeline
     // (the backend also appends a note to the message text; this listener provides the structured record and the doc path)
@@ -899,6 +910,14 @@ export function registerChatStreamListeners(): Promise<UnlistenFn>[] {
           })),
         },
       ]);
+    }),
+
+    // Agent question expired (ask_user timed out / token cancelled): drop the
+    // bubble — only pendingQuestions[0] renders, so a dead head would hide every
+    // later question (same linkage as toolApprovalExpired above).
+    listen<AgentQuestionExpiredPayload>(EVENTS.agentQuestionExpired, (e) => {
+      const { request_id } = e.payload;
+      setPendingQuestions((prev) => prev.filter((q) => q.requestId !== request_id));
     }),
 
     // ===== Subagent event listeners =====

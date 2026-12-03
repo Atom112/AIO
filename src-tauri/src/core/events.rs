@@ -72,6 +72,9 @@ pub const AGENT_TASKS_CHANGED: &str = "agent-tasks-changed";
 
 /// Agent asks the user to answer clarification questions (recommended options + custom input)
 pub const AGENT_QUESTION_REQUESTED: &str = "agent-question-requested";
+/// Agent question expired (backend wait timed out / token cancelled; the bubble
+/// must disappear instead of lingering at the queue head)
+pub const AGENT_QUESTION_EXPIRED: &str = "agent-question-expired";
 
 /// Streaming delta for BTW side-question answers (frontend overlay)
 pub const BTW_CHUNK: &str = "btw-chunk";
@@ -144,7 +147,7 @@ mod tests {
             TOOL_APPROVAL_REQUESTED,
             TOOL_APPROVAL_EXPIRED,
             AGENT_TASKS_CHANGED,
-            AGENT_QUESTION_REQUESTED,
+            AGENT_QUESTION_EXPIRED,
             BTW_CHUNK,
             LSP_DIAGNOSTICS_UPDATED,
             LSP_SERVER_STDERR,

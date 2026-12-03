@@ -221,6 +221,7 @@
   "chat.outputTokens": "Output tokens",
   "chat.parsed": "Parsed",
   "chat.parsingFile": "Parsing file...",
+  "chat.persistFailed": "Failed to save the conversation; recent messages may not be stored.",
   "chat.problemAll": "All",
   "chat.problemHint": "Hint",
   "chat.problemInfo": "Info",

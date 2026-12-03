@@ -418,7 +418,10 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
     });
   }
 
-  let topSentinelRef: HTMLDivElement | undefined;
+  // Load-earlier sentinel as a signal (same pattern as textareaEl above): the
+  // sentinel sits inside <Show when={props.activeTopic}> and remounts on topic
+  // toggles, so the observer bind below must re-run for the fresh element.
+  const [topSentinelEl, setTopSentinelEl] = createSignal<HTMLDivElement>();
   let loadingEarlier = false;
   const loadEarlier = () => {
     if (loadingEarlier || windowStart() === 0) return;
@@ -492,7 +495,14 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
       },
       { root: scrollContainerRef, rootMargin: '160px' },
     );
-    if (topSentinelRef) io.observe(topSentinelRef);
+    // F3: reactive bind — re-observes whenever the sentinel (re)mounts; a one-shot
+    // observe in onMount lost the fresh element after a topic toggle forever.
+    createEffect(() => {
+      const el = topSentinelEl();
+      if (!el) return;
+      io.observe(el);
+      onCleanup(() => io.unobserve(el));
+    });
     onCleanup(() => io.disconnect());
   });
 
@@ -579,9 +589,10 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
           </Show>
 
           <Show when={props.activeTopic}>
-            {/* Load-earlier sentinel: always mounted so the IntersectionObserver keeps a
-                stable target; the button is only shown when older pages exist */}
-            <div ref={topSentinelRef} />
+            {/* Load-earlier sentinel: remounts with the topic view (inside the
+                Show), so the observer bind is reactive — see the F3 note above;
+                the button is only shown when older pages exist */}
+            <div ref={setTopSentinelEl} />
             <Show when={windowStart() > 0}>
               <div class="flex justify-center py-2">
                 <button

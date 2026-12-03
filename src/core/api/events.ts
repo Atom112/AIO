@@ -64,6 +64,8 @@ export const EVENTS = {
 
   /** Agent asks the user clarification questions (options + custom input) */
   agentQuestionRequested: 'agent-question-requested',
+  /** Agent question expired (backend timed out / cancelled; the bubble removes itself) */
+  agentQuestionExpired: 'agent-question-expired',
 
   /** BTW side-question streaming delta */
   btwChunk: 'btw-chunk',

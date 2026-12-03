@@ -21,6 +21,7 @@ import {
   setCurrentTopicId,
   setDatas,
   setPendingApprovals,
+  setPendingQuestions,
   type Topic,
 } from '../../../core/store/store';
 
@@ -50,6 +51,9 @@ export const handleStopGeneration = async () => {
     console.error('stop_llm_stream failed:', err);
   }
   setPendingApprovals([]);
+  // A stopped run never resolves its ask_user bubbles — clear them or the dead
+  // head hides every later question (the backend also emits agent-question-expired).
+  setPendingQuestions([]);
 };
 
 /** Switch to chat mode */

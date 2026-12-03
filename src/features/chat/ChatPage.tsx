@@ -101,7 +101,10 @@ import {
   toolSettingsTab,
   toolSettingsTabActive,
   setToolSettingsTabActive,
+  persistenceError,
+  setPersistenceError,
 } from '../../core/store/store';
+import { ToastBubble, useToast } from '../../shared/components/Toast';
 // P3（localStorage 裸调收编）：面板布局持久化经 core/store/layout 域 API
 import {
   loadDiffPanelWidth,
@@ -584,6 +587,11 @@ const ChatPage: Component = () => {
     const currentAsst = currentAssistant();
     const currentTopic = activeTopic();
     if (!currentAsst || !currentTopic) return;
+    // The user switched topic/assistant during the vision await: sending now would
+    // persist the reply into the old topic while assembling from the new history.
+    // Bail — the composer still holds the input (it is cleared only after the send
+    // commits), so nothing is lost.
+    if (currentAsst.id !== asstId || currentTopic.id !== topicId) return;
 
     const pid = currentProjectId();
     const { newUserMsg, messagesForAI } = buildOutgoingMessages({
@@ -853,6 +861,18 @@ const ChatPage: Component = () => {
     if (req) {
       setPendingRenameRequest(null);
       void checkAndRename(req.asstId, req.topicId);
+    }
+  });
+
+  // F4: surface swallowed chat-persistence failures (store save helpers never
+  // throw; this signal is their only visible seam). Toast the last error and
+  // clear it — the store keeps only the most recent failure.
+  const { toast: persistenceToast, showToast: showPersistenceToast } = useToast(5000);
+  createEffect(() => {
+    const err = persistenceError();
+    if (err) {
+      showPersistenceToast(t('chat.persistFailed'), false);
+      setPersistenceError(null);
     }
   });
 
@@ -1134,6 +1154,9 @@ const ChatPage: Component = () => {
       </Portal>
 
       <ProblemsPanel />
+
+      {/* F4: chat-persistence failure toast (last swallowed save error) */}
+      <ToastBubble toast={persistenceToast()} />
     </div>
   );
 };

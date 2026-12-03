@@ -55,6 +55,7 @@ import {
 import { checkAndRename, checkAndSummarize, estimateMsgTokens } from './chatTurnEffects';
 import { clearStreamKey } from '../../../core/api/chat';
 import { TOOL_INTERRUPTED } from '../constants';
+import { StreamBatchState, applyToolResult } from './streamBatching';
 
 /**
  * Stream listeners: registered once from the root Layout, alive for the whole app.
@@ -75,285 +76,15 @@ export function registerChatStreamListeners(): Promise<UnlistenFn>[] {
   // array index could silently redirect the append after a compression trim.
   // Reasoning chunks (CHAT-9) share the same batch: one flush applies content +
   // reasoning + the agentSteps timeline instead of per-chunk setDatas storms.
-  interface StreamBatch {
-    assistantId: string;
-    topicId: string;
-    messageId: string;
-    content: string;
-    agentStepsContent: string;
-    reasoning: string;
-    timer: number;
-  }
-  const streamBatches = new Map<string, StreamBatch>();
-  const FLUSH_MS = 80;
+  // (The batching core lives in streamBatching.ts — extracted for unit tests.)
+  const batching = new StreamBatchState({
+    getDatas: () => datas,
+    setDatas,
+    now: () => Date.now(),
+    setTimeout: (fn, ms) => window.setTimeout(fn, ms),
+    clearTimeout: (h) => window.clearTimeout(h as number),
+  });
   const streamKey = (assistantId: string, topicId: string) => `${assistantId}::${topicId}`;
-
-  // CHAT-9: shared timeline appender (thinking/content step runs)
-  const appendTimelineStep = (
-    steps: AgentStep[],
-    type: 'thinking' | 'content',
-    textField: 'thinkingText' | 'contentText',
-    text: string,
-  ): AgentStep[] => {
-    const lastStep = steps[steps.length - 1];
-    if (lastStep && lastStep.type === type && lastStep.status === 'running') {
-      return [
-        ...steps.slice(0, -1),
-        { ...lastStep, [textField]: (lastStep[textField] || '') + text },
-      ];
-    }
-    const now = Date.now();
-    const closed: AgentStep[] =
-      lastStep && lastStep.status === 'running'
-        ? [
-            ...steps.slice(0, -1),
-            { ...lastStep, status: 'complete', duration: now - lastStep.timestamp },
-          ]
-        : steps;
-    return [
-      ...closed,
-      { id: crypto.randomUUID(), type, timestamp: now, status: 'running', [textField]: text },
-    ];
-  };
-
-  const flushStreamBatch = (key: string) => {
-    const batch = streamBatches.get(key);
-    if (!batch) return;
-    streamBatches.delete(key);
-    window.clearTimeout(batch.timer);
-    // CHAT-7: resolve the target message FRESH by id at flush time (the history may
-    // have been trimmed/shifted since the chunk arrived)
-    const asst = datas.assistants.find((a) => a.id === batch.assistantId);
-    const topic = asst?.topics.find((tp) => tp.id === batch.topicId);
-    const idx = topic?.history.findIndex((m) => m.id === batch.messageId) ?? -1;
-    if (!topic || idx < 0) return; // message gone (mid-window compaction) — drop
-    // UI-flicker fix (round-11 feedback): mutate the message IN PLACE via produce.
-    // Solid path setters rebuild every object along the path, so the previous three
-    // setDatas calls produced a fresh message reference per flush — the streaming
-    // row remounted under <For> every ~80ms, replaying every CSS entrance animation
-    // (stream fade-in, ThinkBlock expand-width) and resetting inner scroll positions:
-    // the "thinking chain flickers per token" symptom. produce keeps the message
-    // identity stable; fine-grained store proxies still notify every reader.
-    setDatas(
-      'assistants',
-      (a) => a.id === batch.assistantId,
-      'topics',
-      (tp) => tp.id === batch.topicId,
-      'history',
-      idx,
-      produce((msg) => {
-        const m = msg as Message;
-        if (batch.content)
-          m.content = (typeof m.content === 'string' ? m.content : '') + batch.content;
-        if (batch.reasoning)
-          m.reasoning = (typeof m.reasoning === 'string' ? m.reasoning : '') + batch.reasoning;
-        if (batch.agentStepsContent || batch.reasoning) {
-          let steps: AgentStep[] = Array.isArray(m.agentSteps) ? m.agentSteps : [];
-          if (batch.reasoning)
-            steps = appendTimelineStep(steps, 'thinking', 'thinkingText', batch.reasoning);
-          if (batch.agentStepsContent)
-            steps = appendTimelineStep(steps, 'content', 'contentText', batch.agentStepsContent);
-          m.agentSteps = steps;
-        }
-      }),
-    );
-  };
-
-  // Append one chunk (content or reasoning) to the stream's batch, creating the batch
-  // (and its flush timer) when absent. If the target message changed mid-window (new
-  // round/turn reset the message), the stale batch flushes first.
-  const pushToBatch = (
-    assistantId: string,
-    topicId: string,
-    piece: 'content' | 'reasoning',
-    text: string,
-  ) => {
-    const asst = datas.assistants.find((a) => a.id === assistantId);
-    const topic = asst?.topics.find((tp) => tp.id === topicId);
-    if (!topic) return;
-    const lastIdx = topic.history.length - 1;
-    if (lastIdx < 0) return;
-    const messageId = topic.history[lastIdx]?.id;
-    if (!messageId) return;
-    const key = streamKey(assistantId, topicId);
-    let batch = streamBatches.get(key);
-    if (batch && batch.messageId !== messageId) {
-      flushStreamBatch(key);
-      batch = undefined;
-    }
-    if (batch) {
-      if (piece === 'content') {
-        batch.content += text;
-        batch.agentStepsContent += text;
-      } else {
-        batch.reasoning += text;
-      }
-      return;
-    }
-    const fresh: StreamBatch = {
-      assistantId,
-      topicId,
-      messageId,
-      content: piece === 'content' ? text : '',
-      agentStepsContent: piece === 'content' ? text : '',
-      reasoning: piece === 'reasoning' ? text : '',
-      timer: 0,
-    };
-    fresh.timer = window.setTimeout(() => flushStreamBatch(key), FLUSH_MS) as unknown as number;
-    streamBatches.set(key, fresh);
-  };
-
-  // ===== Subagent live streaming (harness round 11) =====
-  // H-1 (perf): subagent deltas arrive per SSE token — same granularity as the main
-  // llm-chunk stream, which batches at 80ms via pushToBatch. Applying each delta
-  // straight to the store meant one setDatas(produce(...)) + a full subagentSteps
-  // array copy per token (and ×N under maxConcurrentSubagents). The deltas funnel
-  // through the same keyed batching here; the flush re-runs the append once per
-  // window with the accumulated text.
-  interface SubagentBatch {
-    kind: 'content' | 'thinking';
-    round: number;
-    text: string;
-    timer: number;
-  }
-  const subagentBatches = new Map<string, SubagentBatch>();
-  const SUBAGENT_FLUSH_MS = 80;
-  const subagentBatchKey = (
-    assistantId: string,
-    topicId: string,
-    subagentId: string,
-    kind: string,
-  ) => `${assistantId}::${topicId}::${subagentId}::${kind}`;
-
-  // Shared mutator: applies fn to the subagentSteps array of the given subagent
-  // inside the last assistant message of the (assistant, topic). All subagent-*
-  // listeners below funnel through it.
-  // produce-based: mutates the message in place — the previous spread-rebuild
-  // replaced the history item reference per delta, remounting the parent row and
-  // replaying its entrance animations while a subagent streamed (per-token flicker).
-  const mutateSubagentSteps = (
-    parentAssistantId: string,
-    parentTopicId: string,
-    subagentId: string,
-    mutate: (steps: SubagentStep[]) => SubagentStep[],
-  ) => {
-    setDatas(
-      'assistants',
-      (a) => a.id === parentAssistantId,
-      'topics',
-      (t) => t.id === parentTopicId,
-      'history',
-      produce((h) => {
-        const list = h as Message[];
-        const lastIdx = list.length - 1;
-        if (lastIdx < 0 || list[lastIdx]?.role !== 'assistant') return;
-        const msg = list[lastIdx];
-        const steps: AgentStep[] = msg.agentSteps || [];
-        const subIdx = steps.findIndex((s) => s.subagentId === subagentId);
-        if (subIdx < 0) return;
-        const subStep = steps[subIdx];
-        // Solid-store produce mutates in place. Assign the property directly instead of
-        // rebuilding the slot object ({...subStep}): the store keeps `steps[subIdx]`'s
-        // reference stable across streamed deltas, so StepCard's props.step identity
-        // persists and the running-state animations (stepCardPulse / spinner icon) are
-        // not cancelled and replayed per 80ms token batch (the per-token "twitch").
-        subStep.subagentSteps = mutate(subStep.subagentSteps || []);
-      }),
-    );
-  };
-
-  // Append accumulated text to the round's RUNNING stream step — one step per
-  // (round, kind) accumulates the full text, giving the standalone subagent view
-  // the same live fidelity as the main conversation.
-  const applySubagentDelta = (
-    parentAssistantId: string,
-    parentTopicId: string,
-    subagentId: string,
-    kind: 'content' | 'thinking',
-    round: number,
-    content: string,
-  ) => {
-    if (!content) return;
-    mutateSubagentSteps(parentAssistantId, parentTopicId, subagentId, (steps) => {
-      for (let i = steps.length - 1; i >= 0; i--) {
-        const s = steps[i];
-        if (s.round !== round) break; // steps are appended in round order
-        if (s.type === kind && s.status === 'running') {
-          const next = steps.slice();
-          next[i] = { ...next[i], summary: (next[i].summary || '') + content };
-          return next;
-        }
-      }
-      return [
-        ...steps,
-        {
-          id: `sub${kind}-${round}-${Date.now()}`,
-          type: kind,
-          timestamp: Date.now(),
-          status: 'running' as const,
-          summary: content,
-          round,
-        },
-      ];
-    });
-  };
-
-  /** Flush one subagent batch (drops the batch even if the target vanished). */
-  const flushSubagentBatch = (key: string) => {
-    const batch = subagentBatches.get(key);
-    if (!batch) return;
-    subagentBatches.delete(key);
-    window.clearTimeout(batch.timer);
-    // key = assistant::topic::subagent::kind
-    const [assistantId, topicId, subagentId, kind] = key.split('::');
-    applySubagentDelta(
-      assistantId,
-      topicId,
-      subagentId,
-      kind as 'content' | 'thinking',
-      batch.round,
-      batch.text,
-    );
-  };
-
-  /** Flush every batch of one subagent (done/error/status-change ordering). */
-  const flushSubagentBatchesFor = (assistantId: string, topicId: string, subagentId: string) => {
-    for (const key of [...subagentBatches.keys()]) {
-      if (key.startsWith(`${assistantId}::${topicId}::${subagentId}::`)) {
-        flushSubagentBatch(key);
-      }
-    }
-  };
-
-  // Live streaming delta (text / reasoning): batched per (assistant, topic,
-  // subagent, kind); a round change flushes the previous round's batch first so
-  // text lands in round order.
-  const handleSubagentDelta =
-    (kind: 'content' | 'thinking') =>
-    (payload: {
-      parent_assistant_id: string;
-      parent_topic_id: string;
-      subagent_id: string;
-      round: number;
-      content: string;
-    }) => {
-      const { parent_assistant_id, parent_topic_id, subagent_id, round, content } = payload;
-      if (!content) return;
-      const key = subagentBatchKey(parent_assistant_id, parent_topic_id, subagent_id, kind);
-      const batch = subagentBatches.get(key);
-      if (batch && batch.round !== round) {
-        flushSubagentBatch(key);
-      } else if (batch) {
-        batch.text += content;
-        return;
-      }
-      const fresh: SubagentBatch = { kind, round, text: content, timer: 0 };
-      fresh.timer = window.setTimeout(
-        () => flushSubagentBatch(key),
-        SUBAGENT_FLUSH_MS,
-      ) as unknown as number;
-      subagentBatches.set(key, fresh);
-    };
 
   return [
     // A new LLM round starts: multi-round agent work reuses the same assistant message
@@ -369,7 +100,7 @@ export function registerChatStreamListeners(): Promise<UnlistenFn>[] {
           const lastMsg = topic.history[lastIdx];
           if (lastMsg?.role === 'assistant') {
             // Flush anything still batched for this stream before resetting the message
-            flushStreamBatch(streamKey(assistant_id, topic_id));
+            batching.flushStreamBatch(streamKey(assistant_id, topic_id));
             // Close the currently running step + reset content/reasoning for the new
             // round — one in-place produce (see flushStreamBatch for the remount rationale)
             const now = Date.now();
@@ -453,7 +184,7 @@ export function registerChatStreamListeners(): Promise<UnlistenFn>[] {
       } = e.payload;
       if (done) {
         // Flush this stream's residual batched content (CHAT-7: per-stream keying)
-        flushStreamBatch(streamKey(assistant_id, topic_id));
+        batching.flushStreamBatch(streamKey(assistant_id, topic_id));
         // The stream is over — drop its stop-button ownership key.
         clearStreamKey(assistant_id, topic_id);
         // The whole round is truly over (only the backend run_agent_turn epilogue emits done)
@@ -624,7 +355,7 @@ export function registerChatStreamListeners(): Promise<UnlistenFn>[] {
 
       // Streaming append: batched per stream (CHAT-7) and applied via rAF-like windows
       // (CHAT-9: one setDatas per flush instead of per chunk)
-      pushToBatch(assistant_id, topic_id, 'content', content);
+      batching.pushToBatch(assistant_id, topic_id, 'content', content);
     }),
     // Chain-of-thought chunk: accumulated into the message's reasoning field and the
     // agentSteps timeline. CHAT-9: batched through the same per-stream flush window —
@@ -632,7 +363,7 @@ export function registerChatStreamListeners(): Promise<UnlistenFn>[] {
     listen<LlmReasoningPayload>(EVENTS.llmReasoning, (e) => {
       if (reasoningLevel() === 'off') return;
       const { assistant_id, topic_id, content } = e.payload;
-      pushToBatch(assistant_id, topic_id, 'reasoning', content);
+      batching.pushToBatch(assistant_id, topic_id, 'reasoning', content);
     }),
     // LLM tool-call event: show the "calling" bubble and build the agentSteps timeline
     listen<LlmToolCallPayload>(EVENTS.llmToolCall, (e) => {
@@ -687,77 +418,11 @@ export function registerChatStreamListeners(): Promise<UnlistenFn>[] {
     }),
     // Tool execution result: update the matching toolCall state on the assistant message and the agentSteps timeline
     listen<LlmToolResultPayload>(EVENTS.llmToolResult, (e) => {
-      const {
-        assistant_id,
-        topic_id,
-        tool_call_id,
-        content,
-        result,
-        is_error,
-        file_changes,
-        full_content,
-      } = e.payload;
-      // H-2: the id of the single message this event mutates (captured inside the
-      // produce below) — drives the message-scoped persistence after it.
-      let hitMessageId: string | undefined;
-      setDatas(
-        'assistants',
-        (a) => a.id === assistant_id,
-        'topics',
-        (t) => t.id === topic_id,
-        'history',
-        produce((hDraft) => {
-          // In-place: only the hit message mutates (field assignment on the draft);
-          // no history/message reference churn, no row remounts.
-          const h = hDraft as Message[];
-          for (let i = h.length - 1; i >= 0; i--) {
-            const m = h[i];
-            if (m.role !== 'assistant' || !m.toolCalls) continue;
-            const hitToolCall = m.toolCalls.some((tc) => tc.id === tool_call_id);
-            const hitStep = (m.agentSteps || []).some(
-              (s) => s.type === 'tool_call' && s.toolCall?.id === tool_call_id,
-            );
-            if (!hitToolCall && !hitStep) continue;
-            if (m.id) hitMessageId = m.id;
-            m.toolCalls = m.toolCalls.map((tc): ToolCallDisplay =>
-              tc.id === tool_call_id
-                ? {
-                    ...tc,
-                    state: is_error ? 'error' : 'success',
-                    result,
-                    content,
-                    fullContent: full_content ?? content,
-                    error: is_error ? content : undefined,
-                    fileChanges: file_changes,
-                  }
-                : tc,
-            );
-            // Also update the matching tool_call step in agentSteps
-            const now = Date.now();
-            m.agentSteps = (m.agentSteps || []).map((s): AgentStep => {
-              if (s.type === 'tool_call' && s.toolCall?.id === tool_call_id) {
-                return {
-                  ...s,
-                  status: is_error ? 'error' : 'complete',
-                  fullResult: full_content ?? s.fullResult,
-                  duration: now - s.timestamp,
-                  toolCall: {
-                    ...s.toolCall,
-                    state: is_error ? 'error' : 'success',
-                    result,
-                    content,
-                    fullContent: full_content ?? content,
-                    error: is_error ? content : undefined,
-                    fileChanges: file_changes,
-                  },
-                };
-              }
-              return s;
-            });
-            break; // tool_call_id lives in exactly one message
-          }
-        }),
-      );
+      const { assistant_id, topic_id } = e.payload;
+      // H-2: the reducer returns the id of the single message it mutated —
+      // drives the message-scoped persistence after it. The reducer itself
+      // lives in streamBatching.ts (extracted for unit tests).
+      const hitMessageId = applyToolResult({ setDatas }, e.payload);
       // Incremental persistence (H-2, message-scoped): each landed tool result is
       // the natural "work landed" point — a crash mid-turn keeps every finished
       // step in the visible history. Only the one mutated message is upserted.
@@ -925,10 +590,10 @@ export function registerChatStreamListeners(): Promise<UnlistenFn>[] {
     // Subagent live deltas: text streams as 'content' steps, chain-of-thought as
     // 'thinking' steps (both accumulate into one running step per round).
     listen<SubagentDeltaPayload>(EVENTS.subagentChunk, (e) =>
-      handleSubagentDelta('content')(e.payload),
+      batching.handleSubagentDelta('content', e.payload),
     ),
     listen<SubagentDeltaPayload>(EVENTS.subagentReasoning, (e) =>
-      handleSubagentDelta('thinking')(e.payload),
+      batching.handleSubagentDelta('thinking', e.payload),
     ),
 
     // Subagent start: push a subagent step into the current assistant message's agentSteps
@@ -980,7 +645,7 @@ export function registerChatStreamListeners(): Promise<UnlistenFn>[] {
     listen<SubagentStepPayload>(EVENTS.subagentStep, (e) => {
       const { parent_assistant_id, parent_topic_id, subagent_id, round, step_type, summary } =
         e.payload;
-      mutateSubagentSteps(parent_assistant_id, parent_topic_id, subagent_id, (steps) => {
+      batching.mutateSubagentSteps(parent_assistant_id, parent_topic_id, subagent_id, (steps) => {
         // Round end: complete this round's running streamed steps (thinking/content)
         const isRoundEnd = step_type === 'content' || step_type === 'tool_call';
         const base = isRoundEnd
@@ -1050,7 +715,7 @@ export function registerChatStreamListeners(): Promise<UnlistenFn>[] {
       const { parent_assistant_id, parent_topic_id, subagent_id, result } = e.payload;
       // H-1: flush pending delta batches first so the final partial text lands
       // synchronously with the completion flip (not 80ms later).
-      flushSubagentBatchesFor(parent_assistant_id, parent_topic_id, subagent_id);
+      batching.flushSubagentBatchesFor(parent_assistant_id, parent_topic_id, subagent_id);
       const finishTime = Date.now();
       setDatas(
         'assistants',
@@ -1085,7 +750,7 @@ export function registerChatStreamListeners(): Promise<UnlistenFn>[] {
     listen<SubagentErrorPayload>(EVENTS.subagentError, (e) => {
       const { parent_assistant_id, parent_topic_id, subagent_id, error } = e.payload;
       // H-1: flush pending delta batches first (same rationale as subagent-done).
-      flushSubagentBatchesFor(parent_assistant_id, parent_topic_id, subagent_id);
+      batching.flushSubagentBatchesFor(parent_assistant_id, parent_topic_id, subagent_id);
       setDatas(
         'assistants',
         (a) => a.id === parent_assistant_id,

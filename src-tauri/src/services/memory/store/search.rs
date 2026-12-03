@@ -128,13 +128,11 @@ impl MemoryStore {
             }
         }
 
-        // 3) RRF fusion
-        let mut rrf: HashMap<String, f32> = HashMap::new();
-        for (id, rank) in vector_ranks.iter().chain(fts_ranks.iter()) {
-            let entry = rrf.entry(id.clone()).or_insert(0.0);
-            *entry += 1.0 / (60.0 + *rank as f32 + 1.0);
-        }
-        if rrf.is_empty() {
+        // 3) RRF fusion (shared implementation — the same formula code search and
+        //    the retrieval pipeline use; already sorted by descending fused score)
+        let candidates: Vec<(String, f32)> =
+            crate::services::memory::retrieve::fuse_rrf(&[&vector_ranks, &fts_ranks]);
+        if candidates.is_empty() {
             return Ok(Vec::new());
         }
 
@@ -145,8 +143,6 @@ impl MemoryStore {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_secs())
             .unwrap_or(0);
-        let mut candidates: Vec<(String, f32)> = rrf.into_iter().collect();
-        candidates.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
         let scored = self.fetch_scored_batch(&candidates, now_secs, &conn)?;
         let mut scored: Vec<ScoredFact> = scored
             .into_iter()
@@ -212,12 +208,11 @@ impl MemoryStore {
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_secs())
             .unwrap_or(0);
-        // MEM-11: batched detail assembly (same as the hybrid path)
-        let candidates: Vec<(String, f32)> = ids
-            .into_iter()
-            .enumerate()
-            .map(|(i, id)| (id, 1.0 / (60.0 + i as f32 + 1.0)))
-            .collect();
+        // MEM-11: batched detail assembly (same as the hybrid path). The single
+        // FTS list is scored through the shared RRF formula (rank r -> 1/(60+r+1)).
+        let ranks: Vec<(String, usize)> =
+            ids.into_iter().enumerate().map(|(i, id)| (id, i)).collect();
+        let candidates: Vec<(String, f32)> = crate::services::memory::retrieve::fuse_rrf(&[&ranks]);
         let scored = self.fetch_scored_batch(&candidates, now_secs, &conn)?;
         let mut scored: Vec<ScoredFact> = scored
             .into_iter()

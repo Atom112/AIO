@@ -34,7 +34,6 @@
     "@tauri-apps/api": "~2.12.3",
     "@tauri-apps/plugin-dialog": "~2.7.1",
     "@tauri-apps/plugin-opener": "~2.7.1",
-    "cropperjs": "^1.6.2",
     "dompurify": "^3.4.11",
     "highlight.js": "^11.11.1",
     "html-to-image": "^1.11.13",
@@ -43,7 +42,6 @@
     "marked-highlight": "^2.2.4",
     "mermaid": "^12.2.0",
     "solid-js": "^1.9.13",
-    "solid-motionone": "^1.0.4",
     "solid-transition-group": "^0.3.0"
   },
   "devDependencies": {
@@ -62,6 +60,6 @@
     "typescript-eslint": "^8.65.0",
     "vite": "^8.0.16",
     "vite-plugin-solid": "^2.11.12",
-    "vitest": "^5.0.0"
+    "vitest": "^5.1.2"
   }
 }

@@ -76,8 +76,18 @@ impl AppsState {
     }
 
     /// Absolute directory of one installed version.
-    fn bundle_dir(&self, app_id: &str, version: &str) -> PathBuf {
-        self.apps_root().join(app_id).join(version)
+    ///
+    /// The id reaches filesystem joins (and callers delete under it): refuse a
+    /// traversal-shaped id before the join instead of trusting command-layer discipline.
+    fn bundle_dir(&self, app_id: &str, version: &str) -> Result<PathBuf, String> {
+        if !manifest::is_valid_app_id(app_id) {
+            return Err(crate::ierr!(
+                "非法的应用 ID: {}",
+                "Illegal app id: {}",
+                app_id
+            ));
+        }
+        Ok(self.apps_root().join(app_id).join(version))
     }
 
     fn allow_call(&self, app_id: &str) -> bool {
@@ -382,7 +392,7 @@ async fn install_from_dir(
     }
     let manifest = AppManifest::parse(&raw)?;
 
-    let dest = state.bundle_dir(&manifest.id, &manifest.version);
+    let dest = state.bundle_dir(&manifest.id, &manifest.version)?;
     if dest.exists() {
         std::fs::remove_dir_all(&dest).map_err(|e| e.to_string())?;
     }
@@ -626,6 +636,15 @@ pub async fn apps_remove(
     state: tauri::State<'_, AppsState>,
     app_id: String,
 ) -> Result<(), String> {
+    // The id reaches a recursive delete below: a traversal-shaped id from the IPC
+    // boundary must be refused before any join (INFRA-5).
+    if !manifest::is_valid_app_id(&app_id) {
+        return Err(crate::ierr!(
+            "非法的应用 ID: {}",
+            "Illegal app id: {}",
+            app_id
+        ));
+    }
     {
         let conn = db_state.0.lock();
         conn.execute("DELETE FROM installed_apps WHERE id = ?1", params![app_id])
@@ -1134,7 +1153,7 @@ pub(crate) fn resolve_bundle_dir<R: tauri::Runtime>(
     if !row.enabled {
         return Err(String::from("disabled"));
     }
-    Ok(state.bundle_dir(&row.id, &row.version))
+    state.bundle_dir(&row.id, &row.version)
 }
 
 #[cfg(test)]

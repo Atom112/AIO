@@ -46,6 +46,10 @@ Routing centers on the chat page and nested settings pages. Provider details wit
 - `services/memory/`: per-project memory store (facts + FTS5 + vector scoring), hybrid retrieval and memory tools;
 - `plugins/embed/`: embedding (vectorization) plugin (local ONNX only: bundled model + downloaded models).
 
+## Startup Flow (Splash Screen)
+
+Both the main window and the splash window are created in code in `lib.rs` setup: the frameless splash (inline logo animation, see `public/splashscreen.html`) shows always-on-top while the main window is created hidden. The frontend calls `close_splashscreen` (`commands/splashscreen.rs`) once the Layout is mounted, global listeners are registered and two actual paint frames have passed — it shows and focuses the main window first, then closes the splash, with no black frame in between. A 20-second failsafe timer inside the splash covers a hung frontend. The app-wide cleanup in the window-event handler (engines/streams/MCP/harness) keys on the `main` window's destruction — the splash's normal close never triggers it.
+
 ## Plugin Boundary
 
 - Provider: Google, Anthropic, Ollama and OpenAI-compatible.

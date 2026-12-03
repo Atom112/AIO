@@ -158,6 +158,10 @@ pub struct AppConfig {
     /// Auto-start the app at system login. Default off.
     #[serde(default, rename = "autoStartEnabled")]
     pub auto_start_enabled: bool,
+    /// What the window close button does: "exit" (quit the app, default) or
+    /// "tray" (hide to the system tray; the app keeps running).
+    #[serde(default = "default_close_behavior", rename = "closeBehavior")]
+    pub close_behavior: String,
     /// Maximum concurrent subagents (-1 = unlimited; 0 is invalid and clamps to 1 at
     /// the consumer; None = use default 5). Caps concurrency of delegate_tasks and
     /// multiple delegate_task calls.
@@ -212,6 +216,11 @@ pub struct AppConfig {
     pub tool_breaker_threshold: u32,
 }
 
+/// Default value of the close-button behavior ("exit" = quit the app).
+pub(crate) fn default_close_behavior() -> String {
+    "exit".into()
+}
+
 /// Default value of the Windows shell selection ("powershell").
 pub(crate) fn default_shell_windows() -> String {
     "powershell".into()
@@ -238,6 +247,7 @@ impl Default for AppConfig {
             auto_retry_count: default_auto_retry_count(),
             auto_retry_delay_ms: default_auto_retry_delay_ms(),
             auto_start_enabled: false,
+            close_behavior: default_close_behavior(),
             max_concurrent_subagents: None,
             max_tool_rounds: None,
             parallel_tool_execution: default_true(),

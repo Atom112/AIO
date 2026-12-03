@@ -137,7 +137,7 @@ const BackgroundTaskMenu: Component<BackgroundTaskMenuProps> = (props) => {
                 el.classList.add('opacity-100', 'scale-100');
               })
             }
-            class="absolute bottom-full right-0 mb-2 z-[41] w-[340px] rounded-xl overflow-hidden opacity-0 scale-95 transition-all duration-200 ease-out origin-bottom"
+            class="menu-surface absolute bottom-full right-0 mb-2 z-[41] w-[340px] rounded-xl overflow-hidden opacity-0 scale-95 transition-all duration-200 ease-out origin-bottom"
             style={{
               background: 'var(--popup-bg)',
               border: '1px solid var(--border-dim)',

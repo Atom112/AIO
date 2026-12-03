@@ -1,0 +1,151 @@
+// Tab strip state of the chat shell: recently opened topics (persisted) plus the
+// fixed settings tab. Clicking a topic tab restores its project context and
+// conversation; tabs never reorder on click (only via drag and drop).
+//
+// Only ids are persisted: titles are resolved live from `datas`, so renames and
+// deletions are reflected without rewriting storage.
+
+import { createEffect, createSignal } from 'solid-js';
+
+/** Storage key of the persisted recent-topic tabs. */
+const STORAGE_KEY = 'aio-recent-topic-tabs';
+/** Upper bound of recent topic tabs; the oldest is evicted first. */
+const MAX_RECENT_TABS = 8;
+
+/** One recently opened conversation tab (ids resolve against the live store). */
+export interface RecentTopicTab {
+  assistantId: string;
+  /** Project context of the assistant (undefined for plain chat). */
+  projectId?: string;
+  topicId: string;
+}
+
+const isTab = (value: unknown): value is RecentTopicTab => {
+  if (!value || typeof value !== 'object') return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.assistantId === 'string' &&
+    typeof v.topicId === 'string' &&
+    (v.projectId === undefined || typeof v.projectId === 'string')
+  );
+};
+
+/** Restore persisted tabs; corrupted/legacy payloads fall back to an empty strip. */
+const loadTabs = (): RecentTopicTab[] => {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter(isTab).slice(-MAX_RECENT_TABS) : [];
+  } catch {
+    return [];
+  }
+};
+
+export const [recentTopicTabs, setRecentTopicTabs] = createSignal<RecentTopicTab[]>(loadTabs());
+
+/** The settings tab exists in the strip (it is not a route: it overlays the chat content). */
+export const [settingsTabOpen, setSettingsTabOpen] = createSignal(false);
+/** The settings tab is the visible view (a conversation tab can be selected without closing it). */
+export const [settingsTabActive, setSettingsTabActive] = createSignal(false);
+
+/** One open project-settings tab (single tab; opening another project replaces it). */
+export interface ProjectSettingsTab {
+  assistantId: string;
+  projectId: string;
+}
+export const [projectSettingsTab, setProjectSettingsTab] = createSignal<ProjectSettingsTab | null>(
+  null,
+);
+export const [projectSettingsTabActive, setProjectSettingsTabActive] = createSignal(false);
+
+/** Open project settings as a tab and make it the visible view. */
+export const openProjectSettingsTab = (assistantId: string, projectId: string): void => {
+  setProjectSettingsTab({ assistantId, projectId });
+  setProjectSettingsTabActive(true);
+  setSettingsTabActive(false);
+  setToolSettingsTabActive(false);
+};
+
+/** Close the project-settings tab. */
+export const closeProjectSettingsTab = (): void => {
+  setProjectSettingsTab(null);
+  setProjectSettingsTabActive(false);
+};
+
+/** One open CLI-tool settings tab (single tab; opening another tool replaces it). */
+export interface ToolSettingsTab {
+  toolId: string;
+}
+export const [toolSettingsTab, setToolSettingsTab] = createSignal<ToolSettingsTab | null>(null);
+export const [toolSettingsTabActive, setToolSettingsTabActive] = createSignal(false);
+
+/** Open a CLI tool's settings as a tab and make it the visible view. */
+export const openToolSettingsTab = (toolId: string): void => {
+  setToolSettingsTab({ toolId });
+  setToolSettingsTabActive(true);
+  setSettingsTabActive(false);
+  setProjectSettingsTabActive(false);
+};
+
+/** Close the CLI-tool settings tab. */
+export const closeToolSettingsTab = (): void => {
+  setToolSettingsTab(null);
+  setToolSettingsTabActive(false);
+};
+
+/** One-shot jump target consumed by the mounted settings view (section anchor). */
+export const [settingsTarget, setSettingsTarget] = createSignal<{
+  section?: string;
+} | null>(null);
+
+/** Open the settings tab, optionally jumping to a section. */
+export const openSettingsTab = (target?: { section?: string }): void => {
+  setSettingsTarget(target ?? null);
+  setSettingsTabOpen(true);
+  setSettingsTabActive(true);
+  setProjectSettingsTabActive(false);
+  setToolSettingsTabActive(false);
+};
+
+// Write-through: every tab mutation (record/evict/prune) persists immediately.
+createEffect(() => {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(recentTopicTabs()));
+  } catch {
+    /* restricted storage: keep working session-only */
+  }
+});
+
+/**
+ * Record a conversation in the tab strip. Existing tabs keep their position —
+ * clicking a tab must never reorder the strip (VSCode behavior). New tabs are
+ * appended; the oldest is evicted beyond the cap.
+ */
+export const recordRecentTopic = (tab: RecentTopicTab): void => {
+  setRecentTopicTabs((prev) => {
+    if (prev.some((item) => item.assistantId === tab.assistantId && item.topicId === tab.topicId)) {
+      return prev;
+    }
+    return [...prev, tab].slice(-MAX_RECENT_TABS);
+  });
+};
+
+/** Move a tab to a new position (drag & drop reorder). */
+export const moveRecentTopicTab = (from: number, to: number): void => {
+  setRecentTopicTabs((prev) => {
+    if (from === to || from < 0 || from >= prev.length) return prev;
+    const next = [...prev];
+    const [moved] = next.splice(from, 1);
+    const target = Math.max(0, Math.min(to, next.length));
+    next.splice(target, 0, moved);
+    return next;
+  });
+};
+
+/** Drop one conversation from the strip (topic/assistant deleted). */
+export const removeRecentTopicTab = (assistantId: string, topicId: string): void => {
+  setRecentTopicTabs((prev) =>
+    prev.filter((item) => !(item.assistantId === assistantId && item.topicId === topicId)),
+  );
+};

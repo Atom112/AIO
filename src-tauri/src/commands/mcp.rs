@@ -723,6 +723,8 @@ pub async fn call_mcp_tool(
     let mode = AgentMode::Normal;
     // The call_mcp_tool path has no CancellationToken; use a fresh one (never cancelled)
     let token = tokio_util::sync::CancellationToken::new();
+    // A manual settings-page test has no guest turn behind it: the default policy is the identity.
+    let approval_policy = permission::TurnApprovalPolicy::default();
     execute_tool_call(
         &app,
         &server_id,
@@ -731,6 +733,7 @@ pub async fn call_mcp_tool(
         project_id.as_deref(),
         &mode,
         &token,
+        &approval_policy,
     )
     .await
 }
@@ -745,6 +748,10 @@ pub async fn call_mcp_tool(
 ///   other's handles.
 /// - Approval waiting wraps `request_tool_approval` and `token.cancelled()` in `select!`,
 ///   so user stop immediately interrupts a pending approval.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one tool call: endpoint, arguments, mode, cancellation and turn policy"
+)]
 pub(crate) async fn execute_tool_call(
     app: &AppHandle,
     server_id: &str,
@@ -753,6 +760,7 @@ pub(crate) async fn execute_tool_call(
     project_id: Option<&str>,
     agent_mode: &AgentMode,
     token: &tokio_util::sync::CancellationToken,
+    approval_policy: &permission::TurnApprovalPolicy,
 ) -> Result<ToolResult, String> {
     let mgr = app.state::<McpServerManager>();
     let state = app.state::<McpServerState>();
@@ -827,6 +835,9 @@ pub(crate) async fn execute_tool_call(
         } else {
             action
         };
+        // Turn-scoped guard (collab): every tool call in a guest-initiated turn needs
+        // host approval. Tighten-only — Deny stays Deny.
+        let action = approval_policy.apply(action);
 
         match action {
             PermissionAction::Deny => {
@@ -851,6 +862,7 @@ pub(crate) async fn execute_tool_call(
                         tool_name
                     )
                 };
+                let reason = approval_policy.prefix_reason(reason);
                 let approval_fut = request_tool_approval(
                     app,
                     pending.inner(),

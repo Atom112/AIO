@@ -9,6 +9,8 @@ export const loadAppConfig = () => invoke<AppConfig>('load_app_config');
 export interface AppConfigPatch {
   maxToolRounds?: number;
   maxConcurrentSubagents?: number;
+  /** Window close-button behavior: "exit" | "tray" */
+  closeBehavior?: string;
 }
 
 /**

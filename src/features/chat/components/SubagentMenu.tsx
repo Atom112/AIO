@@ -76,7 +76,7 @@ const SubagentMenu: Component<SubagentMenuProps> = (props) => {
                 el.classList.add('opacity-100', 'scale-100');
               })
             }
-            class="absolute bottom-full right-0 mb-2 z-[41] w-[320px] rounded-xl overflow-hidden opacity-0 scale-95 transition-all duration-200 ease-out origin-bottom"
+            class="menu-surface absolute bottom-full right-0 mb-2 z-[41] w-[320px] rounded-xl overflow-hidden opacity-0 scale-95 transition-all duration-200 ease-out origin-bottom"
             style={{
               background: 'var(--popup-bg)',
               border: '1px solid var(--border-dim)',
@@ -133,7 +133,11 @@ const SubagentMenu: Component<SubagentMenuProps> = (props) => {
                             <Show
                               when={sub.status === 'error'}
                               fallback={
-                                <Icon name="check" size={12} class="text-white/30 shrink-0" />
+                                <Icon
+                                  name="check"
+                                  size={12}
+                                  class="text-[rgba(var(--text-base-rgb),0.3)] shrink-0"
+                                />
                               }
                             >
                               <Icon name="x" size={12} class="text-red-400/70 shrink-0" />
@@ -148,18 +152,18 @@ const SubagentMenu: Component<SubagentMenuProps> = (props) => {
                           <span class="text-[12px] font-medium truncate">
                             {sub.subagentName || subagentProfileLabel(sub.subagentProfile)}
                           </span>
-                          <span class="text-[10px] text-white/35 shrink-0">
+                          <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.35)] shrink-0">
                             {subagentProfileLabel(sub.subagentProfile)}
                           </span>
                         </span>
                         <Show when={sub.subagentTask}>
-                          <span class="block truncate text-[11px] text-white/35">
+                          <span class="block truncate text-[11px] text-[rgba(var(--text-base-rgb),0.35)]">
                             {sub.subagentTask}
                           </span>
                         </Show>
                       </span>
                       <Show when={sub.status !== 'running' && sub.duration !== undefined}>
-                        <span class="font-mono text-[10px] text-white/25 shrink-0">
+                        <span class="font-mono text-[10px] text-[rgba(var(--text-base-rgb),0.25)] shrink-0">
                           {formatSubagentDuration(sub.duration!)}
                         </span>
                       </Show>

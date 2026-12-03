@@ -235,9 +235,9 @@ const McpServerDetail: Component<Props> = (props) => {
           <input
             class="px-3 py-1.5 rounded-lg text-sm outline-none"
             style={{
-              background: 'rgba(0,0,0,0.3)',
+              background: 'rgba(var(--overlay-rgb),0.06)',
               border: '1px solid var(--border-dim)',
-              color: 'white',
+              color: 'rgb(var(--text-base-rgb))',
             }}
             value={config().displayName}
             onInput={(e) => updateField('displayName', e.currentTarget.value)}
@@ -296,9 +296,9 @@ const McpServerDetail: Component<Props> = (props) => {
                   <input
                     class="px-3 py-1.5 rounded-lg text-sm outline-none"
                     style={{
-                      background: 'rgba(0,0,0,0.3)',
+                      background: 'rgba(var(--overlay-rgb),0.06)',
                       border: '1px solid var(--border-dim)',
-                      color: 'white',
+                      color: 'rgb(var(--text-base-rgb))',
                     }}
                     value={trans().command}
                     onInput={(e) => updateTransport({ ...trans(), command: e.currentTarget.value })}
@@ -321,9 +321,9 @@ const McpServerDetail: Component<Props> = (props) => {
                         <input
                           class="flex-1 px-3 py-1.5 rounded-lg text-sm outline-none"
                           style={{
-                            background: 'rgba(0,0,0,0.3)',
+                            background: 'rgba(var(--overlay-rgb),0.06)',
                             border: '1px solid var(--border-dim)',
-                            color: 'white',
+                            color: 'rgb(var(--text-base-rgb))',
                           }}
                           value={arg}
                           onInput={(e) => updateStdioArg(idx(), e.currentTarget.value)}
@@ -351,9 +351,9 @@ const McpServerDetail: Component<Props> = (props) => {
                         <input
                           class="w-1/3 px-2 py-1.5 rounded-lg text-sm outline-none"
                           style={{
-                            background: 'rgba(0,0,0,0.3)',
+                            background: 'rgba(var(--overlay-rgb),0.06)',
                             border: '1px solid var(--border-dim)',
-                            color: 'white',
+                            color: 'rgb(var(--text-base-rgb))',
                           }}
                           value={k}
                           onInput={(e) => renameEnvEntry(k, e.currentTarget.value)}
@@ -364,9 +364,9 @@ const McpServerDetail: Component<Props> = (props) => {
                             <input
                               class="flex-1 px-2 py-1.5 rounded-lg text-sm outline-none"
                               style={{
-                                background: 'rgba(0,0,0,0.3)',
+                                background: 'rgba(var(--overlay-rgb),0.06)',
                                 border: '1px solid var(--border-dim)',
-                                color: 'white',
+                                color: 'rgb(var(--text-base-rgb))',
                               }}
                               value={v}
                               onInput={(e) => updateEnvEntry(k, e.currentTarget.value)}
@@ -378,7 +378,7 @@ const McpServerDetail: Component<Props> = (props) => {
                           <input
                             class="flex-1 px-2 py-1.5 rounded-lg text-sm outline-none"
                             style={{
-                              background: 'rgba(0,0,0,0.3)',
+                              background: 'rgba(var(--overlay-rgb),0.06)',
                               border: '1px solid var(--border-dim)',
                               color: 'rgba(var(--text-base-rgb),0.55)',
                             }}
@@ -427,9 +427,9 @@ const McpServerDetail: Component<Props> = (props) => {
                 <input
                   class="px-3 py-1.5 rounded-lg text-sm outline-none"
                   style={{
-                    background: 'rgba(0,0,0,0.3)',
+                    background: 'rgba(var(--overlay-rgb),0.06)',
                     border: '1px solid var(--border-dim)',
-                    color: 'white',
+                    color: 'rgb(var(--text-base-rgb))',
                   }}
                   value={trans().url}
                   onInput={(e) => updateTransport({ ...trans(), url: e.currentTarget.value })}
@@ -481,9 +481,9 @@ const McpServerDetail: Component<Props> = (props) => {
                       <input
                         class="w-1/3 px-2 py-1.5 rounded-lg text-sm outline-none"
                         style={{
-                          background: 'rgba(0,0,0,0.3)',
+                          background: 'rgba(var(--overlay-rgb),0.06)',
                           border: '1px solid var(--border-dim)',
-                          color: 'white',
+                          color: 'rgb(var(--text-base-rgb))',
                         }}
                         value={k}
                         placeholder={t('mcp.detail.headerNamePlaceholder')}
@@ -495,9 +495,9 @@ const McpServerDetail: Component<Props> = (props) => {
                           <input
                             class="flex-1 px-2 py-1.5 rounded-lg text-sm outline-none"
                             style={{
-                              background: 'rgba(0,0,0,0.3)',
+                              background: 'rgba(var(--overlay-rgb),0.06)',
                               border: '1px solid var(--border-dim)',
-                              color: 'white',
+                              color: 'rgb(var(--text-base-rgb))',
                             }}
                             value={v}
                             onInput={(e) => updateHeaderEntry(k, e.currentTarget.value)}
@@ -508,7 +508,7 @@ const McpServerDetail: Component<Props> = (props) => {
                         <input
                           class="flex-1 px-2 py-1.5 rounded-lg text-sm outline-none"
                           style={{
-                            background: 'rgba(0,0,0,0.3)',
+                            background: 'rgba(var(--overlay-rgb),0.06)',
                             border: '1px solid var(--border-dim)',
                             color: 'rgba(var(--text-base-rgb),0.55)',
                           }}

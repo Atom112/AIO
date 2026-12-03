@@ -17,6 +17,12 @@ struct AppConfigDisk {
     local_model_path: String,
     #[serde(default, rename = "autoStartEnabled")]
     auto_start_enabled: bool,
+    /// What the window close button does: "exit" | "tray"
+    #[serde(
+        default = "crate::core::models::default_close_behavior",
+        rename = "closeBehavior"
+    )]
+    close_behavior: String,
     #[serde(default = "default_max_tool_rounds", rename = "maxToolRounds")]
     max_tool_rounds: i32,
     #[serde(
@@ -148,6 +154,7 @@ impl AppConfigDisk {
             default_model: cfg.default_model.clone(),
             local_model_path: cfg.local_model_path.clone(),
             auto_start_enabled: cfg.auto_start_enabled,
+            close_behavior: cfg.close_behavior.clone(),
             max_tool_rounds: cfg
                 .max_tool_rounds
                 .unwrap_or(crate::core::models::DEFAULT_MAX_TOOL_ROUNDS as i32),
@@ -196,6 +203,12 @@ impl AppConfigDisk {
             auto_retry_count: self.auto_retry_count,
             auto_retry_delay_ms: self.auto_retry_delay_ms,
             auto_start_enabled: self.auto_start_enabled,
+            // Normalize hand-edited values: anything but "tray" falls back to "exit"
+            close_behavior: if self.close_behavior == "tray" {
+                "tray".into()
+            } else {
+                crate::core::models::default_close_behavior()
+            },
             // Normalize hand-edited values into the valid domain: -1 (unlimited) is the
             // floor, 0 is invalid -> minimum 1 (the consumers re-clamp defensively too)
             max_concurrent_subagents: Some(match self.max_concurrent_subagents {
@@ -242,6 +255,7 @@ impl Default for AppConfigDisk {
             default_model: String::new(),
             local_model_path: String::new(),
             auto_start_enabled: false,
+            close_behavior: crate::core::models::default_close_behavior(),
             max_tool_rounds: crate::core::models::DEFAULT_MAX_TOOL_ROUNDS as i32,
             max_concurrent_subagents: 5,
             parallel_tool_execution: crate::core::models::default_true(),
@@ -303,6 +317,9 @@ pub fn save_app_config(app: &AppHandle, config: &AppConfig) -> Result<(), String
     // H-3: explicit invalidation — the keychain half of a save (api_key) does not
     // touch the disk file, so the mtime fingerprint alone would miss it.
     *config_cache().lock() = None;
+    // Close-button behavior change must apply immediately: (re)create or remove
+    // the tray now, not on the next window close (core/tray.rs owns the logic).
+    crate::core::tray::sync_tray_with_config(app, config);
     Ok(())
 }
 

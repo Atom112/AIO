@@ -1,0 +1,54 @@
+# Submission CI for the aio-apps catalog.
+#
+# Copies nothing from AIO at runtime: it pins the gate + registry tool by AIO commit so a
+# catalog change cannot alter the checks that review it.
+name: catalog
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+env:
+  AIO_REF: v1.0.0-alpha.6 # bump deliberately, together with the artifact URLs below
+  AIO_RAW: https://raw.githubusercontent.com/Atom112/AIO
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Fetch pinned AIO tooling
+        run: |
+          mkdir -p .aio-tools
+          curl -fsSL "$AIO_RAW/$AIO_REF/scripts/check-app-bundle.mjs" -o .aio-tools/check-app-bundle.mjs
+          curl -fsSL "$AIO_RAW/$AIO_REF/scripts/apps-registry-tool.mjs" -o .aio-tools/apps-registry-tool.mjs
+
+      - name: Bundle gate
+        run: node .aio-tools/check-app-bundle.mjs apps
+
+      - name: Build + verify registry
+        env:
+          PUBLISHER_KEY: ${{ secrets.PUBLISHER_KEY }}
+        run: |
+          if [ -z "$PUBLISHER_KEY" ] && [ "${{ github.event_name }}" = "pull_request" ]; then
+            node .aio-tools/apps-registry-tool.mjs build --apps apps --artifacts artifacts --out registry.unsigned.json
+            node .aio-tools/apps-registry-tool.mjs verify --in registry.unsigned.json
+          else
+            printf '%s' "$PUBLISHER_KEY" > publisher.key
+            node .aio-tools/apps-registry-tool.mjs build --apps apps --artifacts artifacts --key publisher.key --out registry.json
+            rm -f publisher.key
+            node .aio-tools/apps-registry-tool.mjs verify --in registry.json
+          fi
+
+      - name: Publish signed artifacts
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: registry
+          path: |
+            registry.json
+            artifacts/

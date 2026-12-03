@@ -74,6 +74,50 @@ fn is_false(value: &bool) -> bool {
     !*value
 }
 
+// ====== Turn-scoped approval policy ======
+
+/// Approval policy for one agent turn, applied after the rule engine.
+///
+/// Collaboration guests submit prompts that the host's app executes. The host stays
+/// the only authority for tool calls, so a guest-initiated turn is run with
+/// `ask_all = true`: every evaluation that the rule engine would have allowed is
+/// downgraded to `Ask`, while `Deny` stays `Deny` (tighten-only). The policy can
+/// never widen permissions — it has no `Allow` path at all.
+///
+/// `reason_prefix` labels the approval bubble with the guest who caused the call
+/// (e.g. `[协作] B: `), so the host never approves a tool call without knowing whose
+/// prompt triggered it.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnApprovalPolicy {
+    /// Downgrade every non-Deny decision to `Ask` for this turn.
+    #[serde(default)]
+    pub ask_all: bool,
+    /// Prefix prepended to the approval reason (guest attribution).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason_prefix: Option<String>,
+}
+
+impl TurnApprovalPolicy {
+    /// Applies the policy to one evaluation result. `Deny` is never downgraded, and
+    /// an existing `Ask` stays `Ask` (so ordering with the other gates is irrelevant).
+    pub fn apply(&self, action: PermissionAction) -> PermissionAction {
+        if self.ask_all && action != PermissionAction::Deny {
+            PermissionAction::Ask
+        } else {
+            action
+        }
+    }
+
+    /// Prepends the guest attribution to an approval reason.
+    pub fn prefix_reason(&self, reason: String) -> String {
+        match &self.reason_prefix {
+            Some(prefix) => format!("{prefix}{reason}"),
+            None => reason,
+        }
+    }
+}
+
 // ====== Persistence file ======
 
 /// Permission config persistence file (`.aio/permissions.json`).
@@ -281,6 +325,20 @@ pub fn default_rules_for_mode(mode: &AgentMode) -> Vec<PermissionRule> {
                 &[AgentMode::Normal],
                 PermissionAction::Allow,
             ),
+            // 电脑控制：快照只读（桌面元信息 + 无障碍树），放行；
+            // 真实鼠标/键盘/进程动作逐次确认——它不受项目沙箱约束。
+            r(
+                "builtin-normal-allow-computer-snapshot",
+                tool_names::COMPUTER_SNAPSHOT,
+                &[AgentMode::Normal],
+                PermissionAction::Allow,
+            ),
+            r(
+                "builtin-normal-ask-computer-action",
+                tool_names::COMPUTER_ACTION,
+                &[AgentMode::Normal],
+                PermissionAction::Ask,
+            ),
             // Write operations: allowed without confirmation (工作区内修改 — the
             // sandbox still confines paths to the project root).
             r(
@@ -468,6 +526,19 @@ pub fn default_rules_for_mode(mode: &AgentMode) -> Vec<PermissionRule> {
             r(
                 "builtin-auto-allow-command",
                 tool_names::EXECUTE_COMMAND,
+                &[AgentMode::Auto, AgentMode::Danger],
+                PermissionAction::Allow,
+            ),
+            // 电脑控制：与 execute_command 同一「完全自治」契约（进入该档位时已确认风险）。
+            r(
+                "builtin-auto-allow-computer-snapshot",
+                tool_names::COMPUTER_SNAPSHOT,
+                &[AgentMode::Auto, AgentMode::Danger],
+                PermissionAction::Allow,
+            ),
+            r(
+                "builtin-auto-allow-computer-action",
+                tool_names::COMPUTER_ACTION,
                 &[AgentMode::Auto, AgentMode::Danger],
                 PermissionAction::Allow,
             ),
@@ -1038,6 +1109,54 @@ pub fn remove_auto_rules_for_server(project_path: &str, server_id: &str) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Collab guard: a guest-initiated turn may only tighten. Allow becomes Ask,
+    /// Ask stays Ask, Deny stays Deny, and the default policy is the identity.
+    #[test]
+    fn turn_approval_policy_only_tightens() {
+        let ask_all = TurnApprovalPolicy {
+            ask_all: true,
+            reason_prefix: None,
+        };
+        assert_eq!(
+            ask_all.apply(PermissionAction::Allow),
+            PermissionAction::Ask
+        );
+        assert_eq!(ask_all.apply(PermissionAction::Ask), PermissionAction::Ask);
+        assert_eq!(
+            ask_all.apply(PermissionAction::Deny),
+            PermissionAction::Deny
+        );
+
+        let identity = TurnApprovalPolicy::default();
+        assert_eq!(
+            identity.apply(PermissionAction::Allow),
+            PermissionAction::Allow
+        );
+        assert_eq!(
+            identity.apply(PermissionAction::Deny),
+            PermissionAction::Deny
+        );
+    }
+
+    /// The approval bubble carries the guest attribution verbatim in front of the reason.
+    #[test]
+    fn turn_approval_policy_prefixes_the_reason() {
+        let policy = TurnApprovalPolicy {
+            ask_all: true,
+            reason_prefix: Some("[协作] B: ".to_string()),
+        };
+        assert_eq!(
+            policy.prefix_reason("工具 'read_file' 需要您的确认才能执行".to_string()),
+            "[协作] B: 工具 'read_file' 需要您的确认才能执行"
+        );
+
+        let no_prefix = TurnApprovalPolicy {
+            ask_all: true,
+            reason_prefix: None,
+        };
+        assert_eq!(no_prefix.prefix_reason("plain".to_string()), "plain");
+    }
 
     #[test]
     fn test_glob_match() {

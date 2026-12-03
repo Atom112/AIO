@@ -37,7 +37,7 @@ function getLevel(val: number, levels: [number, number, number, number]): number
 function levelColor(level: number): string {
   switch (level) {
     case 0:
-      return 'rgba(var(--text-base-rgb),0.03)';
+      return 'rgba(var(--overlay-rgb),0.09)';
     case 1:
       return 'rgba(var(--primary-rgb), 0.15)';
     case 2:
@@ -47,7 +47,7 @@ function levelColor(level: number): string {
     case 4:
       return 'rgba(var(--primary-rgb), 0.75)';
     default:
-      return 'rgba(var(--text-base-rgb),0.03)';
+      return 'rgba(var(--overlay-rgb),0.09)';
   }
 }
 
@@ -187,7 +187,7 @@ const UsageHeatmap: Component<Props> = (props) => {
                   class="text-[9px] font-bold absolute whitespace-nowrap"
                   style={{
                     left: `${left}px`,
-                    color: 'rgba(var(--text-base-rgb),0.35)',
+                    color: 'rgba(var(--text-base-rgb),0.5)',
                     'line-height': '14px',
                   }}
                 >
@@ -207,7 +207,7 @@ const UsageHeatmap: Component<Props> = (props) => {
                   class="text-[9px] font-bold absolute whitespace-nowrap"
                   style={{
                     left: `${left}px`,
-                    color: 'rgba(var(--text-base-rgb),0.25)',
+                    color: 'rgba(var(--text-base-rgb),0.42)',
                     'line-height': '14px',
                   }}
                 >
@@ -226,7 +226,7 @@ const UsageHeatmap: Component<Props> = (props) => {
               <span
                 class="w-3 h-3 flex items-center justify-center text-[8px] font-bold"
                 style={{
-                  color: i() % 2 === 0 ? 'rgba(var(--text-base-rgb),0.18)' : 'transparent',
+                  color: i() % 2 === 0 ? 'rgba(var(--text-base-rgb),0.3)' : 'transparent',
                   'line-height': '12px',
                 }}
               >
@@ -252,8 +252,8 @@ const UsageHeatmap: Component<Props> = (props) => {
                     return (
                       <div
                         classList={{
-                          'w-3 h-3 rounded-sm cursor-pointer transition-colors duration-150 hover:ring-1 hover:ring-white/30': true,
-                          'ring-1 ring-white/60': props.highlightDate === key,
+                          'w-3 h-3 rounded-sm cursor-pointer transition-colors duration-150 hover:ring-1 hover:ring-[rgba(var(--border-rgb),0.3)]': true,
+                          'ring-1 ring-[rgba(var(--border-rgb),0.6)]': props.highlightDate === key,
                         }}
                         style={{ background: levelColor(lvl) }}
                         onMouseMove={(e) => handleMove(d, e)}
@@ -271,13 +271,13 @@ const UsageHeatmap: Component<Props> = (props) => {
 
       {/* Legend */}
       <div class="flex items-center gap-1.5 mt-2 justify-end">
-        <span class="text-[9px]" style={{ color: 'rgba(var(--text-base-rgb),0.2)' }}>
+        <span class="text-[9px]" style={{ color: 'rgba(var(--text-base-rgb),0.38)' }}>
           {t('usage.less')}
         </span>
         <For each={[0, 1, 2, 3, 4]}>
           {(lvl) => <div class="w-3 h-3 rounded-sm" style={{ background: levelColor(lvl) }} />}
         </For>
-        <span class="text-[9px]" style={{ color: 'rgba(var(--text-base-rgb),0.2)' }}>
+        <span class="text-[9px]" style={{ color: 'rgba(var(--text-base-rgb),0.38)' }}>
           {t('usage.more')}
         </span>
       </div>
@@ -291,7 +291,7 @@ const UsageHeatmap: Component<Props> = (props) => {
               left: `${tip().x}px`,
               top: `${tip().y}px`,
               transform: 'translate(-50%, -100%)',
-              background: 'rgba(10,14,26,0.96)',
+              background: 'var(--popup-bg)',
               border: '1px solid var(--border-dim)',
               color: 'rgba(var(--text-base-rgb),0.85)',
               'white-space': 'nowrap',

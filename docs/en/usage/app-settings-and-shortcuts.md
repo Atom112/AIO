@@ -37,6 +37,8 @@ A legacy `.aio/knowledge.json` is automatically migrated into facts the first ti
 - Network error;
 - Other check failure.
 
+The check is bounded (15 seconds, plus an 8-second per-request cap) and runs in the background well after startup, so an unreachable GitHub endpoint never blocks chat, saving, or any other feature. The startup check stays silent on failure; only a found update surfaces a toast.
+
 When an update is found, the app displays the version, release notes, and a download entry in the lower left corner. Official update packages must match the app's embedded public key; locally built installation packages are not equivalent to official releases.
 
 Prereleases (for example `v1.0.0-alpha`) are never offered through the updater; download them manually from the Releases page.
@@ -54,16 +56,25 @@ Chinese-speaking users can also join the QQ community group **1130943633**.
 
 ## Visual Theme
 
-The accent color can be adjusted via color wheel, saturation, and lightness sliders, or you can select from built-in presets. Colors apply immediately and are saved in the WebView `localStorage`; they are not written to the project's `.aio/`.
+Colors are managed as complete schemes under "Settings -> App Settings -> Appearance & colors". Each scheme defines the background, card surfaces, text, borders, accent color and hover/active colors together; freeform color picking and gradient backgrounds are gone so individual elements cannot drift apart.
 
-### Dark Mode
+### Color Mode and Schemes
 
-Choose dark or light mode under "Settings -> App Settings -> Color Mode".
+Choose light or dark in "Appearance & colors"; the list shows the 10 soft, low-saturation schemes for that mode (Catppuccin, Rosé Pine, Nord, Solarized, Everforest, Kanagawa, Gruvbox, Tokyo Night, One Light, GitHub, and others).
 
-- When toggling, the `data-theme` attribute is set on `document.documentElement`, overriding CSS variables (`--surface-bg`, `--surface-alt-bg`, etc.);
-- The selection is persisted via `localStorage` and survives restarts;
-- The state signals `isDarkMode` / `setIsDarkMode` are located in `src/core/store/store.ts`;
-- i18n keys: `app.darkMode.title` / `app.darkMode.description` / `app.darkMode.on` / `app.darkMode.off`.
+- Switching modes restores the scheme last selected for that mode; each mode keeps its own selection;
+- A scheme is applied atomically through CSS variables (`--app-bg`, `--surface-bg`, `--surface-alt-bg`, `--text-base-rgb`, `--border-dim`, `--primary-rgb`, `--hover-bg`, `--active-bg`, etc.), so components no longer invent their own colors;
+- The selection is saved in WebView `localStorage` under `aio-theme-palettes-v1` and applies immediately;
+- The legacy freeform `theme-color` value is no longer used.
+
+### App Font
+
+"Settings -> App Settings -> Font" scans the installed fonts and applies the chosen family to the app UI; "System default" restores the built-in font stack.
+
+- The list is built by the backend from the platform font directories (Windows system + per-user fonts, macOS system/user fonts, the common Linux `fontconfig` directories); each menu entry is rendered in its own family so you can compare fonts before applying one;
+- The choice is saved in the WebView `localStorage` key `aio-app-font` and survives restarts; the family is applied to the page body as a quoted `font-family`, so explicit monospace surfaces (code blocks) keep their own stack;
+- **Font size**: Small / Standard / Large / Extra large scales the app's text tokens and chat Markdown relative to the current standard size; spacing and layout stay fixed. The stop is saved in `localStorage` under `aio-app-font-size`;
+- "Rescan" refreshes the list after installing fonts, no restart needed.
 
 ## Command Palette
 

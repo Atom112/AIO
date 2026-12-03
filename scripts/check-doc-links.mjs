@@ -8,7 +8,7 @@ const files = [
   join(root, 'README.md'),
   join(root, 'README.zh-CN.md'),
   join(root, 'CONTRIBUTING.md'),
-  join(root, 'CONTRIBUTING.en-US.md'),
+  join(root, 'CONTRIBUTING.zh-CN.md'),
   join(root, 'SECURITY.md'),
   join(root, 'AGENTS.md'),
 ];

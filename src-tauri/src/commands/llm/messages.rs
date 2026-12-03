@@ -2,6 +2,7 @@
 
 // 阶段4 第1项（消 glob）：显式 use 取代原父模块 glob。
 use crate::commands::attachment::sync_message_attachments;
+use crate::commands::cloud;
 use crate::core::models::Message;
 use crate::core::state::DbState;
 use crate::ierr;
@@ -9,6 +10,7 @@ use base64::engine::general_purpose;
 use base64::Engine as _;
 use rusqlite::params;
 use serde_json::json;
+use tauri::Manager;
 
 /// LOOP-10: attachment metadata snapshot taken under the DB lock — exactly one
 /// SQLite row read per referenced attachment, NO disk I/O, NO base64. The file
@@ -218,12 +220,26 @@ pub(crate) fn message_for_api(
 ///
 /// # Behavior
 /// Single INSERT (never overwrites existing messages); returns an error string on write failure.
+/// The SQLite write runs on the blocking pool: the send path must not compete
+/// with the async runtime, which is shared by LLM streaming and startup work.
 #[tauri::command]
 pub async fn append_message(
-    state: tauri::State<'_, DbState>,
+    app: tauri::AppHandle,
     topic_id: String,
     message: Message,
 ) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || append_message_blocking(&app, &topic_id, &message))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// The synchronous half of [`append_message`] (runs on the blocking pool).
+fn append_message_blocking(
+    app: &tauri::AppHandle,
+    topic_id: &str,
+    message: &Message,
+) -> Result<(), String> {
+    let state = app.state::<DbState>();
     let conn = (*state).0.lock();
     let message_id = message
         .id
@@ -267,6 +283,8 @@ pub async fn append_message(
     )
     .map_err(|e| e.to_string())?;
     sync_message_attachments(&conn, &message_id, message.display_files.as_ref())?;
+    // Cloud sync: queue the new row (attachments are uploaded before the push batch).
+    cloud::outbox::enqueue_message(&conn, &message_id);
     Ok(())
 }
 
@@ -284,11 +302,20 @@ pub async fn delete_topic_message(
     message_id: String,
 ) -> Result<(), String> {
     let conn = (*state).0.lock();
+    let cloud_base: Option<i64> = conn
+        .query_row(
+            "SELECT cloud_version FROM messages WHERE id = ?1 AND topic_id = ?2",
+            params![message_id, topic_id],
+            |row| row.get(0),
+        )
+        .ok();
     conn.execute(
         "DELETE FROM messages WHERE id = ?1 AND topic_id = ?2",
         params![message_id, topic_id],
     )
     .map_err(|e| e.to_string())?;
+    // Cloud sync: tombstone so other devices drop the message too.
+    cloud::outbox::enqueue_tombstone(&conn, "message", &message_id, cloud_base, 3);
     Ok(())
 }
 

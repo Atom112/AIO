@@ -48,14 +48,17 @@ const BtwResponseBox: Component<BtwResponseBoxProps> = (props) => {
         </span>
         <button
           onClick={() => props.onDismiss(props.item.id)}
-          class={'w-5 h-5 text-white/40 hover:text-white hover:bg-white/10 ' + btnIcon}
+          class={
+            'w-5 h-5 text-[rgba(var(--text-base-rgb),0.4)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] ' +
+            btnIcon
+          }
           title={t('chat.btw.close')}
         >
           <Icon name="x" class="w-3 h-3" />
         </button>
       </div>
 
-      <div class="px-3 py-2 text-[14px] leading-relaxed text-white/85">
+      <div class="px-3 py-2 text-[14px] leading-relaxed text-[rgba(var(--text-base-rgb),0.85)]">
         <Show
           when={props.item.answer}
           fallback={

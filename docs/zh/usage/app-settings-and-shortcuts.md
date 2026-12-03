@@ -37,6 +37,8 @@ AIO 支持简体中文（`zh-CN`）和英语（`en-US`）。首次启动会读�
 - 网络错误；
 - 其他检查失败。
 
+检查有明确上限（整体 15 秒，单次请求 8 秒），并在启动完成后的后台执行：GitHub 无法访问时不会阻塞对话、保存或任何其他功能；启动检查失败保持静默，只有发现新版本才显示提示。
+
 发现更新后，应用左下角会展示版本、发布说明和下载入口。正式更新包需要与应用内公钥匹配；本地自行构建的安装包不等同于正式 Release。
 
 预发布版本（例如 `v1.0.0-alpha`）不会经更新器推送，需要到 Releases 页面手动下载。
@@ -54,16 +56,25 @@ AIO 支持简体中文（`zh-CN`）和英语（`en-US`）。首次启动会读�
 
 ## 视觉主题
 
-主题色可以通过色环、饱和度与亮度滑块调整，也可以选择内置预设。颜色立即应用，并保存在 WebView 的 `localStorage` 中；它不会写入项目 `.aio/`。
+配色由“设置 → 应用设置 → 外观与配色”中的方案列表统一管理。每套方案同时定义背景、卡片、文字、边框、主题色与 hover/active 颜色；不再提供自由取色或渐变背景，避免各元素颜色互相冲突。
 
-### 暗色模式
+### 颜色模式与配色方案
 
-在"设置 → 应用设置 → 颜色模式"中选择深色或浅色。
+在“外观与配色”里选择浅色或深色，列表只显示当前模式对应的 10 套柔和低饱和方案（Catppuccin、Rosé Pine、Nord、Solarized、Everforest、Kanagawa、Gruvbox、Tokyo Night、One Light、GitHub 等）。
 
-- 切换时设置 `document.documentElement` 的 `data-theme` 属性，覆盖 CSS 变量（`--surface-bg`、`--surface-alt-bg` 等）；
-- 选择结果通过 `localStorage` 持久化，重启后保持；
-- 状态信号 `isDarkMode` / `setIsDarkMode` 位于 `src/core/store/store.ts`；
-- i18n keys: `app.darkMode.title` / `app.darkMode.description` / `app.darkMode.on` / `app.darkMode.off`。
+- 切换模式时会恢复该模式上次选中的方案；每个模式的方案选择分开保存；
+- 方案通过 CSS 变量（`--app-bg`、`--surface-bg`、`--surface-alt-bg`、`--text-base-rgb`、`--border-dim`、`--primary-rgb`、`--hover-bg`、`--active-bg` 等）一次性应用，组件不再各自定义颜色；
+- 选择结果保存在 WebView `localStorage` 的 `aio-theme-palettes-v1`，切换立即生效；
+- 旧的 `theme-color` 自由取色不再使用。
+
+### 应用字体
+
+“设置 → 应用设置 → 字体”可以扫描本机已安装字体并选择应用界面字体，选择“系统默认”即恢复内置字体栈。
+
+- 字体列表由后端读取各平台字体目录（Windows 系统字体与当前用户字体、macOS 系统/用户字体、Linux `fontconfig` 常见目录）中的字体文件族名；下拉列表中的每一项都以该字体本身渲染，便于选择前预览；
+- 选择保存在 WebView `localStorage` 的 `aio-app-font`，重启后保持；字体名以带引号的 `font-family` 应用到页面主体（body），代码块等显式等宽区域不受影响；
+- **字体大小**：小 / 标准 / 大 / 超大，以当前标准字号为基准缩放界面文字与聊天 Markdown，间距与布局保持不变；档位保存在 `localStorage` 的 `aio-app-font-size`；
+- “重新扫描”用于安装新字体后刷新列表，无需重启。
 
 ## 命令面板
 

@@ -56,7 +56,7 @@ const ModelSelector: Component = () => {
           setOpen((o) => !o);
         }}
         onMouseEnter={(e) => {
-          e.currentTarget.style.background = 'rgba(var(--text-base-rgb),0.06)';
+          e.currentTarget.style.background = 'var(--hover-bg)';
         }}
         onMouseLeave={(e) => {
           if (!open()) {
@@ -90,7 +90,7 @@ const ModelSelector: Component = () => {
       </Show>
       {/* Dropdown panel: always rendered; class toggling drives the expand/collapse transition (opens upward) */}
       <div
-        class="absolute bottom-full left-0 mb-2 z-[41] w-[300px] rounded-xl overflow-hidden flex flex-col transition-all duration-200 ease-out origin-bottom"
+        class="menu-surface absolute bottom-full left-0 mb-2 z-[41] w-[300px] rounded-xl overflow-hidden flex flex-col transition-all duration-200 ease-out origin-bottom"
         classList={{
           'opacity-0 scale-95 translate-y-1 pointer-events-none': !open(),
           'opacity-100 scale-100 translate-y-0 pointer-events-auto': open(),
@@ -125,8 +125,8 @@ const ModelSelector: Component = () => {
                   onClick={() => handlePick(model)}
                   onMouseEnter={(e) => {
                     if (!isCurrent(model)) {
-                      e.currentTarget.style.background = 'rgba(var(--text-base-rgb),0.06)';
-                      e.currentTarget.style.color = 'white';
+                      e.currentTarget.style.background = 'var(--hover-bg)';
+                      e.currentTarget.style.color = 'rgb(var(--text-base-rgb))';
                     }
                   }}
                   onMouseLeave={(e) => {
@@ -144,7 +144,9 @@ const ModelSelector: Component = () => {
                     />
                   </div>
                   <div class="flex-1 min-w-0">
-                    <div class="text-[13px] text-white font-medium truncate">{model.model_id}</div>
+                    <div class="text-[13px] text-[rgb(var(--text-base-rgb))] font-medium truncate">
+                      {model.model_id}
+                    </div>
                     <div
                       class="text-[10px] truncate"
                       style={{ color: 'rgba(var(--primary-rgb),0.5)' }}
@@ -195,8 +197,8 @@ const ModelSelector: Component = () => {
                   onClick={() => handlePick(model)}
                   onMouseEnter={(e) => {
                     if (!isCurrent(model)) {
-                      e.currentTarget.style.background = 'rgba(var(--text-base-rgb),0.06)';
-                      e.currentTarget.style.color = 'white';
+                      e.currentTarget.style.background = 'var(--hover-bg)';
+                      e.currentTarget.style.color = 'rgb(var(--text-base-rgb))';
                     }
                   }}
                   onMouseLeave={(e) => {
@@ -214,7 +216,9 @@ const ModelSelector: Component = () => {
                     />
                   </div>
                   <div class="flex-1 min-w-0">
-                    <div class="text-[13px] text-white font-medium truncate">{model.model_id}</div>
+                    <div class="text-[13px] text-[rgb(var(--text-base-rgb))] font-medium truncate">
+                      {model.model_id}
+                    </div>
                     <div
                       class="text-[10px] truncate"
                       style={{ color: 'rgba(var(--primary-rgb),0.5)' }}

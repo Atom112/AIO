@@ -40,6 +40,11 @@ export interface StartAgentTurnOptions {
   customSubagentProfiles?: RunAgentTurnArgs['customSubagentProfiles'];
   /** Checkpoint turn to resume (the resume entry point). */
   resumeTurnId?: string;
+  /**
+   * Turn-scoped approval guard: a collaboration guest prompt forces host approval for
+   * every tool call of the turn. Omitted for ordinary turns (identity policy).
+   */
+  approvalPolicy?: RunAgentTurnArgs['approvalPolicy'];
   /** Extra caller-side cleanup after the invoke fails (e.g. placeholder removal). */
   onInvokeError?: (err: unknown) => void;
 }
@@ -86,6 +91,7 @@ export function useChatSend(deps: ChatSendDeps) {
         reasoningLevel:
           level !== 'off' && modelSupportsReasoningEffort(currentMdl.model_id) ? level : undefined,
         ...(opts.resumeTurnId ? { resumeTurnId: opts.resumeTurnId } : {}),
+        ...(opts.approvalPolicy ? { approvalPolicy: opts.approvalPolicy } : {}),
       });
     } catch (err) {
       alert(err);

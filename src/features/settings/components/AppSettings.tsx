@@ -1,14 +1,4 @@
-import {
-  Component,
-  createEffect,
-  createMemo,
-  createSignal,
-  For,
-  onCleanup,
-  onMount,
-  Show,
-  untrack,
-} from 'solid-js';
+import { Component, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { openSafeUrl } from '../../../core/utils/safeUrl';
 import FeedbackSection from './FeedbackSection';
 import {
@@ -18,13 +8,21 @@ import {
 } from '../../../core/api/config';
 import { checkAppUpdate, type CheckUpdateResult } from '../../../core/api/update';
 import {
-  setThemeColor,
-  themeColor,
   isDarkMode,
   setIsDarkMode,
   setAppUpdateAvailable,
   setAppUpdateInfo,
   setAppUpdateDismissed,
+  appFont,
+  persistAppFont,
+  appFontStack,
+  appFontSize,
+  persistAppFontSize,
+  choosePalette,
+  THEME_PALETTES,
+  selectedPalette,
+  type AppFontSize,
+  type ThemeMode,
 } from '../../../core/store/store';
 import {
   getRegisteredCommands,
@@ -42,10 +40,12 @@ import {
   type CommandAction,
 } from '../../../core/shortcuts';
 import { getVersion } from '@tauri-apps/api/app';
+import { listInstalledFonts } from '../../../core/api/fonts';
 import Icon from '../../../shared/components/Icon';
 import NumberInput from '../../../shared/components/NumberInput';
 import Switch from '../../../shared/components/Switch';
 import Dropdown from '../../../shared/components/Dropdown';
+import StopSlider from '../../../shared/components/StopSlider';
 import {
   btnIcon,
   btnPrimaryOutline,
@@ -67,10 +67,8 @@ import { locale, setLocale, t, type Locale } from '../../../core/i18n';
  * @returns {JSX.Element} The app settings page JSX element
  */
 const AppSettings: Component = () => {
-  const [h, setH] = createSignal(0); // Hue (0-360 degrees)
-  const [s, setS] = createSignal(0); // Saturation (0-100%)
-  const [l, setL] = createSignal(0); // Lightness (0-100%)
   const [autoStart, setAutoStart] = createSignal(false);
+  const [closeBehavior, setCloseBehavior] = createSignal('exit'); // Window close-button behavior: "exit" | "tray"
   const [maxToolRounds, setMaxToolRounds] = createSignal(25); // Max tool-call rounds per agent turn (0 = unlimited; default 25)
   const [maxConcurrentSubagents, setMaxConcurrentSubagents] = createSignal(5); // Max concurrent subagents (0 = unlimited; default 5)
 
@@ -86,6 +84,47 @@ const AppSettings: Component = () => {
     conflictActionId: string;
   } | null>(null); // Conflict confirmation dialog state
   const [resetAllConfirm, setResetAllConfirm] = createSignal(false); // Reset-all confirmation state
+
+  // ---- Appearance state ----
+  const paletteMode = (): ThemeMode => (isDarkMode() ? 'dark' : 'light');
+
+  // ---- App font state ----
+  const [installedFonts, setInstalledFonts] = createSignal<string[]>([]);
+  const [fontsLoading, setFontsLoading] = createSignal(false);
+  const [fontScanError, setFontScanError] = createSignal('');
+  /** System default + scanned families (+ the persisted one if it is no longer installed). */
+  const fontOptions = createMemo(() => {
+    const options: Array<{ value: string; label: string; fontFamily?: string }> = [
+      { value: '', label: t('app.font.system') },
+    ];
+    const list = installedFonts();
+    for (const font of list) {
+      options.push({ value: font, label: font, fontFamily: appFontStack(font) });
+    }
+    const current = appFont();
+    if (current && !list.includes(current)) {
+      options.push({ value: current, label: current, fontFamily: appFontStack(current) });
+    }
+    return options;
+  });
+  /** App font-size stops; `standard` is the current default size. */
+  const fontSizeOptions = createMemo(() => [
+    { value: 'small' as AppFontSize, label: t('app.font.size.small') },
+    { value: 'standard' as AppFontSize, label: t('app.font.size.standard') },
+    { value: 'large' as AppFontSize, label: t('app.font.size.large') },
+    { value: 'xlarge' as AppFontSize, label: t('app.font.size.xlarge') },
+  ]);
+  const scanInstalledFonts = async () => {
+    setFontsLoading(true);
+    setFontScanError('');
+    try {
+      setInstalledFonts(await listInstalledFonts());
+    } catch (e) {
+      setFontScanError(String(e));
+    } finally {
+      setFontsLoading(false);
+    }
+  };
 
   let recordingCleanup: (() => void) | null = null; // Recording-mode cleanup function
 
@@ -106,13 +145,10 @@ const AppSettings: Component = () => {
   });
 
   /**
-   * Initialize HSL state and fetch the app version
+   * Fetch the app version and load the persistent app config.
    */
   onMount(async () => {
-    const initialHsl = hexToHsl(themeColor());
-    setH(initialHsl.h);
-    setS(initialHsl.s);
-    setL(initialHsl.l);
+    void scanInstalledFonts();
 
     try {
       const v = await getVersion();
@@ -127,6 +163,11 @@ const AppSettings: Component = () => {
       if (typeof cfg?.autoStartEnabled === 'boolean') {
         setAutoStart(cfg.autoStartEnabled);
       }
+      if (cfg?.closeBehavior === 'tray') {
+        setCloseBehavior('tray');
+      } else {
+        setCloseBehavior('exit');
+      }
       if (typeof cfg?.maxToolRounds === 'number') {
         setMaxToolRounds(cfg.maxToolRounds);
       }
@@ -137,50 +178,6 @@ const AppSettings: Component = () => {
       console.warn('Failed to load app config:', e);
     }
   });
-
-  /**
-   * Track global theme color changes and sync local HSL state
-   */
-  createEffect(() => {
-    const currentHex = themeColor();
-
-    const shouldUpdate = untrack(() => {
-      const mappedHex = hslToHex(h(), s(), l());
-      return currentHex.toLowerCase() !== mappedHex.toLowerCase();
-    });
-
-    if (shouldUpdate) {
-      const currentHsl = hexToHsl(currentHex);
-      setH(currentHsl.h);
-      setS(currentHsl.s);
-      setL(currentHsl.l);
-    }
-  });
-
-  /**
-   * Handle hue/saturation/lightness slider input
-   * @param {('h' | 's' | 'l')} type - Slider type
-   * @param {number} val - Slider value
-   */
-  const handleSliderUpdate = (type: 'h' | 's' | 'l', val: number) => {
-    let nextH = h();
-    let nextS = s();
-    let nextL = l();
-
-    if (type === 'h') {
-      setH(val);
-      nextH = val;
-    } else if (type === 's') {
-      setS(val);
-      nextS = val;
-    } else if (type === 'l') {
-      setL(val);
-      nextL = val;
-    }
-
-    const nextHex = hslToHex(nextH, nextS, nextL);
-    setThemeColor(nextHex);
-  };
 
   /**
    * Manual update check: calls backend check_app_update, then updates toast state and button hint from the structured result
@@ -243,107 +240,6 @@ const AppSettings: Component = () => {
         return t('error.update');
     }
   };
-
-  /**
-   * Convert a Hex color to an RGB object
-   * @param {string} hex - Hex color string
-   * @returns {{r: number, g: number, b: number}} RGB component object
-   */
-  const hexToRgb = (hex: string) => {
-    const r = parseInt(hex.slice(1, 3), 16) || 0;
-    const g = parseInt(hex.slice(3, 5), 16) || 0;
-    const b = parseInt(hex.slice(5, 7), 16) || 0;
-    return { r, g, b };
-  };
-
-  /**
-   * Convert a Hex color to an HSL object
-   * @param {string} hex - Hex color string
-   * @returns {{h: number, s: number, l: number}} HSL component object (h: 0-360, s/l: 0-100)
-   */
-  const hexToHsl = (hex: string) => {
-    let { r, g, b } = hexToRgb(hex);
-    r /= 255;
-    g /= 255;
-    b /= 255;
-
-    const max = Math.max(r, g, b),
-      min = Math.min(r, g, b);
-    let h = 0,
-      s = 0;
-    const l = (max + min) / 2;
-
-    if (max !== min) {
-      const d = max - min;
-      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-
-      if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
-      else if (max === g) h = (b - r) / d + 2;
-      else h = (r - g) / d + 4;
-
-      h /= 6;
-    }
-
-    return {
-      h: Math.round(h * 360),
-      s: Math.round(s * 100),
-      l: Math.round(l * 100),
-    };
-  };
-
-  /**
-   * Ring color-wheel interaction: map the mouse/touch position to a hue angle
-   * @param {MouseEvent | TouchEvent} e - Mouse or touch event
-   * @param {DOMRect} rect - Bounds of the ring element
-   */
-  const handleRingInteraction = (e: MouseEvent | TouchEvent, rect: DOMRect) => {
-    const centerX = rect.left + rect.width / 2;
-    const centerY = rect.top + rect.height / 2;
-    const clientX = 'touches' in e ? e.touches[0].clientX : (e as MouseEvent).clientX;
-    const clientY = 'touches' in e ? e.touches[0].clientY : (e as MouseEvent).clientY;
-    const angle = Math.atan2(clientY - centerY, clientX - centerX);
-    let degree = (angle * 180) / Math.PI + 90;
-    if (degree < 0) degree += 360;
-    handleSliderUpdate('h', Math.round(degree));
-  };
-
-  /**
-   * Compute the ring indicator position (from the current hue)
-   */
-  const pointerStyle = createMemo(() => {
-    const rad = ((h() - 90) * Math.PI) / 180;
-    const radius = 102;
-    const x = Math.cos(rad) * radius;
-    const y = Math.sin(rad) * radius;
-
-    return {
-      transform: `translate(${x}px, ${y}px) translate(-50%, -50%)`,
-    };
-  });
-
-  /**
-   * Convert an HSL color to a Hex string
-   * @param {number} h - Hue (0-360)
-   * @param {number} s - Saturation (0-100)
-   * @param {number} l - Lightness (0-100)
-   * @returns {string} Hex color string
-   */
-  const hslToHex = (h: number, s: number, l: number) => {
-    l /= 100;
-    const a = (s * Math.min(l, 1 - l)) / 100;
-
-    const f = (n: number) => {
-      const k = (n + h / 30) % 12;
-      const color = l - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
-      return Math.round(255 * color)
-        .toString(16)
-        .padStart(2, '0');
-    };
-
-    return `#${f(0)}${f(8)}${f(4)}`;
-  };
-
-  const rgb = createMemo(() => hexToRgb(themeColor())); // RGB value of the current theme color
 
   // ---- Shortcut recording logic ----
 
@@ -464,14 +360,6 @@ const AppSettings: Component = () => {
     return groups;
   });
 
-  const presetThemes = [
-    { name: t('app.theme.softBlue'), color: 'var(--color-pri)' },
-    { name: t('app.theme.ashPink'), color: '#b8929e' }, // gate-allow: color #b8929e
-    { name: t('app.theme.warmGray'), color: '#a8a098' }, // gate-allow: color #a8a098
-    { name: t('app.theme.sageGreen'), color: '#9aab9a' }, // gate-allow: color #9aab9a
-    { name: t('app.theme.lavender'), color: '#a89cc8' }, // gate-allow: color #a89cc8
-  ];
-
   const langOptions = createMemo(() => [
     { value: 'zh-CN' as Locale, label: t('app.language.zhCN') },
     { value: 'en-US' as Locale, label: t('app.language.enUS') },
@@ -484,13 +372,15 @@ const AppSettings: Component = () => {
         style={{
           background: 'rgba(var(--text-base-rgb), 0.035)',
           'backdrop-filter': 'blur(16px)',
-          border: '1px solid var(--border-dim)',
+          border: '1px solid var(--acrylic-border)',
         }}
       >
         <div class="flex justify-between items-center mb-5">
-          <h3 class="m-0 text-base text-white">{t('app.status.title')}</h3>
+          <h3 class="m-0 text-base text-[rgb(var(--text-base-rgb))]">{t('app.status.title')}</h3>
           <div class="flex items-center gap-2">
-            <span class="text-xs text-white/45 font-medium">{t('app.status.version')}:</span>
+            <span class="text-xs text-[rgba(var(--text-base-rgb),0.45)] font-medium">
+              {t('app.status.version')}:
+            </span>
             <div
               class="text-base font-bold px-2.5 py-0.5 rounded-full font-mono whitespace-nowrap"
               style={{
@@ -504,7 +394,7 @@ const AppSettings: Component = () => {
           </div>
         </div>
 
-        <div class="flex justify-between items-center py-3 border-b border-white/5">
+        <div class="flex justify-between items-center py-3 border-b border-[rgba(var(--border-rgb),0.05)]">
           <div class="pr-6">
             <span class="block text-[rgba(var(--text-base-rgb),0.93)] text-[14px]">
               {t('app.language.title')}
@@ -519,33 +409,7 @@ const AppSettings: Component = () => {
           />
         </div>
 
-        <div class="flex justify-between items-center py-3 border-b border-white/5">
-          <div class="pr-6">
-            <span class="block text-[rgba(var(--text-base-rgb),0.93)] text-[14px]">
-              {t('app.darkMode.title')}
-            </span>
-          </div>
-          <div class="flex rounded-md border border-white/10 overflow-hidden">
-            <button
-              type="button"
-              class={btnTabXs}
-              classList={{ [tabActive]: !isDarkMode(), [tabInactive]: isDarkMode() }}
-              onClick={() => setIsDarkMode(false)}
-            >
-              {t('app.darkMode.off')}
-            </button>
-            <button
-              type="button"
-              class={btnTabXs}
-              classList={{ [tabActive]: isDarkMode(), [tabInactive]: !isDarkMode() }}
-              onClick={() => setIsDarkMode(true)}
-            >
-              {t('app.darkMode.on')}
-            </button>
-          </div>
-        </div>
-
-        <div class="flex justify-between items-center py-3 border-b border-white/5">
+        <div class="flex justify-between items-center py-3 border-b border-[rgba(var(--border-rgb),0.05)]">
           <div>
             <span class="block text-[rgba(var(--text-base-rgb),0.93)] text-[14px]">
               {t('app.autoStart.title')}
@@ -571,12 +435,43 @@ const AppSettings: Component = () => {
           />
         </div>
 
-        <div class="flex justify-between items-center py-3 border-b border-white/5">
+        <div class="flex justify-between items-center py-3 border-b border-[rgba(var(--border-rgb),0.05)]">
+          <div class="pr-6">
+            <span class="block text-[rgba(var(--text-base-rgb),0.93)] text-[14px]">
+              {t('app.closeBehavior.title')}
+            </span>
+          </div>
+          <Dropdown
+            variant="ghost"
+            class="min-w-[150px]"
+            value={closeBehavior()}
+            onChange={(v) => {
+              const prev = closeBehavior();
+              setCloseBehavior(v);
+              void (async () => {
+                try {
+                  await patchAppConfig({ closeBehavior: v });
+                } catch (err) {
+                  console.warn('Failed to save close-behavior config:', err);
+                  setCloseBehavior(prev); // Roll back
+                }
+              })();
+            }}
+            options={[
+              { value: 'exit', label: t('app.closeBehavior.exit') },
+              { value: 'tray', label: t('app.closeBehavior.tray') },
+            ]}
+          />
+        </div>
+
+        <div class="flex justify-between items-center py-3 border-b border-[rgba(var(--border-rgb),0.05)]">
           <div>
             <span class="block text-[rgba(var(--text-base-rgb),0.93)] text-[14px]">
               {t('app.maxToolRounds.title')}
             </span>
-            <p class="text-xs text-white/35 mt-1">{t('app.maxToolRounds.description')}</p>
+            <p class="text-xs text-[rgba(var(--text-base-rgb),0.35)] mt-1">
+              {t('app.maxToolRounds.description')}
+            </p>
           </div>
 
           <NumberInput
@@ -600,12 +495,14 @@ const AppSettings: Component = () => {
           />
         </div>
 
-        <div class="flex justify-between items-center py-3 border-b border-white/5">
+        <div class="flex justify-between items-center py-3 border-b border-[rgba(var(--border-rgb),0.05)]">
           <div>
             <span class="block text-[rgba(var(--text-base-rgb),0.93)] text-[14px]">
               {t('app.maxConcurrentSubagents.title')}
             </span>
-            <p class="text-xs text-white/35 mt-1">{t('app.maxConcurrentSubagents.description')}</p>
+            <p class="text-xs text-[rgba(var(--text-base-rgb),0.35)] mt-1">
+              {t('app.maxConcurrentSubagents.description')}
+            </p>
           </div>
 
           <NumberInput
@@ -629,7 +526,7 @@ const AppSettings: Component = () => {
           />
         </div>
 
-        <div class="flex justify-between items-center py-3 border-b border-white/5">
+        <div class="flex justify-between items-center py-3 border-b border-[rgba(var(--border-rgb),0.05)]">
           <div>
             <span class="block text-[rgba(var(--text-base-rgb),0.93)] text-[14px]">
               {t('app.openSource.title')}
@@ -688,145 +585,188 @@ const AppSettings: Component = () => {
         </div>
       </div>
 
+      {/* Appearance: light/dark mode and one curated palette. */}
       <div
-        class="bg-[rgb(255_255_255/0.04)] rounded-xl p-6 animate-row-in"
+        class="bg-[rgba(var(--overlay-rgb),0.04)] rounded-xl p-6 animate-row-in"
         style={{
           'backdrop-filter': 'blur(var(--acrylic-blur))',
           border: '1px solid var(--acrylic-border)',
           'border-radius': 'var(--acrylic-radius)',
-          'animation-delay': '30ms',
+          'animation-delay': '45ms',
         }}
       >
         <div class="flex justify-between items-center mb-5">
-          <h3 class="m-0 text-base text-white">{t('app.theme.title')}</h3>
+          <h3 class="m-0 text-base text-[rgb(var(--text-base-rgb))]">
+            {t('app.appearance.title')}
+          </h3>
         </div>
 
-        <div
-          class="flex flex-col gap-[10px]"
-          style={{
-            '--h': h(),
-            '--s': `${s()}%`,
-            '--l': `${l()}%`,
-          }}
-        >
-          <div class="grid grid-cols-[100px_240px_100px] gap-8 items-center justify-center py-5">
-            <div class="flex flex-col gap-3">
-              <div class="bg-white/5 border border-white/10 p-[10px] rounded-[10px] text-center">
-                <span class="block text-[16px] text-white/35 mb-2 font-bold">R</span>
-                <div class="font-mono text-[16px] text-white font-bold">{rgb().r}</div>
-              </div>
-              <div class="bg-white/5 border border-white/10 p-[10px] rounded-[10px] text-center">
-                <span class="block text-[16px] text-white/35 mb-2 font-bold">G</span>
-                <div class="font-mono text-[16px] text-white font-bold">{rgb().g}</div>
-              </div>
-              <div class="bg-white/5 border border-white/10 p-[10px] rounded-[10px] text-center">
-                <span class="block text-[16px] text-white/35 mb-2 font-bold">B</span>
-                <div class="font-mono text-[16px] text-white font-bold">{rgb().b}</div>
-              </div>
-            </div>
-
-            <div class="relative w-[220px] h-[220px] flex items-center justify-center">
-              <div
-                class="w-full h-full rounded-full cursor-pointer transition-all duration-300"
-                style={{
-                  background:
-                    'conic-gradient(hsl(0deg var(--s) var(--l)), \n                                        hsl(60deg var(--s) var(--l)), \n                                        hsl(120deg var(--s) var(--l)), \n                                        hsl(180deg var(--s) var(--l)), \n                                        hsl(240deg var(--s) var(--l)), \n                                        hsl(300deg var(--s) var(--l)), \n                                        hsl(360deg var(--s) var(--l)))',
-                  mask: 'radial-gradient(transparent 59.5%, black 60.5%)',
-                }}
-                onPointerDown={(e) => {
-                  const target = e.currentTarget;
-                  const rect = target.getBoundingClientRect();
-                  target.setPointerCapture(e.pointerId);
-                  handleRingInteraction(e as any, rect);
-                  const onPointerMove = (ev: PointerEvent) => {
-                    handleRingInteraction(ev as any, rect);
-                  };
-                  const onPointerUp = (ev: PointerEvent) => {
-                    target.releasePointerCapture(ev.pointerId);
-                    target.removeEventListener('pointermove', onPointerMove);
-                    target.removeEventListener('pointerup', onPointerUp);
-                  };
-                  target.addEventListener('pointermove', onPointerMove);
-                  target.addEventListener('pointerup', onPointerUp);
-                }}
-              />
-
-              <div
-                class="absolute w-[110px] h-[110px] rounded-full flex flex-col items-center justify-center shadow-[0_0_20px_var(--primary-color)] border-2 border-white/20 z-20"
-                style={{ background: themeColor() }}
+        <div class="flex flex-col gap-5">
+          <div class="flex items-center justify-between gap-4">
+            <span class="text-[13px] text-[rgba(var(--text-base-rgb),0.75)]">
+              {t('app.darkMode.title')}
+            </span>
+            <div class="flex rounded-md border border-[rgba(var(--border-rgb),0.1)] overflow-hidden">
+              <button
+                type="button"
+                class={btnTabXs}
+                classList={{ [tabActive]: !isDarkMode(), [tabInactive]: isDarkMode() }}
+                onClick={() => setIsDarkMode(false)}
               >
-                <span class="text-[14px] font-extrabold text-white">
-                  {themeColor().toUpperCase()}
-                </span>
-              </div>
-
-              {/* gate-allow: color hue knob glow (hue picker UI primitive, white base) */}
-              <div
-                class="absolute top-1/2 left-1/2 w-[18px] h-[18px] border-[3px] border-white rounded-full shadow-[0_0_5px_#fff,inset_0_0_10px_#fff] pointer-events-none z-[3]"
-                style={pointerStyle()}
-              />
-            </div>
-
-            <div class="flex flex-col gap-3">
-              <For each={presetThemes}>
-                {(theme) => (
-                  <div
-                    class="w-[40px] h-[40px] rounded-full cursor-pointer transition-transform duration-200 border-2 border-transparent hover:scale-110"
-                    onClick={() => setThemeColor(theme.color)}
-                    style={{
-                      background: theme.color,
-                      border:
-                        themeColor().toLowerCase() === theme.color.toLowerCase()
-                          ? '2px solid #fff' // gate-allow: color 2px solid #fff
-                          : '2px solid transparent',
-                    }}
-                  />
-                )}
-              </For>
+                {t('app.darkMode.off')}
+              </button>
+              <button
+                type="button"
+                class={btnTabXs}
+                classList={{ [tabActive]: isDarkMode(), [tabInactive]: !isDarkMode() }}
+                onClick={() => setIsDarkMode(true)}
+              >
+                {t('app.darkMode.on')}
+              </button>
             </div>
           </div>
 
-          <div class="mt-[25px] px-[20px]">
-            <div class="mb-2">
-              <label class="block text-[12px] text-white/40 mb-[10px] text-center">
-                {t('app.theme.saturation')}
-              </label>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                value={s()}
-                class="custom-slider sat-slider"
-                style={{
-                  background: `linear-gradient(to right, hsl(${h()}, 0%, ${l()}%), hsl(${h()}, 100%, ${l()}%))`,
-                }}
-                onInput={(e) => handleSliderUpdate('s', parseInt(e.currentTarget.value))}
-              />
+          <div>
+            <div class="text-[12px] text-[rgba(var(--text-base-rgb),0.45)] mb-1">
+              {t('app.palette.title')}
             </div>
-
-            <div class="mb-2">
-              <label class="block text-[12px] text-white/40 mb-[10px] text-center">
-                {t('app.theme.lightness')}
-              </label>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                value={l()}
-                class="custom-slider light-slider"
-                style={{
-                  background: `linear-gradient(to right, #000, hsl(${h()}, ${s()}%, 50%), #fff)`, // gate-allow: color hue bar black/white anchors
+            <div class="flex flex-col">
+              <For each={THEME_PALETTES[paletteMode()]}>
+                {(palette) => {
+                  const isSelected = () => selectedPalette(paletteMode()).id === palette.id;
+                  return (
+                    <button
+                      type="button"
+                      class="group flex items-center gap-3 py-2.5 border-b border-[var(--border-dim)] last:border-b-0 cursor-pointer text-left transition-colors"
+                      classList={{
+                        'hover:bg-[var(--hover-bg)]': !isSelected(),
+                        'bg-[rgba(var(--primary-rgb),0.08)]': isSelected(),
+                      }}
+                      aria-pressed={isSelected()}
+                      onClick={() => choosePalette(paletteMode(), palette.id)}
+                    >
+                      <span class="flex items-center gap-1.5 shrink-0">
+                        <span
+                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                          style={{ background: palette.background }}
+                        />
+                        <span
+                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                          style={{ background: palette.surface }}
+                        />
+                        <span
+                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                          style={{ background: palette.border }}
+                        />
+                        <span
+                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                          style={{ background: palette.text }}
+                        />
+                        <span
+                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                          style={{ background: palette.primary }}
+                        />
+                        <span
+                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                          style={{ background: palette.hover }}
+                        />
+                        <span
+                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                          style={{ background: palette.active }}
+                        />
+                      </span>
+                      <span
+                        class="flex-1 min-w-0 truncate text-[13px] transition-colors duration-150"
+                        style={{
+                          color: isSelected()
+                            ? 'rgb(var(--primary-rgb))'
+                            : 'rgba(var(--text-base-rgb), 0.8)',
+                        }}
+                      >
+                        {palette.name}
+                      </span>
+                      <Show when={isSelected()}>
+                        <Icon name="check" size={14} class="text-pri shrink-0" />
+                      </Show>
+                    </button>
+                  );
                 }}
-                onInput={(e) => handleSliderUpdate('l', parseInt(e.currentTarget.value))}
-              />
+              </For>
             </div>
           </div>
         </div>
       </div>
 
+      {/* App font */}
+      <div
+        class="bg-[rgba(var(--overlay-rgb),0.04)] rounded-xl p-6 animate-row-in"
+        style={{
+          'backdrop-filter': 'blur(var(--acrylic-blur))',
+          border: '1px solid var(--acrylic-border)',
+          'border-radius': 'var(--acrylic-radius)',
+          'animation-delay': '50ms',
+        }}
+      >
+        <div class="flex justify-between items-center mb-5">
+          <h3 class="m-0 text-base text-[rgb(var(--text-base-rgb))]">{t('app.font.title')}</h3>
+          <button
+            class={btnSecondarySm}
+            disabled={fontsLoading()}
+            onClick={() => void scanInstalledFonts()}
+          >
+            <Icon name="refresh" size={12} />
+            <span>{t('app.font.scan')}</span>
+          </button>
+        </div>
+
+        <div class="flex flex-col gap-3">
+          <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
+            <Dropdown
+              value={appFont()}
+              onChange={(value) => persistAppFont(value)}
+              options={fontOptions()}
+              placeholder={t('app.font.system')}
+              variant="ghost"
+              class="w-[260px] shrink-0"
+            />
+            {/* Font size sits on the same row, to the right of the family picker. */}
+            <div class="w-[360px] max-w-full shrink-0">
+              <StopSlider
+                value={appFontSize()}
+                stops={fontSizeOptions()}
+                onChange={(value) => persistAppFontSize(value as AppFontSize)}
+                ariaLabel={t('app.font.size.title')}
+              />
+            </div>
+          </div>
+          <div class="rounded-lg border border-[rgba(var(--border-rgb),0.1)] bg-[rgba(var(--overlay-rgb),0.03)] px-4 py-3">
+            <span class="block text-[12px] text-[rgba(var(--text-base-rgb),0.4)] mb-1">
+              {t('app.font.previewLabel')}
+            </span>
+            <div
+              class="text-[rgba(var(--text-base-rgb),0.8)] truncate"
+              style={{
+                'font-family': appFontStack(appFont()) || undefined,
+                'font-size': 'calc(15px * var(--app-font-scale))',
+              }}
+            >
+              {t('app.font.previewText')}
+            </div>
+          </div>
+          <Show when={fontScanError()}>
+            <div class="text-[11px] text-danger break-all">{fontScanError()}</div>
+          </Show>
+          <Show when={!fontsLoading() && installedFonts().length === 0 && !fontScanError()}>
+            <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.35)]">
+              {t('app.font.empty')}
+            </div>
+          </Show>
+        </div>
+      </div>
+
       {/* Shortcut settings panel */}
       <div
-        class="bg-[rgb(255_255_255/0.04)] rounded-xl p-6 animate-row-in"
+        class="bg-[rgba(var(--overlay-rgb),0.04)] rounded-xl p-6 animate-row-in"
         style={{
           'backdrop-filter': 'blur(var(--acrylic-blur))',
           border: '1px solid var(--acrylic-border)',
@@ -836,7 +776,9 @@ const AppSettings: Component = () => {
       >
         <div class="flex justify-between items-center mb-5">
           <div>
-            <h3 class="m-0 text-base text-white">{t('app.shortcuts.title')}</h3>
+            <h3 class="m-0 text-base text-[rgb(var(--text-base-rgb))]">
+              {t('app.shortcuts.title')}
+            </h3>
           </div>
           <button
             class={btnSecondarySm}
@@ -855,11 +797,11 @@ const AppSettings: Component = () => {
             onClick={() => setResetAllConfirm(false)}
           >
             <div
-              class="rounded-xl px-6 py-5 max-w-[380px] bg-[rgba(var(--surface-alt-bg),0.97)] border border-white/[0.08] shadow-[0_12px_40px_rgba(0,0,0,0.5)]"
+              class="rounded-xl px-6 py-5 max-w-[380px] bg-[rgba(var(--surface-alt-bg),0.97)] border border-[rgba(var(--border-rgb),0.08)] shadow-[0_12px_40px_rgba(0,0,0,0.5)]"
               style={{ animation: 'command-palette-slide-in 0.15s cubic-bezier(0.16, 1, 0.3, 1)' }}
               onClick={(e) => e.stopPropagation()}
             >
-              <p class="text-[13px] text-white/75 leading-[1.5] m-0 mb-4">
+              <p class="text-[13px] text-[rgba(var(--text-base-rgb),0.75)] leading-[1.5] m-0 mb-4">
                 {t('app.shortcuts.resetMessage')}
               </p>
               <div class="flex justify-end gap-2">
@@ -887,11 +829,11 @@ const AppSettings: Component = () => {
             onClick={handleConflictCancel}
           >
             <div
-              class="rounded-xl px-6 py-5 max-w-[380px] bg-[rgba(var(--surface-alt-bg),0.97)] border border-white/[0.08] shadow-[0_12px_40px_rgba(0,0,0,0.5)]"
+              class="rounded-xl px-6 py-5 max-w-[380px] bg-[rgba(var(--surface-alt-bg),0.97)] border border-[rgba(var(--border-rgb),0.08)] shadow-[0_12px_40px_rgba(0,0,0,0.5)]"
               style={{ animation: 'command-palette-slide-in 0.15s cubic-bezier(0.16, 1, 0.3, 1)' }}
               onClick={(e) => e.stopPropagation()}
             >
-              <p class="text-[13px] text-white/75 leading-[1.5] m-0 mb-4">
+              <p class="text-[13px] text-[rgba(var(--text-base-rgb),0.75)] leading-[1.5] m-0 mb-4">
                 {t('app.shortcuts.conflictMessage', {
                   keys: conflictDialog()!.newKeys,
                   action: (() => {
@@ -920,7 +862,7 @@ const AppSettings: Component = () => {
         <For each={groupedCommands()}>
           {(group) => (
             <div class="mb-4 last:mb-0">
-              <div class="text-xs font-medium mb-2 uppercase tracking-wider text-white/30">
+              <div class="text-xs font-medium mb-2 uppercase tracking-wider text-[rgba(var(--text-base-rgb),0.3)]">
                 {group.label}
               </div>
               <For each={group.items}>
@@ -930,18 +872,12 @@ const AppSettings: Component = () => {
                   const isRecording = () => recordingActionId() === cmd.id;
 
                   return (
-                    <div
-                      class="flex items-center justify-between py-2.5 px-3 rounded-lg transition-colors duration-150 mb-[4px] last:mb-0"
-                      style={{
-                        background: 'rgba(var(--text-base-rgb), 0.02)',
-                        border: '1px solid var(--border-dim)',
-                      }}
-                    >
+                    <div class="flex items-center justify-between py-2.5 px-1 border-b border-[rgba(var(--border-rgb),0.06)] last:border-b-0">
                       <div class="flex-1 min-w-0 mr-4">
-                        <span class="block text-[13px] text-white/85 font-medium">
+                        <span class="block text-[13px] text-[rgba(var(--text-base-rgb),0.85)] font-medium">
                           {getCommandDisplayLabel(cmd)}
                         </span>
-                        <span class="block text-[11px] text-white/40 mt-0.5 leading-relaxed">
+                        <span class="block text-[11px] text-[rgba(var(--text-base-rgb),0.4)] mt-0.5 leading-relaxed">
                           {getCommandDisplayDescription(cmd)}
                         </span>
                       </div>
@@ -949,7 +885,7 @@ const AppSettings: Component = () => {
                         {/* Shortcut badge (data-shortcut-badge is the FE-02 anchor used by the onDocClick selector) */}
                         <div
                           data-shortcut-badge=""
-                          class={`inline-flex items-center px-2.5 py-1 rounded-md cursor-pointer transition-all duration-150 select-none bg-white/[0.04] border border-white/[0.06] min-w-[70px] justify-center hover:bg-white/[0.07] hover:border-white/[0.1]${isRecording() ? ' recording' : ''}${modified() ? ' modified' : ''}`}
+                          class={`inline-flex items-center px-2.5 py-1 rounded-md cursor-pointer transition-all duration-150 select-none bg-[rgba(var(--overlay-rgb),0.04)] border border-[rgba(var(--border-rgb),0.06)] min-w-[70px] justify-center hover:bg-[var(--hover-bg)] hover:border-[rgba(var(--border-rgb),0.1)]${isRecording() ? ' recording' : ''}${modified() ? ' modified' : ''}`}
                           onClick={() => {
                             if (isRecording()) {
                               stopRecording();
@@ -975,12 +911,12 @@ const AppSettings: Component = () => {
                             <Show
                               when={keys()}
                               fallback={
-                                <span class="text-[11px] text-white/25 italic">
+                                <span class="text-[11px] text-[rgba(var(--text-base-rgb),0.25)] italic">
                                   {t('app.shortcuts.unset')}
                                 </span>
                               }
                             >
-                              <span class="text-xs font-medium text-white/70 tracking-[0.02em]">
+                              <span class="text-xs font-medium text-[rgba(var(--text-base-rgb),0.7)] tracking-[0.02em]">
                                 {formatShortcutForDisplay(keys())}
                               </span>
                             </Show>
@@ -990,7 +926,10 @@ const AppSettings: Component = () => {
                         {/* Reset button (shown only when modified) */}
                         <Show when={modified()}>
                           <button
-                            class={'w-[22px] h-[22px] text-white/30 hover:text-white/60 ' + btnIcon}
+                            class={
+                              'w-[22px] h-[22px] text-[rgba(var(--text-base-rgb),0.3)] hover:text-[rgba(var(--text-base-rgb),0.6)] ' +
+                              btnIcon
+                            }
                             onClick={(e) => {
                               e.stopPropagation();
                               resetShortcutBinding(cmd.id);

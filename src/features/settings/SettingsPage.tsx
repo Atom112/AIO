@@ -1,146 +1,182 @@
-import { Component, JSX, Show, For, createMemo } from 'solid-js';
-import { A, useLocation } from '@solidjs/router';
-import { Transition } from 'solid-transition-group';
-import Icon from '../../shared/components/Icon';
-import { t } from '../../core/i18n';
-
 /**
- * Settings page layout (LobeHub v2 nested routes)
- * - Sidebar: switches top-level tabs (provider / account / app)
- * - Main area: renders the currently matched child route (props.children)
- * - The provider tab has sub-routes: /settings/provider (list) + /settings/provider/:id (detail)
- *   The sidebar hides in detail view; the detail page provides its own back button
+ * @file SettingsPage.tsx
+ * @description Settings view with a plain left navigation column and one page at a
+ * time (the pre-long-scroll subpage layout). The navigation has no card background,
+ * border or title; selecting an item swaps the content pane. Provider configuration
+ * still opens as an inline dialog, and deep-link targets select the corresponding subpage.
  */
-const Settings: Component<{ children?: JSX.Element }> = (props) => {
-  const location = useLocation();
+import { Component, For, JSX, Show, createEffect, createSignal } from 'solid-js';
+import { Portal } from 'solid-js/web';
+import Icon from '../../shared/components/Icon';
+import { t, type TranslationKey } from '../../core/i18n';
+import { settingsTarget, setSettingsTarget } from '../../core/store/store';
+import ProviderList from './components/ProviderList';
+import ProviderDetail from './ProviderDetailPage';
+import McpServerList from './components/McpServerList';
+import SkillList from './components/SkillList';
+import UsageSettings from './components/UsageSettings';
+import SubagentModelSettings from './components/SubagentModelSettings';
+import EmbeddingModelSettings from './components/EmbeddingModelSettings';
+import LocalModelMarket from './components/LocalModelMarket';
+import TeamSettingsPage from './TeamSettingsPage';
+import AppSettings from './components/AppSettings';
 
-  /** Hide the sidebar on detail pages (matching /settings/provider/<id> or
-   *  /settings/cli-tools/<id>) */
-  const isProviderDetail = () =>
-    /^\/settings\/provider\/[^/]+/.test(location.pathname) ||
-    /^\/settings\/cli-tools\/[^/]+/.test(location.pathname);
+interface SettingsSection {
+  id: string;
+  labelKey: TranslationKey;
+  icon: () => JSX.Element;
+  content: () => JSX.Element;
+}
 
-  const menuItems = createMemo(
-    (): Array<{ id: string; path: string; label: string; icon: JSX.Element }> => [
-      {
-        id: 'provider',
-        path: '/settings',
-        label: t('settings.providers'),
-        icon: <Icon src="/icons/app-logo/provider.svg" class="w-5 h-5" />,
-      },
-      {
-        id: 'mcp',
-        path: '/settings/mcp',
-        label: t('settings.mcp'),
-        icon: <Icon src="/icons/app-logo/mcp.svg" class="w-5 h-5" />,
-      },
-      {
-        id: 'skills',
-        path: '/settings/skills',
-        label: t('settings.skills'),
-        icon: <Icon src="/icons/app-logo/prompt.svg" class="w-5 h-5" />,
-      },
-      {
-        id: 'usage',
-        path: '/settings/usage',
-        label: t('settings.usage'),
-        icon: <Icon src="/icons/app-logo/chart.svg" class="w-5 h-5" />,
-      },
-      {
-        id: 'subagent-models',
-        path: '/settings/subagent-models',
-        label: t('settings.subagents'),
-        icon: <Icon name="sparkles" class="w-5 h-5" />,
-      },
-      {
-        id: 'embedding-models',
-        path: '/settings/embedding-models',
-        label: t('settings.embeddingModels'),
-        icon: <Icon name="embedding" class="w-5 h-5" />,
-      },
-      {
-        id: 'local-models',
-        path: '/settings/local-models',
-        label: t('settings.localModels'),
-        icon: <Icon name="download" class="w-5 h-5" />,
-      },
-      {
-        id: 'cli-tools',
-        path: '/settings/cli-tools',
-        label: t('settings.cliTools'),
-        icon: <Icon name="terminal" class="w-5 h-5" />,
-      },
-      {
-        id: 'app',
-        path: '/settings/app',
-        label: t('settings.app'),
-        icon: <Icon src="/icons/app-logo/app-grid.svg" class="w-5 h-5" />,
-      },
-    ],
-  );
+const Settings: Component = () => {
+  // Inline detail dialogs (previously nested routes).
+  const [openProviderId, setOpenProviderId] = createSignal<string | null>(null);
+  const [activeSection, setActiveSection] = createSignal('providers');
+  let contentRef: HTMLDivElement | undefined;
 
-  const isActive = (path: string) => {
-    if (path === '/settings')
-      return (
-        location.pathname === '/settings' || location.pathname.startsWith('/settings/provider')
-      );
-    return location.pathname.startsWith(path);
-  };
+  /**
+   * Fixed section order = the navigation order. Labels are stored as keys so a
+   * locale switch re-renders only the text, not the section components.
+   */
+  const SECTIONS: SettingsSection[] = [
+    {
+      id: 'providers',
+      labelKey: 'settings.providers',
+      icon: () => <Icon src="/icons/app-logo/provider.svg" class="w-5 h-5" />,
+      content: () => <ProviderList onOpenProvider={(id) => setOpenProviderId(id)} />,
+    },
+    {
+      id: 'mcp',
+      labelKey: 'settings.mcp',
+      icon: () => <Icon src="/icons/app-logo/mcp.svg" class="w-5 h-5" />,
+      content: () => <McpServerList />,
+    },
+    {
+      id: 'skills',
+      labelKey: 'settings.skills',
+      icon: () => <Icon src="/icons/app-logo/prompt.svg" class="w-5 h-5" />,
+      content: () => <SkillList />,
+    },
+    {
+      id: 'usage',
+      labelKey: 'settings.usage',
+      icon: () => <Icon src="/icons/app-logo/chart.svg" class="w-5 h-5" />,
+      content: () => <UsageSettings />,
+    },
+    {
+      id: 'subagent-models',
+      labelKey: 'settings.subagents',
+      icon: () => <Icon name="sparkles" class="w-5 h-5" />,
+      content: () => <SubagentModelSettings />,
+    },
+    {
+      id: 'embedding-models',
+      labelKey: 'settings.embeddingModels',
+      icon: () => <Icon name="embedding" class="w-5 h-5" />,
+      content: () => <EmbeddingModelSettings />,
+    },
+    {
+      id: 'local-models',
+      labelKey: 'settings.localModels',
+      icon: () => <Icon name="download" class="w-5 h-5" />,
+      content: () => <LocalModelMarket />,
+    },
+    {
+      id: 'team',
+      labelKey: 'settings.team',
+      icon: () => <Icon name="users" class="w-5 h-5" />,
+      content: () => <TeamSettingsPage />,
+    },
+    {
+      id: 'app',
+      labelKey: 'settings.app',
+      icon: () => <Icon src="/icons/app-logo/app-grid.svg" class="w-5 h-5" />,
+      content: () => <AppSettings />,
+    },
+  ];
+
+  const active = () => SECTIONS.find((section) => section.id === activeSection()) ?? SECTIONS[0];
+
+  // One-shot target from the command palette / legacy deep link: select the subpage.
+  createEffect(() => {
+    const target = settingsTarget();
+    if (!target) return;
+    if (target.section && SECTIONS.some((section) => section.id === target.section)) {
+      setActiveSection(target.section);
+    }
+    setSettingsTarget(null);
+  });
+
+  // Each subpage starts at the top of its own scroll container.
+  createEffect(() => {
+    activeSection();
+    if (contentRef) contentRef.scrollTop = 0;
+  });
 
   return (
-    <div class="h-full flex p-4 gap-4" style={{ background: 'transparent' }}>
-      <Show when={!isProviderDetail()}>
-        {/* Sidebar */}
-        <div
-          class="w-[200px] flex flex-col rounded-lg overflow-hidden shrink-0"
-          style={{
-            background: 'rgba(var(--surface-bg), 0.25)',
-            'backdrop-filter': 'blur(16px)',
-            border: '1px solid var(--border-dim)',
-          }}
-        >
-          <div class="px-5 py-6 text-lg text-[rgba(var(--text-base-rgb),0.6)] uppercase tracking-[2px] font-bold">
-            {t('settings.title')}
-          </div>
-
-          <div class="flex flex-col px-2">
-            <For each={menuItems()}>
-              {(item) => (
-                <A
-                  href={item.path}
-                  class={`relative px-5 py-4 my-1 cursor-pointer flex items-center gap-3 rounded-lg border border-transparent transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] group overflow-hidden no-underline
-                                    ${
-                                      isActive(item.path)
-                                        ? 'bg-pri-10 text-white [text-shadow:0_0_8px_var(--primary-5)] border-pri-20 shadow-[inset_0_0_10px_var(--primary-10)]'
-                                        : 'text-[rgba(var(--text-base-rgb),0.65)] hover:bg-pri-10 hover:text-white hover:pl-6'
-                                    }`}
+    <div class="h-full flex py-4 pr-4 pl-2 gap-4" style={{ background: 'transparent' }}>
+      {/* Plain navigation column: no card, only a divider against the content. */}
+      <div
+        class="w-[200px] flex flex-col shrink-0 overflow-y-auto pt-1 border-r"
+        style={{ 'border-color': 'var(--border-dim)' }}
+      >
+        <div class="flex flex-col pr-2">
+          <For each={SECTIONS}>
+            {(item) => (
+              <button
+                type="button"
+                class={`relative px-3 py-3.5 my-1 cursor-pointer flex items-center gap-3 rounded-lg transition-all duration-300 ease-[cubic-bezier(0.4,0,0.2,1)] group overflow-hidden text-left ${
+                  activeSection() === item.id
+                    ? 'bg-pri-10 text-[rgb(var(--text-base-rgb))]'
+                    : 'bg-transparent text-[rgba(var(--text-base-rgb),0.65)] hover:bg-pri-10 hover:text-[rgb(var(--text-base-rgb))] hover:pl-4'
+                }`}
+                onClick={() => setActiveSection(item.id)}
+              >
+                <span
+                  class={`flex items-center justify-center w-5 h-5 transition-colors duration-300 ${
+                    activeSection() === item.id
+                      ? 'text-pri'
+                      : 'text-[rgba(var(--text-base-rgb),0.4)] group-hover:text-[rgb(var(--text-base-rgb))]'
+                  }`}
                 >
-                  <span
-                    class={`absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-3/5 bg-pri rounded-r-sm transition-transform duration-300
-                                        ${isActive(item.path) ? 'scale-y-100' : 'scale-y-0 group-hover:scale-y-50'}`}
-                  />
-                  <span
-                    class={`flex items-center justify-center w-5 h-5 transition-colors duration-300 ${isActive(item.path) ? 'text-pri' : 'text-[rgba(var(--text-base-rgb),0.4)] group-hover:text-white'}`}
-                  >
-                    {item.icon}
-                  </span>
-                  <span class="text-sm font-medium leading-none">{item.label}</span>
-                </A>
-              )}
-            </For>
-          </div>
+                  {item.icon()}
+                </span>
+                <span class="text-sm font-medium leading-none">{t(item.labelKey)}</span>
+              </button>
+            )}
+          </For>
         </div>
-      </Show>
+      </div>
 
-      {/* Main content area */}
-      <Transition name="subpage-fade">
-        <div
-          class="flex-1 overflow-y-auto overflow-x-hidden min-w-0"
-          {...({ key: location.pathname } as any)}
-        >
-          {props.children}
-        </div>
-      </Transition>
+      {/* One subpage at a time */}
+      <div ref={contentRef} class="flex-1 overflow-y-auto overflow-x-hidden min-w-0">
+        {active().content()}
+      </div>
+
+      {/* Provider configuration (was /settings/provider/:id) */}
+      <Show when={openProviderId()}>
+        <Portal>
+          <div
+            class="fixed inset-0 z-[1500] bg-black/25 flex items-center justify-center p-6"
+            onClick={() => setOpenProviderId(null)}
+          >
+            <div
+              class="w-[min(1100px,94vw)] h-[88vh] rounded-xl overflow-hidden"
+              style={{
+                background: 'var(--dialog-bg)',
+                'backdrop-filter': 'var(--popup-blur)',
+                border: '1px solid var(--border-dim)',
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <ProviderDetail
+                providerId={openProviderId()!}
+                onClose={() => setOpenProviderId(null)}
+              />
+            </div>
+          </div>
+        </Portal>
+      </Show>
     </div>
   );
 };

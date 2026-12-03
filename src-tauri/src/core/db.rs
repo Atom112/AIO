@@ -313,6 +313,71 @@ fn m_messages_ttft(c: &Connection) -> Result<(), String> {
     add_column_if_missing(c, "messages", "ttft_ms", "INTEGER")
 }
 
+/// v20: cloud sync ledger.
+///
+/// `cloud_account` holds the single workspace binding of this installation (one row,
+/// `id = 1`); `cloud_sync_state` records the server version/seq per row; `cloud_outbox`
+/// is the durable change queue. The `cloud_version` columns are the compare-and-swap
+/// baseline sent with every push, and `messages.cloud_seq` keeps the server's per-thread
+/// ordering visible locally. `attachments.cloud_id` stores the server attachment id so a
+/// message can only be pushed once every referenced file has been uploaded.
+///
+/// Every statement is idempotent: legacy databases may have partially applied migrations.
+fn m_cloud_sync(c: &Connection) -> Result<(), String> {
+    c.execute_batch(
+        "CREATE TABLE IF NOT EXISTS cloud_account (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        server_url TEXT NOT NULL,
+        workspace_id TEXT NOT NULL,
+        user_id TEXT NOT NULL,
+        user_login TEXT NOT NULL,
+        device_id TEXT NOT NULL,
+        last_cursor TEXT,
+        created_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS cloud_sync_state (
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        remote_version INTEGER,
+        remote_seq INTEGER,
+        synced_at TEXT,
+        PRIMARY KEY(entity_type, entity_id)
+    );
+    CREATE TABLE IF NOT EXISTS cloud_outbox (
+        entity_type TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        op TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        base_version INTEGER,
+        local_order TEXT,
+        priority INTEGER NOT NULL DEFAULT 1,
+        enqueued_at TEXT NOT NULL,
+        attempts INTEGER NOT NULL DEFAULT 0,
+        last_error TEXT,
+        PRIMARY KEY(entity_type, entity_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_cloud_outbox_order
+        ON cloud_outbox(priority, local_order, enqueued_at);",
+    )
+    .map_err(|e| e.to_string())?;
+    add_column_if_missing(
+        c,
+        "assistants",
+        "cloud_version",
+        "INTEGER NOT NULL DEFAULT 0",
+    )?;
+    add_column_if_missing(c, "topics", "cloud_version", "INTEGER NOT NULL DEFAULT 0")?;
+    add_column_if_missing(c, "messages", "cloud_seq", "INTEGER")?;
+    add_column_if_missing(c, "messages", "cloud_version", "INTEGER NOT NULL DEFAULT 0")?;
+    add_column_if_missing(c, "attachments", "cloud_id", "TEXT")?;
+    c.execute_batch(
+        "CREATE INDEX IF NOT EXISTS idx_messages_cloud_seq ON messages(topic_id, cloud_seq);
+         CREATE UNIQUE INDEX IF NOT EXISTS idx_attachments_cloud_id ON attachments(cloud_id);",
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 /// v18: harness workbench tables (CLI-agent GUI compatibility layer).
 fn m_harness_tables(c: &Connection) -> Result<(), String> {
     c.execute_batch(
@@ -449,4 +514,150 @@ pub(crate) const CHAT_DB_MIGRATIONS: &[Migration] = &[
         name: "messages.ttft_ms",
         run: m_messages_ttft,
     },
+    Migration {
+        version: 20,
+        name: "cloud 同步账本（账号/待同步队列/版本号）",
+        run: m_cloud_sync,
+    },
+    Migration {
+        version: 21,
+        name: "topics.visibility / owner_user_id",
+        run: m_topics_visibility,
+    },
+    Migration {
+        version: 22,
+        name: "micro-app install bookkeeping（安装/授权/审计元数据）",
+        run: m_micro_apps,
+    },
+    Migration {
+        version: 23,
+        name: "installed_apps.disabled_reason（注册表撤销说明）",
+        run: m_apps_disabled_reason,
+    },
 ];
+
+/// v23: why an app is disabled (registry revocation). Nullable on purpose: local installs
+/// and user-disabled apps have no registry note.
+fn m_apps_disabled_reason(c: &Connection) -> Result<(), String> {
+    add_column_if_missing(c, "installed_apps", "disabled_reason", "TEXT")
+}
+
+/// v22: micro-app bookkeeping.
+///
+/// Only *installation metadata* lives in the main database: which app is installed, which
+/// capabilities the user granted, and an audit trail of bridge calls. App content is stored
+/// in the separate `apps.db` (see `commands::apps::store`), so the main database never holds
+/// third-party data and backup/export/sync cannot leak it.
+fn m_micro_apps(c: &Connection) -> Result<(), String> {
+    c.execute_batch(
+        "CREATE TABLE IF NOT EXISTS installed_apps (
+            id TEXT PRIMARY KEY,
+            version TEXT NOT NULL,
+            name_json TEXT NOT NULL,
+            manifest_json TEXT NOT NULL,
+            capabilities_json TEXT NOT NULL,
+            ui_mode TEXT NOT NULL,
+            enabled INTEGER NOT NULL DEFAULT 1,
+            source TEXT NOT NULL,
+            digest TEXT NOT NULL,
+            installed_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS app_grants (
+            app_id TEXT NOT NULL,
+            capability TEXT NOT NULL,
+            granted_at INTEGER NOT NULL,
+            PRIMARY KEY (app_id, capability)
+        );
+        CREATE TABLE IF NOT EXISTS app_audit (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            app_id TEXT NOT NULL,
+            capability TEXT NOT NULL,
+            method TEXT NOT NULL,
+            ok INTEGER NOT NULL,
+            at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS app_audit_app_idx ON app_audit(app_id, at);",
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// v21: conversation visibility for the team workspace.
+///
+/// New conversations default to private (never uploaded). Rows that existed before
+/// this column was introduced were already mirrored to the workspace, so they keep
+/// `workspace` visibility instead of being silently unshared.
+fn m_topics_visibility(c: &Connection) -> Result<(), String> {
+    let had_column: i32 = c
+        .query_row(
+            "SELECT COUNT(*) FROM pragma_table_info('topics') WHERE name='visibility'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(0);
+    add_column_if_missing(c, "topics", "visibility", "TEXT NOT NULL DEFAULT 'private'")?;
+    add_column_if_missing(c, "topics", "owner_user_id", "TEXT")?;
+    if had_column == 0 {
+        c.execute("UPDATE topics SET visibility = 'workspace'", [])
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod cloud_migration_tests {
+    use super::*;
+
+    fn has_table(conn: &Connection, table: &str) -> bool {
+        conn.query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = ?1",
+            [table],
+            |row| row.get::<_, i64>(0),
+        )
+        .map(|n| n > 0)
+        .unwrap_or(false)
+    }
+
+    fn has_column(conn: &Connection, table: &str, column: &str) -> bool {
+        let sql = format!("PRAGMA table_info({table})");
+        let mut stmt = conn.prepare(&sql).expect("prepare table_info");
+        let names = stmt
+            .query_map([], |row| row.get::<_, String>(1))
+            .expect("query table_info")
+            .filter_map(Result::ok)
+            .collect::<Vec<_>>();
+        names.iter().any(|name| name == column)
+    }
+
+    /// v20 must be idempotent: legacy databases may have partially applied migrations,
+    /// so the runner can execute it again without error.
+    #[test]
+    fn cloud_sync_migration_is_idempotent() {
+        let conn = Connection::open_in_memory().expect("open in-memory db");
+        conn.execute_batch(
+            "CREATE TABLE assistants (id TEXT PRIMARY KEY, name TEXT NOT NULL, prompt TEXT);
+             CREATE TABLE topics (id TEXT PRIMARY KEY, assistant_id TEXT NOT NULL, name TEXT NOT NULL);
+             CREATE TABLE messages (id TEXT PRIMARY KEY, topic_id TEXT NOT NULL, role TEXT NOT NULL, content TEXT NOT NULL);
+             CREATE TABLE attachments (id TEXT PRIMARY KEY, sha256 TEXT NOT NULL);",
+        )
+        .expect("create baseline tables");
+
+        m_cloud_sync(&conn).expect("first apply");
+        m_cloud_sync(&conn).expect("second apply must be a no-op");
+
+        for table in ["cloud_account", "cloud_sync_state", "cloud_outbox"] {
+            assert!(has_table(&conn, table), "{table} must exist");
+        }
+        for (table, column) in [
+            ("assistants", "cloud_version"),
+            ("topics", "cloud_version"),
+            ("messages", "cloud_version"),
+            ("messages", "cloud_seq"),
+            ("attachments", "cloud_id"),
+        ] {
+            assert!(
+                has_column(&conn, table, column),
+                "{table}.{column} must exist"
+            );
+        }
+    }
+}

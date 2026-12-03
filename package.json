@@ -15,11 +15,12 @@
     "check:i18n": "node scripts/check-i18n.mjs",
     "check:docs": "node scripts/check-doc-links.mjs",
     "check:gates": "node scripts/check-gates.mjs",
-    "check:frontend": "npm run check:i18n && npm run check:docs && npm run check:gates && prettier . --check && npm run lint && npm run typecheck && npm run test:unit && npm run build",
+    "check:frontend": "npm run check:i18n && npm run check:docs && npm run check:gates && npm run check:apps && prettier . --check && npm run lint && npm run typecheck && npm run test:unit && npm run build",
     "check:rust": "cargo +1.97.1 fmt --check --manifest-path src-tauri/Cargo.toml && cargo +1.97.1 clippy --all-targets --manifest-path src-tauri/Cargo.toml -- -D warnings && cargo +1.97.1 test --manifest-path src-tauri/Cargo.toml",
     "verify": "npm run check:frontend && npm run check:rust",
     "serve": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "check:apps": "node scripts/check-app-bundle.mjs"
   },
   "license": "Apache-2.0",
   "engines": {
@@ -40,6 +41,7 @@
     "jspdf": "^4.2.1",
     "marked": "^18.0.5",
     "marked-highlight": "^2.2.4",
+    "mermaid": "^12.2.0",
     "solid-js": "^1.9.13",
     "solid-motionone": "^1.0.4",
     "solid-transition-group": "^0.3.0"

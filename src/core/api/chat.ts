@@ -186,6 +186,19 @@ export interface RunAgentTurnArgs extends LlmCredentials {
   reasoningLevel?: string;
   /** Resume the checkpoint of the given turn (continue after a crash); omitted = a normal new turn */
   resumeTurnId?: string;
+  /**
+   * Turn-scoped approval guard. A collaboration guest prompt arrives with
+   * `askAll: true` so every tool call of that turn needs the host's approval
+   * (tighten-only: Deny stays Deny); ordinary turns omit it.
+   */
+  approvalPolicy?: TurnApprovalPolicy;
+}
+
+/** Guest-turn approval guard (mirrors `core::permission::TurnApprovalPolicy`). */
+export interface TurnApprovalPolicy {
+  askAll: boolean;
+  /** Attribution prepended to every approval bubble of the turn, e.g. `[协作] B: `. */
+  reasonPrefix?: string;
 }
 
 /** Start one autonomous agent-loop turn (progress reported via the llm-* event series). */

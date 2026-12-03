@@ -96,7 +96,7 @@ export async function handleSlashPromptMessage(
     await appendMessage(topicId, newUserMsg);
   } catch (err) {
     console.error('[chat] save message failed:', err);
-    alert(t('error.save'));
+    alert(`${t('error.save')}\n${err}`);
     return;
   }
 

@@ -127,7 +127,7 @@ const HarnessToolStructuredForm: Component<HarnessToolStructuredFormProps> = (pr
         <Show when={keys().length > 20}>
           <div class="px-3 pb-1 pt-2">
             <input
-              class="w-full rounded-lg bg-black/20 border border-[var(--border-dim)] px-3 py-1.5 text-xs text-white placeholder:text-white/25 outline-none focus:border-pri-50 transition-colors"
+              class="w-full rounded-lg bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.25)] outline-none focus:border-pri-50 transition-colors"
               placeholder={t('harness.key.filterPlaceholder')}
               value={filter()}
               onInput={(e) => setFilter(e.currentTarget.value)}
@@ -150,7 +150,7 @@ const HarnessToolStructuredForm: Component<HarnessToolStructuredFormProps> = (pr
                   class="shrink-0"
                 />
                 <span class="flex-1 text-left truncate">{group}</span>
-                <span class="text-[10px] font-medium normal-case tracking-normal text-white/25 shrink-0">
+                <span class="text-[10px] font-medium normal-case tracking-normal text-[rgba(var(--text-base-rgb),0.25)] shrink-0">
                   {groupKeys.length}
                 </span>
               </button>
@@ -165,7 +165,9 @@ const HarnessToolStructuredForm: Component<HarnessToolStructuredFormProps> = (pr
           )}
         </For>
         <Show when={groups().length === 0}>
-          <div class="px-3 py-3 text-xs text-white/30">{t('harness.key.noMatches')}</div>
+          <div class="px-3 py-3 text-xs text-[rgba(var(--text-base-rgb),0.3)]">
+            {t('harness.key.noMatches')}
+          </div>
         </Show>
 
         <Show when={error()}>
@@ -187,7 +189,7 @@ const KeyRow: Component<{
     <div class={rowClass}>
       {/* Label (omp catalog: description tooltip from the tool itself) */}
       <div
-        class="w-[150px] shrink-0 text-xs text-white/60 truncate"
+        class="w-[150px] shrink-0 text-xs text-[rgba(var(--text-base-rgb),0.6)] truncate"
         title={k().description ?? k().key}
       >
         {labelFor(k())}
@@ -251,7 +253,7 @@ const KeyRow: Component<{
       {/* Unset (revert to tool default) — only when a value is set. */}
       <Show when={scalar(k().value) !== undefined && scalar(k().value) !== null}>
         <button
-          class="text-white/25 hover:text-white/70 transition-colors cursor-pointer border-none bg-transparent p-1 shrink-0"
+          class="text-[rgba(var(--text-base-rgb),0.25)] hover:text-[rgba(var(--text-base-rgb),0.7)] transition-colors cursor-pointer border-none bg-transparent p-1 shrink-0"
           title={t('harness.key.restoreDefault')}
           onClick={() => props.onApply(null)}
         >
@@ -278,7 +280,7 @@ const TextEditor: Component<{
   };
   return (
     <input
-      class="flex-1 min-w-[160px] max-w-[320px] rounded-lg bg-black/20 border border-[var(--border-dim)] px-3 py-1.5 text-xs text-white placeholder:text-white/25 outline-none focus:border-pri-50 transition-colors"
+      class="flex-1 min-w-[160px] max-w-[320px] rounded-lg bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.25)] outline-none focus:border-pri-50 transition-colors"
       placeholder={t('harness.key.unset')}
       disabled={props.busy}
       value={shown()}
@@ -316,7 +318,7 @@ const NumberEditor: Component<{
   return (
     <input
       type="number"
-      class="w-[120px] rounded-lg bg-black/20 border border-[var(--border-dim)] px-3 py-1.5 text-xs text-white placeholder:text-white/25 outline-none focus:border-pri-50 transition-colors"
+      class="w-[120px] rounded-lg bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.25)] outline-none focus:border-pri-50 transition-colors"
       placeholder={t('harness.key.unset')}
       disabled={props.busy}
       value={shown()}
@@ -353,10 +355,10 @@ const StringListEditor: Component<{
       <div class="flex flex-wrap gap-1.5">
         <For each={items()}>
           {(item) => (
-            <span class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-mono border border-white/10 bg-white/[0.04] text-white/70">
+            <span class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-mono border border-[rgba(var(--border-rgb),0.1)] bg-[rgba(var(--overlay-rgb),0.04)] text-[rgba(var(--text-base-rgb),0.7)]">
               <span class="max-w-[260px] truncate">{item}</span>
               <button
-                class="text-white/30 hover:text-danger transition-colors cursor-pointer border-none bg-transparent p-0 flex items-center"
+                class="text-[rgba(var(--text-base-rgb),0.3)] hover:text-danger transition-colors cursor-pointer border-none bg-transparent p-0 flex items-center"
                 disabled={props.busy}
                 onClick={() => remove(item)}
               >
@@ -368,7 +370,7 @@ const StringListEditor: Component<{
       </div>
       <div class="flex items-center gap-1.5">
         <input
-          class="flex-1 min-w-[140px] max-w-[320px] rounded-lg bg-black/20 border border-[var(--border-dim)] px-3 py-1.5 text-xs text-white placeholder:text-white/25 outline-none focus:border-pri-50 transition-colors font-mono"
+          class="flex-1 min-w-[140px] max-w-[320px] rounded-lg bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.25)] outline-none focus:border-pri-50 transition-colors font-mono"
           placeholder={t('harness.key.rulePlaceholder')}
           disabled={props.busy}
           value={draft()}
@@ -416,7 +418,7 @@ const KeyValueEditor: Component<{
           return (
             <div class="flex items-center gap-1.5">
               <input
-                class="w-[38%] rounded-lg bg-black/20 border border-[var(--border-dim)] px-3 py-1.5 text-xs text-white placeholder:text-white/25 outline-none focus:border-pri-50 transition-colors font-mono"
+                class="w-[38%] rounded-lg bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.25)] outline-none focus:border-pri-50 transition-colors font-mono"
                 placeholder={t('harness.key.kvKey')}
                 value={name()}
                 onInput={(e) => {
@@ -427,7 +429,7 @@ const KeyValueEditor: Component<{
                 }}
               />
               <input
-                class="flex-1 rounded-lg bg-black/20 border border-[var(--border-dim)] px-3 py-1.5 text-xs text-white placeholder:text-white/25 outline-none focus:border-pri-50 transition-colors font-mono"
+                class="flex-1 rounded-lg bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.25)] outline-none focus:border-pri-50 transition-colors font-mono"
                 placeholder={t('harness.key.kvValue')}
                 value={val()}
                 onInput={(e) => {
@@ -438,7 +440,7 @@ const KeyValueEditor: Component<{
                 }}
               />
               <button
-                class="text-white/30 hover:text-danger transition-colors cursor-pointer border-none bg-transparent p-1 flex items-center"
+                class="text-[rgba(var(--text-base-rgb),0.3)] hover:text-danger transition-colors cursor-pointer border-none bg-transparent p-1 flex items-center"
                 onClick={() => {
                   setRows((prev) => prev.filter((_, j) => j !== i()));
                   setDirty(true);

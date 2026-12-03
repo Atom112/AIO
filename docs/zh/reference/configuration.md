@@ -39,6 +39,7 @@ AIO 使用 Tauri 提供的应用数据目录和系统配置目录，应用标识
 | `memoryMaxFacts`              | 每项目活跃事实上限，默认 `2000`                                                                                                                                                                                                                               |
 | `memoryInjectionBudgetTokens` | 记忆注入系统提示词的 token 预算，默认 `3000`                                                                                                                                                                                                                  |
 | `autoStartEnabled`            | 是否随系统启动，默认 `false`                                                                                                                                                                                                                                  |
+| `closeBehavior`               | 窗口关闭按钮行为：`exit`（关闭应用，默认）或 `tray`（最小化到系统托盘，应用驻留后台；托盘左键单击恢复主窗口，右键菜单提供「显示主页面/关闭 AIO」。Linux 需要系统提供 StatusNotifier 托盘宿主，左键菜单行为不支持）                                            |
 
 后端 `AppConfig` 还包含以下运行字段（均随 `config.json` 序列化持久化，无设置界面的字段只能手工编辑该文件修改）：
 
@@ -84,7 +85,7 @@ Provider API Key 和 MCP 环境变量/请求头中的密钥优先写入系统凭
 | 键或类别                         | 内容                  |
 | -------------------------------- | --------------------- |
 | `aio-shortcut-bindings`          | 自定义快捷键          |
-| `theme-color`                    | 主题色                |
+| `aio-theme-palettes-v1`          | 深/浅模式配色方案选择 |
 | `chat-reasoning-level`           | 推理强度              |
 | `chat-web-search`                | 联网搜索开关          |
 | `aio-last-agent-project-id`      | 最近使用的 Agent 项目 |

@@ -8,6 +8,11 @@
 //! JSON 之 SHA-256。仓库内容一旦变更（换 command / args / env / url /
 //! headers），指纹不匹配即自动失效，需重新确认。`BTreeMap` 的有序性保证
 //! env/headers 键顺序变化不产生不同指纹。
+//!
+//! 2026-12 起同一存储还承载 `.aio/permissions.json` 的整文件确认（`permissions`
+//! 键空间：规范化项目路径 → 规则内容指纹）。仓库自带的 Allow 规则须经一次性
+//! 主机确认后才参与权限判定；Deny（及 Ask）规则始终立即生效——仓库只能收紧，
+//! 不能放宽。两个键空间同文件不同 map，互不影响。
 
 use crate::core::fs_util;
 use crate::core::models::McpServerConfig;
@@ -26,6 +31,10 @@ struct TrustFile {
     /// 规范化项目路径 → (server_id → 配置指纹)
     #[serde(default)]
     entries: BTreeMap<String, BTreeMap<String, String>>,
+    /// 规范化项目路径 → `.aio/permissions.json` 规则指纹（整文件一次性确认；
+    /// 规则内容变更即指纹失配，自动回到待确认）
+    #[serde(default)]
+    permissions: BTreeMap<String, String>,
 }
 
 /// 计算项目级服务器配置的指纹：只覆盖决定“执行什么 / 连哪里”的字段
@@ -128,6 +137,34 @@ impl McpTrustStore {
         }
         self.save(&file)
     }
+
+    /// 该项目的 `.aio/permissions.json` 是否已获主机确认（指纹必须完全一致；
+    /// 规则内容变更自动失效）。与 server 信任同存储、不同键空间。
+    pub fn is_permissions_trusted(&self, project_path: &str, fingerprint: &str) -> bool {
+        let key = normalize_project_key(project_path);
+        self.load()
+            .permissions
+            .get(&key)
+            .is_some_and(|fp| fp == fingerprint)
+    }
+
+    /// 记录项目 `.aio/permissions.json` 的确认指纹（原子写；读-改-写全程持进程锁，
+    /// 防并发丢更新）。仓库文件永远不会走这条路径——只有主机确认命令与主机授权
+    /// 的重写（审批「始终允许」）会。
+    pub fn set_permissions_trusted(
+        &self,
+        project_path: &str,
+        fingerprint: &str,
+    ) -> Result<(), String> {
+        let _guard = trust_write_mutex()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let key = normalize_project_key(project_path);
+        let mut file = self.load();
+        file.version = 1;
+        file.permissions.insert(key, fingerprint.to_string());
+        self.save(&file)
+    }
 }
 
 #[cfg(test)]
@@ -228,6 +265,40 @@ mod tests {
         store
             .remove_trust("/never-existed", "x")
             .expect("未知项目应 no-op");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn permissions_trust_round_trip_and_content_change_revokes() {
+        let (store, dir) = temp_store("perm-roundtrip");
+        assert!(!store.is_permissions_trusted("/proj", "fp1"));
+        store
+            .set_permissions_trusted("/proj", "fp1")
+            .expect("写入 permissions 信任失败");
+        assert!(store.is_permissions_trusted("/proj", "fp1"));
+        // 规则内容变更（新指纹）→ 自动失效；不同项目互不影响
+        assert!(!store.is_permissions_trusted("/proj", "fp2"));
+        assert!(!store.is_permissions_trusted("/other", "fp1"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn permissions_trust_is_independent_of_server_entries() {
+        let (store, dir) = temp_store("perm-independence");
+        store
+            .set_trusted("/proj", "srv", "srv-fp")
+            .expect("写入 server 信任失败");
+        store
+            .set_permissions_trusted("/proj", "perm-fp")
+            .expect("写入 permissions 信任失败");
+        assert!(store.is_trusted("/proj", "srv", "srv-fp"));
+        assert!(store.is_permissions_trusted("/proj", "perm-fp"));
+        // 删除 server 信任条目不影响 permissions 确认（不同键空间）
+        store
+            .remove_trust("/proj", "srv")
+            .expect("删除 server 信任失败");
+        assert!(!store.is_trusted("/proj", "srv", "srv-fp"));
+        assert!(store.is_permissions_trusted("/proj", "perm-fp"));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

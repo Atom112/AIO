@@ -1,3 +1,8 @@
+import {
+  getProjectPermissionsStatus,
+  confirmProjectPermissions,
+  type ProjectPermissionsStatus,
+} from '../../../core/api/project';
 import { Component, createSignal, createEffect, For, Show } from 'solid-js';
 import {
   datas,
@@ -44,7 +49,10 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
   const [memoryStatus, setMemoryStatus] = createSignal<MemoryStatus | null>(null);
   const [showPanel, setShowPanel] = createSignal(false);
 
-  /** Refresh project memory status when the modal opens */
+  const [permStatus, setPermStatus] = createSignal<ProjectPermissionsStatus | null>(null);
+  const [showPermRules, setShowPermRules] = createSignal(false);
+  const [permConfirming, setPermConfirming] = createSignal(false);
+
   createEffect(() => {
     if (props.assistantId && props.projectId) {
       void memoryGetStatus(props.projectId)
@@ -54,6 +62,10 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
       // 打开面板时重读，避免依赖各处都记得 setSkills 的隐式约定（陈旧 store 曾导致
       // 「商店已下载、项目设置面板却显示未配置」）
       void initSkills(props.projectId);
+      // 仓库自带的权限规则：面板打开时刷新确认状态
+      void getProjectPermissionsStatus(props.projectId)
+        .then(setPermStatus)
+        .catch(() => setPermStatus(null));
     }
   });
 
@@ -80,7 +92,22 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
     }
   };
 
-  /** The assistant being edited (reactive) */
+  /** Confirm the repo-shipped permissions.json (records the fingerprint out-of-repo). */
+  const confirmProjectPermissionsRules = async () => {
+    const pid = props.projectId;
+    if (!pid || permConfirming()) return;
+    setPermConfirming(true);
+    try {
+      await confirmProjectPermissions(pid);
+      const st = await getProjectPermissionsStatus(pid);
+      setPermStatus(st);
+    } catch (err) {
+      console.warn('Failed to confirm project permissions:', err);
+    } finally {
+      setPermConfirming(false);
+    }
+  };
+
   const asst = () =>
     datas.assistants.find((a: any) => a.id === props.assistantId) as
       | {
@@ -597,6 +624,67 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
             </div>
           </div>
 
+          {/* Repo-shipped permission rules confirmation (security gate) */}
+          <Show when={permStatus()?.hasRules && !permStatus()!.confirmed}>
+            <div class="flex flex-col gap-1.5">
+              <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold">
+                {t('project.permissions.title')}
+              </label>
+              <div class="flex flex-col gap-2 rounded-lg border border-[var(--border-dim)] p-2.5">
+                <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
+                  {t('project.permissions.pending', {
+                    count: String(permStatus()!.pendingAllowRules.length),
+                  })}
+                </div>
+                <button class={btnSecondarySm} onClick={() => setShowPermRules((v) => !v)}>
+                  {showPermRules()
+                    ? t('project.permissions.hideRules')
+                    : t('project.permissions.viewRules')}
+                </button>
+                <Show when={showPermRules()}>
+                  <ul class="m-0 p-0 flex flex-col gap-1.5 list-none max-h-[180px] overflow-y-auto">
+                    <For each={permStatus()!.pendingAllowRules}>
+                      {(rule) => (
+                        <li
+                          class="text-[11px] rounded-md px-2 py-1.5 flex flex-col gap-0.5"
+                          style={{
+                            background: 'rgba(var(--text-base-rgb),0.04)',
+                            color: 'rgba(var(--text-base-rgb),0.65)',
+                          }}
+                        >
+                          <span class="font-medium">
+                            {rule.toolPattern} → {rule.action}
+                            {rule.commandPrefix ? ` (${rule.commandPrefix})` : ''}
+                            {rule.pathPattern ? ` (${rule.pathPattern})` : ''}
+                          </span>
+                          <span style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}>
+                            {t('project.permissions.ruleMeta', {
+                              priority: String(rule.priority),
+                              modes:
+                                rule.modes.length === 0
+                                  ? t('project.permissions.allModes')
+                                  : rule.modes.join(', '),
+                            })}
+                          </span>
+                        </li>
+                      )}
+                    </For>
+                  </ul>
+                </Show>
+                <div class="flex justify-end">
+                  <button
+                    class={btnSecondarySm}
+                    disabled={permConfirming()}
+                    onClick={() => void confirmProjectPermissionsRules()}
+                  >
+                    {permConfirming()
+                      ? t('project.permissions.confirming')
+                      : t('project.permissions.confirm')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </Show>
           <div class="flex justify-end gap-3">
             <button onClick={handleClose} class={btnSecondary}>
               {t('common.close')}

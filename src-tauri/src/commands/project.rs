@@ -6,9 +6,11 @@
 use crate::core::models::{AgentMode, Project, ProjectsFile};
 use crate::core::state::DbState;
 use crate::utils::file_tools::strip_windows_extended_prefix;
+use serde::Serialize;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
+use crate::core::permission::{PermissionAction, PermissionRule};
 use crate::ierr;
 
 const AIO_DIR: &str = ".aio";
@@ -414,6 +416,98 @@ pub fn project_skills_path(project_path: &str) -> PathBuf {
     PathBuf::from(project_path)
         .join(AIO_DIR)
         .join("skills.json")
+}
+
+/// Pending-confirmation view of the project's repo-shipped `.aio/permissions.json`:
+/// the rules a host confirmation would activate. `confirmed` mirrors the trust
+/// store; `pendingAllowRules` counts Allow rules excluded until then. Deny/Ask
+/// rules always apply and are not part of the confirmation surface.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectPermissionsStatus {
+    /// The file ships rules at all (absent → nothing to confirm).
+    pub has_rules: bool,
+    /// The file's fingerprint is recorded in the out-of-repo trust store.
+    pub confirmed: bool,
+    /// Allow rules excluded from evaluation until the host confirms.
+    pub pending_allow_rules: Vec<PermissionRule>,
+    /// Deny/Ask rules active regardless of confirmation (read-only view).
+    pub active_restrictions: Vec<PermissionRule>,
+}
+
+/// Resolve a project id to its root path (mirrors the mcp.rs helper; project
+/// commands live here).
+fn resolve_project_path_project(app: &AppHandle, project_id: &str) -> Result<String, String> {
+    crate::utils::project_index::project_path(app, project_id)
+}
+
+/// Report the project's repo-shipped permission rules and whether their Allow
+/// rules are host-confirmed (the frontend renders the confirmation row from this).
+///
+/// # Parameters
+/// - `project_id` — project ID
+#[tauri::command]
+pub fn get_project_permissions_status(
+    app: AppHandle,
+    project_id: String,
+) -> Result<ProjectPermissionsStatus, String> {
+    let project_path = resolve_project_path_project(&app, &project_id)?;
+    let gated = crate::core::permission::load_permissions(Some(&project_path));
+    let ungated = crate::core::permission::load_permissions_ungated(Some(&project_path));
+    // No file / no rules → nothing to confirm (both loads return empty).
+    if ungated.rules.is_empty() {
+        return Ok(ProjectPermissionsStatus {
+            has_rules: false,
+            confirmed: false,
+            pending_allow_rules: Vec::new(),
+            active_restrictions: Vec::new(),
+        });
+    }
+    // Confirmed ⇔ the gated read kept every Allow rule (the gate is a no-op then).
+    let confirmed = ungated
+        .rules
+        .iter()
+        .filter(|r| r.action == PermissionAction::Allow)
+        .count()
+        == gated
+            .rules
+            .iter()
+            .filter(|r| r.action == PermissionAction::Allow)
+            .count();
+    Ok(ProjectPermissionsStatus {
+        has_rules: true,
+        confirmed,
+        pending_allow_rules: ungated
+            .rules
+            .iter()
+            .filter(|r| r.action == PermissionAction::Allow)
+            .cloned()
+            .collect(),
+        active_restrictions: ungated
+            .rules
+            .iter()
+            .filter(|r| r.action != PermissionAction::Allow)
+            .cloned()
+            .collect(),
+    })
+}
+
+/// Confirm the project's repo-shipped `.aio/permissions.json` (records the
+/// current rules fingerprint in the out-of-repo trust store — a later repo
+/// change revokes it). Mirrors `trust_project_mcp_server`'s shape.
+///
+/// # Parameters
+/// - `project_id` — project ID
+///
+/// # Returns
+/// The now-active rules (Allow rules included).
+#[tauri::command]
+pub fn confirm_project_permissions(
+    app: AppHandle,
+    project_id: String,
+) -> Result<Vec<PermissionRule>, String> {
+    let project_path = resolve_project_path_project(&app, &project_id)?;
+    crate::core::permission::confirm_permissions_rules(&project_path)
 }
 
 #[cfg(test)]

@@ -137,7 +137,10 @@ pub fn run() {
             }
             // Local model download/load needs the app data dir (injected process-wide for static load paths without an AppHandle)
             if let Ok(dir) = app.path().app_data_dir() {
-                crate::plugins::rerank::local_onnx::init_app_data_dir(dir);
+                crate::plugins::rerank::local_onnx::init_app_data_dir(dir.clone());
+                // Permission-rule trust store lives in app data too (mcp-trust.json;
+                // core code runs without an AppHandle — same injection pattern)
+                crate::core::permission::init_permissions_trust_dir(dir);
             }
             // Daily background consolidation (sleep-time consolidation): first run 2 minutes after startup, then every 24h;
             // per project, fully async in the background, never blocking the main interaction
@@ -250,6 +253,8 @@ pub fn run() {
             commands::project::open_project_directory,
             commands::project::get_project_by_path,
             commands::project::validate_project_path,
+            commands::project::get_project_permissions_status,
+            commands::project::confirm_project_permissions,
             commands::git::get_git_branch,
             commands::git::list_git_branches,
             commands::git::switch_git_branch,

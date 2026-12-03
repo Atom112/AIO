@@ -348,20 +348,35 @@ fn search_code_db(
             }
         }
         if !used_vec0 {
+            // P3（性能杂项·代码检索）: brute-force fallback scores rows STREAMING — the
+            // same shape as the facts-store vector_search fallback (store/search.rs):
+            // the historic path materialized every decoded embedding first
+            // (Vec<(String, Vec<f32>)>: n id clones + n heap vectors, ~15MB at 10k
+            // chunks) before scoring. Decoding and scoring per row keeps each vector
+            // scoped; the sort below matches brute_force_topk exactly (stable
+            // descending over the same row order), so results are identical.
             if let Ok(mut stmt) =
                 conn.prepare("SELECT id, embedding FROM code_chunks WHERE embedding IS NOT NULL")
             {
                 if let Ok(rows) = stmt.query_map([], |r| {
                     Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?))
                 }) {
-                    let decoded: Vec<(String, Vec<f32>)> = rows
-                        .collect_rows("code")
-                        .into_iter()
-                        .map(|(id, b)| (id, crate::services::memory::vector::bytes_to_f32(&b)))
-                        .collect();
-                    let top =
-                        crate::services::memory::vector::brute_force_topk(&decoded, qv, k * 2);
-                    for (i, (id, _)) in top.iter().enumerate() {
+                    let mut scored: Vec<(String, f32)> = Vec::new();
+                    for r in rows {
+                        match r {
+                            Ok((id, bytes)) => {
+                                let v = crate::services::memory::vector::bytes_to_f32(&bytes);
+                                scored.push((id, crate::services::memory::vector::cosine(qv, &v)));
+                            }
+                            Err(e) => {
+                                tracing::warn!("[memory:code] 行读取失败（已跳过）: {e}")
+                            }
+                        }
+                    }
+                    scored
+                        .sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+                    scored.truncate(k * 2);
+                    for (i, (id, _)) in scored.iter().enumerate() {
                         vec_ranks.insert(id.clone(), i);
                     }
                 }

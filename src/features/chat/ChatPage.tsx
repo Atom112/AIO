@@ -128,7 +128,9 @@ import SidePanelShell from './components/SidePanelShell';
 import SidePanelTabs from './components/SidePanelTabs';
 import DiffPanel from './components/DiffPanel';
 import { Portal } from 'solid-js/web';
-import ShareModal from './components/ShareModal';
+// ShareModal pulls jspdf + html-to-image (hundreds of KB) for a rarely-used modal;
+// lazy keeps them off the chat route's critical bundle.
+const ShareModal = lazy(() => import('./components/ShareModal'));
 import ProblemsPanel from './components/ProblemsPanel';
 
 // getModelContextWindow (and the turn-finalization effects checkAndRename /
@@ -1142,12 +1144,14 @@ const ChatPage: Component = () => {
       </Show>
 
       <Portal>
-        <ShareModal
-          open={showShareModal()}
-          onClose={closeShareModal}
-          topic={shareTopic()}
-          selectedMessageIds={selectedMessageIds().size > 0 ? selectedMessageIds() : undefined}
-        />
+        <Suspense>
+          <ShareModal
+            open={showShareModal()}
+            onClose={closeShareModal}
+            topic={shareTopic()}
+            selectedMessageIds={selectedMessageIds().size > 0 ? selectedMessageIds() : undefined}
+          />
+        </Suspense>
       </Portal>
       <Portal>
         <ProjectMcpTrustModal />

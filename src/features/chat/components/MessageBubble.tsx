@@ -270,6 +270,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                                 ? msg.displayText
                                 : msg.content
                             }
+                            isStreaming={isActiveRound()}
                           />
                         </div>
                       </Show>

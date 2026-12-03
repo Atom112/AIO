@@ -13,6 +13,13 @@ use super::client::HttpError;
 pub(crate) const KIND_AGENT_STEPS: &str = "agent_steps";
 pub(crate) const KIND_TOOL_FULL_RESULT: &str = "tool_full_result";
 
+/// Max downloaded payload/attachment size, in bytes (decompressed). Mirrors the
+/// chat-attachment ingest cap (documents: 30 MB, `MAX_DOC_BYTES` in
+/// `utils/file_parser.rs` — the largest legitimate upload) and the bounded reads on
+/// every other network surface (SSE line buffers, registry documents); the cloud
+/// server is self-hosted but not memory-exhaustion-trusted.
+pub(crate) const MAX_PAYLOAD_BYTES: u64 = 30 * 1024 * 1024;
+
 /// Reads the payload body for one message from the local database.
 ///
 /// `agent_steps` is the persisted agent step array; `tool_full_result` is the list of
@@ -87,11 +94,23 @@ pub(crate) fn gzip(json: &str) -> Result<Vec<u8>, String> {
 }
 
 /// Decompresses a gzip payload (the server also serves plain JSON; both are accepted).
+/// The decompressed size is bounded by [`MAX_PAYLOAD_BYTES`] — a gzip bomb from a
+/// compromised server must not exhaust memory.
 pub(crate) fn maybe_gunzip(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
     if bytes.len() > 2 && bytes[0] == 0x1f && bytes[1] == 0x8b {
-        let mut decoder = GzDecoder::new(&bytes[..]);
+        let decoder = GzDecoder::new(&bytes[..]);
+        // take(cap + 1): a body inflating past the cap yields exactly cap+1 bytes
+        // (silent truncation at cap would be indistinguishable from a legal
+        // exactly-cap body), which the check below turns into a user-facing error.
+        let mut limited = decoder.take(MAX_PAYLOAD_BYTES + 1);
         let mut out = Vec::new();
-        decoder.read_to_end(&mut out).map_err(|e| e.to_string())?;
+        limited.read_to_end(&mut out).map_err(|e| e.to_string())?;
+        if out.len() as u64 > MAX_PAYLOAD_BYTES {
+            return Err(crate::ierr!(
+                "云端载荷解压后超过大小上限",
+                "Cloud payload exceeds the decompressed size cap"
+            ));
+        }
         Ok(out)
     } else {
         Ok(bytes)
@@ -206,7 +225,7 @@ pub(crate) async fn fetch_one(
         message_id,
         kind
     );
-    let response = client.get(url).bearer_auth(token).send().await?;
+    let mut response = client.get(url).bearer_auth(token).send().await?;
     if !response.status().is_success() {
         let status = response.status().as_u16();
         let text = response.text().await.unwrap_or_default();
@@ -220,7 +239,34 @@ pub(crate) async fn fetch_one(
             code: None,
         });
     }
-    let bytes = response.bytes().await?.to_vec();
+    // Bounded download: reject oversize via content-length when present, and
+    // accumulate chunks with a running limit so a lying/streamed body cannot
+    // buffer unbounded memory either.
+    if let Some(length) = response.content_length() {
+        if length > MAX_PAYLOAD_BYTES {
+            return Err(HttpError {
+                status: None,
+                message: format!(
+                    "payload exceeds download cap: {length} > {MAX_PAYLOAD_BYTES} bytes"
+                ),
+                code: Some("payload_too_large".to_string()),
+            });
+        }
+    }
+    let mut bytes: Vec<u8> = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        bytes.extend_from_slice(&chunk);
+        if bytes.len() as u64 > MAX_PAYLOAD_BYTES {
+            return Err(HttpError {
+                status: None,
+                message: format!(
+                    "payload exceeds download cap: {} > {MAX_PAYLOAD_BYTES} bytes",
+                    bytes.len()
+                ),
+                code: Some("payload_too_large".to_string()),
+            });
+        }
+    }
     let raw = maybe_gunzip(bytes).map_err(|message| HttpError {
         status: None,
         message,
@@ -294,4 +340,42 @@ pub(crate) fn merge_tool_full_results(
     )
     .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A gzip body that decompresses past the cap must error, not materialize
+    /// (gzip-bomb bound). ~31 MiB of zeros compresses to ~31 KB, so the bomb is
+    /// cheap to build; the real [`MAX_PAYLOAD_BYTES`] bound is exercised directly.
+    #[test]
+    fn gunzip_rejects_bomb_past_cap() {
+        let oversize = (MAX_PAYLOAD_BYTES + 1) as usize;
+        let bomb = gzip(&"0".repeat(oversize)).expect("gzip 压缩必然成功");
+        // Sanity: the compressed transport body stays tiny relative to the cap.
+        assert!(
+            bomb.len() < 512 * 1024,
+            "压缩体应远小于上限: {}",
+            bomb.len()
+        );
+        let err = maybe_gunzip(bomb).expect_err("超过上限的解压必须报错");
+        assert!(!err.is_empty(), "错误信息应为用户可读文案");
+    }
+
+    /// Small gzip bodies round-trip under the cap.
+    #[test]
+    fn gunzip_roundtrip_small_body() {
+        let body = "{\"steps\":[{\"type\":\"thinking\"}]}";
+        let compressed = gzip(body).expect("gzip 压缩必然成功");
+        let raw = maybe_gunzip(compressed).expect("小载荷解压必然成功");
+        assert_eq!(String::from_utf8(raw).unwrap(), body);
+    }
+
+    /// Plain (non-gzip) bodies pass through untouched.
+    #[test]
+    fn gunzip_passthrough_plain_body() {
+        let body = b"{\"plain\":true}".to_vec();
+        assert_eq!(maybe_gunzip(body.clone()).unwrap(), body);
+    }
 }

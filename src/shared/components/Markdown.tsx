@@ -416,15 +416,21 @@ const parseSegments = (text: string): Segment[] => {
   return segments;
 };
 
-// Bounded render cache (content → HTML) to skip re-running marked+hljs+DOMPurify on unchanged segments.
-// Bounded (degenerate LRU: clear when full) so the cache itself cannot grow unbounded.
+// Bounded render cache (segment content → HTML) to skip re-running marked+hljs+DOMPurify
+// on unchanged segments. Eviction is a proper LRU via Map insertion order (hit re-inserts
+// as newest; overflow deletes the oldest key), so completed segments survive churn
+// instead of being wholesale-cleared.
 const RENDER_CACHE_MAX = 64;
 const renderCache = new Map<string, string>();
 
 const renderMarkdownHtml = (raw: string): string => {
   if (!raw.trim()) return '';
   const cached = renderCache.get(raw);
-  if (cached !== undefined) return cached;
+  if (cached !== undefined) {
+    renderCache.delete(raw);
+    renderCache.set(raw, cached);
+    return cached;
+  }
   const parsed = marked.parse(raw) as string;
   // Rounded, horizontally scrollable frame: the table itself stays a real
   // table; the wrapper clips the corners and owns the scrollbar.
@@ -480,7 +486,8 @@ const renderMarkdownHtml = (raw: string): string => {
     USE_PROFILES: { html: true, svg: true },
   });
   if (renderCache.size >= RENDER_CACHE_MAX) {
-    renderCache.clear();
+    const oldest = renderCache.keys().next().value;
+    if (oldest !== undefined) renderCache.delete(oldest);
   }
   renderCache.set(raw, out);
   return out;
@@ -488,6 +495,12 @@ const renderMarkdownHtml = (raw: string): string => {
 
 interface MarkdownProps {
   content: string;
+  /**
+   * True while the parent message is still being streamed. The growing trailing
+   * markdown segment renders as escaped plain text (one full parse when the stream
+   * ends) instead of re-running marked+hljs+DOMPurify on every ~80ms flush.
+   */
+  isStreaming?: boolean;
 }
 
 /**
@@ -499,6 +512,16 @@ const Markdown: Component<MarkdownProps> = (props) => {
   const segments = createMemo(() => parseSegments(props.content || ''));
   let rootRef: HTMLDivElement | undefined;
   let mermaidTimer: number | undefined;
+
+  // Streaming markdown tail: while the message streams, only the LAST segment can
+  // still be growing (parseSegments appends in order; earlier segments are final).
+  // That one trailing markdown segment renders as escaped plain text — the same
+  // shape the think-block streaming path uses — so the expensive
+  // marked+hljs+DOMPurify pass runs exactly once per segment per message (when the
+  // stream ends), not once per flush. Solid text nodes are escaped. A trailing
+  // unclosed think block takes over the tail (no trailing markdown segment exists),
+  const isStreamingMarkdownTail = (index: number) =>
+    !!props.isStreaming && index === segments().length - 1;
 
   // Debounced post-render pass: streaming replaces the segment HTML frequently,
   // so diagrams are rendered only after a short pause (and re-rendered when the
@@ -584,14 +607,21 @@ const Markdown: Component<MarkdownProps> = (props) => {
       }}
     >
       <Index each={segments()}>
-        {(seg) => (
+        {(seg, i) => (
           <Show
             when={seg().type === 'think'}
             fallback={
-              <>
-                {/* eslint-disable-next-line solid/no-innerhtml -- renderMarkdownHtml sanitizes content */}
-                <div class="markdown-segment" innerHTML={renderMarkdownHtml(seg().content)} />
-              </>
+              <Show
+                when={isStreamingMarkdownTail(i)}
+                fallback={
+                  <>
+                    {/* eslint-disable-next-line solid/no-innerhtml -- renderMarkdownHtml sanitizes content */}
+                    <div class="markdown-segment" innerHTML={renderMarkdownHtml(seg().content)} />
+                  </>
+                }
+              >
+                <div class="markdown-segment whitespace-pre-wrap break-words">{seg().content}</div>
+              </Show>
             }
           >
             <ThinkBlock content={seg().content} isStreaming={isStreamingSegment(seg())} />

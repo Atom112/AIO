@@ -162,25 +162,29 @@ pub async fn harness_adopt_agent_session(
             )
         })
         .unwrap_or(false);
+    // Native resume does not replay the transcript; seed the display copy from the
+    // CLI's own session file (best effort — the topic still works with an empty
+    // history if the format is unknown). Reading the CLI's transcript files is a
+    // directory walk + JSON parse with no DB access — do it BEFORE taking the
+    // global DbState lock (LOOP-7 discipline).
+    let imported = if native {
+        crate::plugins::harness::native_sessions::import_history(
+            &tool_id,
+            &agent_session_id,
+            &workspace_path,
+        )
+        .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
     let mut conn = state.0.lock();
     if let Some(existing) = store::find_session_by_harness_id(&conn, &tool_id, &agent_session_id)? {
         return Ok(existing);
     }
     let row = store::create_session(&conn, &tool_id, &workspace_path, &title)?;
     store::set_session_harness_id(&conn, &row.id, &agent_session_id)?;
-    if native {
-        // Native resume does not replay the transcript; seed the display copy
-        // from the CLI's own session file (best effort — the topic still works
-        // with an empty history if the format is unknown).
-        if let Ok(messages) = crate::plugins::harness::native_sessions::import_history(
-            &tool_id,
-            &agent_session_id,
-            &workspace_path,
-        ) {
-            if !messages.is_empty() {
-                store::replace_messages(&mut conn, &row.id, &messages)?;
-            }
-        }
+    if !imported.is_empty() {
+        store::replace_messages(&mut conn, &row.id, &imported)?;
     }
     Ok(HarnessSessionRow {
         harness_session_id: Some(agent_session_id),

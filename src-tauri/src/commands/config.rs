@@ -1287,9 +1287,14 @@ pub async fn branch_topic(
         // compaction boundary does not carry over — its summary stays with the source)
         context_trim_count: 0,
     };
-
     // 4. Insert the new topic
-    conn.execute(
+    // One transaction around the new-topic insert, the per-message copy loop, and
+    // the outbox enqueue: the per-message autocommit loop held the global DB mutex
+    // through one fsync per message, and a crash mid-branch left a half-populated topic.
+    conn.execute_batch("BEGIN IMMEDIATE")
+        .map_err(|e| e.to_string())?;
+    let tx_result = (|| -> Result<(), String> {
+        conn.execute(
         "INSERT INTO topics (id, assistant_id, name, summary, renamed, branched_from_message_id, parent_topic_id, context_trim_count)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         params![
@@ -1305,13 +1310,13 @@ pub async fn branch_topic(
     )
     .map_err(|e| ierr!("创建分支话题失败: {}", "Failed to create branch topic: {}", e))?;
 
-    // 5. Insert the copied messages
-    for msg in &history {
-        let msg_id = uuid::Uuid::new_v4().to_string();
-        let files_json = serde_json::to_string(&msg.display_files).ok();
-        let content_json = serde_json::to_string(&msg.content).unwrap_or_default();
-        let tool_calls_json = serde_json::to_string(&msg.tool_calls).ok();
-        conn.execute(
+        // 5. Insert the copied messages
+        for msg in &history {
+            let msg_id = uuid::Uuid::new_v4().to_string();
+            let files_json = serde_json::to_string(&msg.display_files).ok();
+            let content_json = serde_json::to_string(&msg.content).unwrap_or_default();
+            let tool_calls_json = serde_json::to_string(&msg.tool_calls).ok();
+            conn.execute(
             "INSERT INTO messages (id, topic_id, role, content, model_id, display_files, display_text, reasoning,
              tool_call_id, name, tool_calls_json, input_tokens, output_tokens,
              agent_steps_json, interim_content, agent_start_time, parent_message_id, branch_index, cached_input_tokens, context_tokens, ttft_ms)
@@ -1341,11 +1346,19 @@ pub async fn branch_topic(
             ],
         )
         .map_err(|e| ierr!("插入分支消息失败: {}", "Failed to insert branch messages: {}", e))?;
-    }
+        }
 
-    // A branch is a new thread plus its copied messages: both are new server rows.
-    cloud::outbox::enqueue_topic(&conn, &new_topic_id);
-    cloud::outbox::enqueue_messages_of(&conn, &new_topic_id);
+        // A branch is a new thread plus its copied messages: both are new server rows.
+        cloud::outbox::enqueue_topic(&conn, &new_topic_id);
+        cloud::outbox::enqueue_messages_of(&conn, &new_topic_id);
+        Ok(())
+    })();
+    if tx_result.is_ok() {
+        conn.execute_batch("COMMIT").map_err(|e| e.to_string())?;
+    } else {
+        let _ = conn.execute_batch("ROLLBACK");
+    }
+    tx_result?;
 
     Ok(new_topic)
 }

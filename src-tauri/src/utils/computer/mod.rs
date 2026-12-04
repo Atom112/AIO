@@ -130,6 +130,11 @@ pub struct RefTarget {
     /// 快照时的矩形
     pub rect: Rect,
     /// 自动化 ID（Windows UIA / Linux accessible-id）
+    /// Automation ID hint (Windows UIA / Linux accessible-id).
+    #[allow(
+        dead_code,
+        reason = "read by the Windows backend only; other backends re-locate by role+name"
+    )]
     pub ident_hint: Option<String>,
     /// 平台原生元素身份
     pub ident: RefIdent,

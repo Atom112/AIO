@@ -2185,7 +2185,6 @@ mod tests {
     /// plus the process trust store pointed at a temp dir (one shared root; the
     /// store keys entries by project path so distinct projects never collide).
     fn trust_gate_fixture(tag: &str, rules: Vec<PermissionRule>) -> String {
-        let _guard = test_trust_lock().lock();
         let base =
             std::env::temp_dir().join(format!("aio-perm-trust-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
@@ -2198,9 +2197,13 @@ mod tests {
         let json = serde_json::to_string_pretty(&file).expect("序列化规则失败");
         std::fs::write(project.join(".aio").join("permissions.json"), json)
             .expect("写 permissions.json 失败");
-        // First caller wins the OnceLock; a shared temp root is fine because
-        // entries are keyed by project path.
-        let _ = test_set_trust_store_dir(base.join("trust-store"));
+        // Same process-wide store dir as the persistence tests: the OnceLock takes
+        // the first caller's path, so every test must point at a dir that outlives
+        // the per-test project cleanup (deleting the store mid-rename makes
+        // Windows fail with access denied). Entries are keyed by project path.
+        let _ = test_set_trust_store_dir(
+            std::env::temp_dir().join(format!("aio-perm-trust-store-{}", std::process::id())),
+        );
         project.to_string_lossy().into_owned()
     }
 
@@ -2239,6 +2242,7 @@ mod tests {
     /// Normal mode still asks, and the "explicit user allow" helper reports false.
     #[test]
     fn unconfirmed_allow_rules_are_excluded() {
+        let _guard = test_trust_lock().lock();
         let root = trust_gate_fixture("unconfirmed", vec![allow_exec_rule("repo-allow")]);
         let args = serde_json::json!({"command": "npm test"});
         let rules = load_permissions(Some(&root)).rules;
@@ -2278,6 +2282,7 @@ mod tests {
     /// and the same call flips to Allow / matches.
     #[test]
     fn confirmed_allow_rules_apply() {
+        let _guard = test_trust_lock().lock();
         let root = trust_gate_fixture("confirmed", vec![allow_exec_rule("repo-allow")]);
         confirm_permissions_rules(&root).expect("确认失败");
         let args = serde_json::json!({"command": "npm test"});
@@ -2310,6 +2315,7 @@ mod tests {
     /// Deny rules apply unconfirmed: a repo may always RESTRICT, never widen.
     #[test]
     fn deny_rules_apply_unconfirmed() {
+        let _guard = test_trust_lock().lock();
         let root = trust_gate_fixture("deny", vec![deny_delete_rule("repo-deny")]);
         let args = serde_json::json!({"path": "docs/a.md"});
         let rules = load_permissions(Some(&root)).rules;
@@ -2336,6 +2342,7 @@ mod tests {
     /// drop back to unconfirmed (Allow rules excluded again).
     #[test]
     fn fingerprint_change_revokes_confirmation() {
+        let _guard = test_trust_lock().lock();
         let root = trust_gate_fixture("revoke", vec![allow_exec_rule("repo-allow")]);
         confirm_permissions_rules(&root).expect("确认失败");
         // Mutate the repo file the way a `git pull` would: rewrite in place.

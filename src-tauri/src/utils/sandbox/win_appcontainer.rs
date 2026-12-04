@@ -387,13 +387,13 @@ pub fn session_rx_grants() -> Vec<String> {
 /// SEC-14: shared per-project profile-name derivation — spawn_in_appcontainer and
 /// revoke_project_grants MUST agree or the reclaim would target the wrong profile.
 pub fn profile_name_for_root(canon_root: &str) -> String {
-    // v3: profiles created with the internetClient capability registered. The
-    // capability is only put into a process token when a command declares
-    // network access, so this does not broaden the default sandbox; it makes
-    // the declared-network path work through the host proxy (direct AppContainer
-    // egress is blocked on current Windows builds even with the capability).
+    // Stable name: changing it creates a new AppContainer SID, and the first
+    // grant of that SID on the project root propagates an inheritable ACE to
+    // every existing file — a metadata storm that restarts `tauri dev`.
+    // Network access goes through the host proxy, so no profile capability
+    // registration is needed here.
     format!(
-        "AIO.Agent.v3.{}",
+        "AIO.Agent.{}",
         fnv1a_hex(canon_root.to_lowercase().as_bytes())
     )
 }
@@ -438,34 +438,17 @@ fn ensure_profile_sid(profile_name: &str) -> Result<*mut c_void, String> {
     let name_w = wide(profile_name);
     let display_w = wide("AIO Agent Sandbox");
     let desc_w = wide("AIO agent command sandbox profile (per-project)");
-    // Register internetClient on the profile. The token only receives the
-    // capability when a command declares network access (see spawn), so the
-    // default sandbox stays offline; without the profile registration Windows'
-    // network isolation keeps dropping egress even though the token carries
-    // S-1-15-3-1 (verified: curl/Node time out with the capability alone).
-    let mut net_sid: *mut c_void = std::ptr::null_mut();
-    let net_w = wide(INTERNET_CLIENT_SID);
-    let mut caps: Vec<SidAndAttributes> = Vec::new();
-    if unsafe { ConvertStringSidToSidW(net_w.as_ptr(), &mut net_sid) } != 0 && !net_sid.is_null() {
-        caps.push(SidAndAttributes {
-            sid: net_sid,
-            attributes: SE_GROUP_ENABLED,
-        });
-    }
     let mut sid: *mut c_void = std::ptr::null_mut();
     let hr = unsafe {
         CreateAppContainerProfile(
             name_w.as_ptr(),
             display_w.as_ptr(),
             desc_w.as_ptr(),
-            caps.as_ptr(),
-            caps.len() as u32,
+            std::ptr::null(),
+            0,
             &mut sid,
         )
     };
-    if !net_sid.is_null() {
-        unsafe { LocalFree(net_sid) };
-    }
     tracing::debug!(
         "[appcontainer] CreateAppContainerProfile({profile_name}) hr=0x{hr:08X} sid_null={}",
         sid.is_null()

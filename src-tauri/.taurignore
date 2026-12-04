@@ -4,3 +4,7 @@
 target/
 gen/
 .rust-analyzer/
+
+# Rarely edited 3-line Tauri build hook; sandbox ACL maintenance touches its
+# metadata. Restart dev manually if you do change it.
+build.rs

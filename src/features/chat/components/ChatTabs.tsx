@@ -247,7 +247,7 @@ const ChatTabs: Component = () => {
                   <Show when={showDropAfter(index())}>
                     <span class="absolute right-0 top-1 bottom-1 w-[2px] rounded bg-pri" />
                   </Show>
-                  <span class="truncate flex-1">{info().title}</span>
+                  <span class="truncate flex-1 chat-tab-label">{info().title}</span>
                   {/* Always keep one conversation tab: closing the only one would
                       leave the page content without a tab to represent it. */}
                   <Show when={recentTopicTabs().length > 1}>
@@ -292,7 +292,7 @@ const ChatTabs: Component = () => {
           }}
         >
           <Icon src="/icons/app-logo/settings-gear.svg" class="w-3.5 h-3.5 shrink-0" />
-          <span>{t('nav.settings')}</span>
+          <span class="chat-tab-label">{t('nav.settings')}</span>
           <button
             type="button"
             class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
@@ -332,7 +332,7 @@ const ChatTabs: Component = () => {
           }}
         >
           <Icon src="/icons/app-logo/settings-gear.svg" class="w-3.5 h-3.5 shrink-0" />
-          <span class="truncate">
+          <span class="truncate chat-tab-label">
             {projectSettingsInfo()
               ? `${projectSettingsInfo()!.name}-${t('project.settings')}`
               : t('project.settings')}
@@ -378,7 +378,7 @@ const ChatTabs: Component = () => {
           }}
         >
           <Icon src="/icons/app-logo/settings-gear.svg" class="w-3.5 h-3.5 shrink-0" />
-          <span class="truncate">
+          <span class="truncate chat-tab-label">
             {toolSettingsInfo()
               ? `${toolSettingsInfo()!.name}-${t('nav.settings')}`
               : t('nav.settings')}

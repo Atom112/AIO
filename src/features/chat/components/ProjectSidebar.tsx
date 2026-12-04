@@ -369,12 +369,12 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
     return `linear-gradient(to right, black calc(100% - ${fadePx}px), transparent 100%)`;
   };
   /**
-   * Page container left inset (ChatPage root px-[6px]). The right divider sits flush against the panel edge,
+   * Page container left inset (ChatPage root px-[6px]). The panel's right edge sits at the resize handle,
    * while left-side elements are 6px away from the window edge. Adding the same value to the right padding
-   * makes the spacing to the left window edge and to the right divider equal (each state keeps its own spacing values).
+   * makes the spacing to the left window edge and to the panel edge equal (each state keeps its own spacing values).
    */
   const PAGE_SIDE_INSET_PX = 6;
-  /** Collapsed rail width: 54px leaves 12px on each side of the icons (matching the window-edge spacing), centering icons between window edge and divider */
+  /** Collapsed rail width: 54px leaves 12px on each side of the icons (matching the window-edge spacing), centering icons between window edge and panel edge */
   const RAIL_WIDTH_PX = 54;
   /** Effective padding (px): rail value when collapsed; when expanded, interpolated from the rail value to 15px by width */
   const padY = () => (props.isCollapsed ? 6 : 6 + 9 * expandRatio());
@@ -398,7 +398,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
         '--reveal-min': `${props.revealMinPx ?? 0}px`,
         width: props.isCollapsed ? `${RAIL_WIDTH_PX}px` : `${props.width}%`,
         // Right padding exceeds the left by PAGE_SIDE_INSET_PX to compensate the page container's left inset,
-        // equalizing spacing to the left window edge and the right divider (interpolated by width; each state takes its own value)
+        // equalizing spacing to the left window edge and the panel edge (interpolated by width; each state takes its own value)
         padding: `${padTop()}px ${padX() + PAGE_SIDE_INSET_PX}px ${padY()}px ${padX()}px`,
         transition: props.isResizing ? 'none' : 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
       }}
@@ -676,7 +676,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
         </div>
       </div>
 
-      {/* Collapsed state (icon rail) - attached to the panel root with right inset PAGE_SIDE_INSET_PX: icons center in the window-edge-to-divider band with equal spacing on both sides; fades to zero with opacity when expanded, so the right inset has no visual effect */}
+      {/* Collapsed state (icon rail) - attached to the panel root with right inset PAGE_SIDE_INSET_PX: icons center in the window-edge-to-panel-edge band with equal spacing on both sides; fades to zero with opacity when expanded, so the right inset has no visual effect */}
       <div
         class="absolute ease-out"
         style={{
@@ -775,14 +775,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
         </Portal>
       </Show>
 
-      {/* Three-pane divider line: placed on the panel edge (+/-0.5px), its center exactly aligned with the resize handle below */}
-      <span
-        aria-hidden="true"
-        class="absolute top-[41px] bottom-0 w-px pointer-events-none"
-        style={{ right: '-0.5px', background: 'rgba(var(--text-base-rgb),0.07)' }}
-      />
-
-      {/* Resize handle: 6px grab strip centered on the panel edge (concentric with the divider line); when collapsed it can still be dragged outward to expand */}
+      {/* Resize handle: 6px grab strip centered on the panel edge; when collapsed it can still be dragged outward to expand */}
       <div
         class="absolute top-0 bottom-0 right-[-3px] w-[6px] flex items-center justify-center cursor-ew-resize z-[1000] group"
         onMouseDown={(e) => props.onResize(e as MouseEvent)}

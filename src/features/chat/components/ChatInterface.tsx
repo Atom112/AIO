@@ -1003,7 +1003,11 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
               }
             }}
             placeholder={
-              collabRole() === 'controller' ? t('chat.collab.prompt') : t('chat.input.placeholder')
+              collabRole() === 'controller'
+                ? t('chat.collab.prompt')
+                : currentProject()
+                  ? t('chat.input.placeholderFiles')
+                  : t('chat.input.placeholder')
             }
             commandRange={findLeadingSlashCommand}
             textareaRef={(el) => {
@@ -1015,6 +1019,12 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
             textareaRef={textareaEl()}
             inputMessage={props.inputMessage}
             setInputMessage={props.setInputMessage}
+          />
+          <FileMentionMenu
+            textareaRef={textareaEl()}
+            inputMessage={props.inputMessage}
+            setInputMessage={props.setInputMessage}
+            projectPath={currentProject()?.path ?? null}
           />
 
           <div

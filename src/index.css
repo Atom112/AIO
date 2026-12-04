@@ -1379,6 +1379,9 @@ input[type='number']::-webkit-inner-spin-button {
 }
 
 .chat-tab-active {
+  /* The active tab and the page paint above hover previews so a hovered
+     neighbour's translucent fillets can never tint their shared edges. */
+  z-index: 2;
   /* Side borders stop 8px above the bottom where the concave fillets take
      over; drawing them full height makes a vertical stub cut through the curve.
      The solid fill covers the page's top border under the tab. */
@@ -1396,8 +1399,11 @@ input[type='number']::-webkit-inner-spin-button {
 }
 
 /* Page surface outline: full border including the rounded top edge; the active
-   tab covers the top segment beneath itself (visible at the left/right). */
+   tab covers the top segment beneath itself (visible at the left/right). The
+   page sits above hover previews so a neighbour's tint never bleeds onto it. */
 .chat-tab-page {
+  position: relative;
+  z-index: 1;
   border: 1px solid var(--tabs-border);
 }
 

@@ -7,13 +7,33 @@ use crate::core::models::{AgentMode, Project, ProjectsFile};
 use crate::core::state::DbState;
 use crate::utils::file_tools::strip_windows_extended_prefix;
 use serde::Serialize;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
 use crate::core::permission::{PermissionAction, PermissionRule};
 use crate::ierr;
 
 const AIO_DIR: &str = ".aio";
+
+/// Cap on files returned by `list_project_files` (the composer's @ picker filters
+/// client-side; a huge tree must not flood the IPC payload).
+const PROJECT_FILE_LIMIT: usize = 5000;
+/// Directory depth cap for the @ picker walk; deeper trees are skipped.
+const PROJECT_FILE_MAX_DEPTH: usize = 16;
+/// Directories never listed as @ references: VCS metadata, dependency caches and
+/// build output would bury real sources.
+const PROJECT_FILE_IGNORED_DIRS: &[&str] = &[
+    "node_modules",
+    "target",
+    "__pycache__",
+    ".next",
+    "dist",
+    "build",
+    ".venv",
+    "venv",
+    ".idea",
+    ".vscode",
+];
 
 // projects.json path and reads are provided solely by utils::project_index (single source of truth repo-wide)
 use crate::utils::project_index::{load_projects_file, projects_file_path};
@@ -418,6 +438,89 @@ pub fn project_skills_path(project_path: &str) -> PathBuf {
         .join("skills.json")
 }
 
+/// List workspace-relative file paths for the composer's `@` file references.
+///
+/// The walk runs on the blocking pool (filesystem traversal), skips hidden entries
+/// and common VCS/dependency/build directories, and stops at `PROJECT_FILE_LIMIT`
+/// files / `PROJECT_FILE_MAX_DEPTH` levels. Returned paths always use `/`
+/// separators so the inserted mention reads the same on every platform.
+///
+/// # Parameters
+/// - `project_path` — absolute root of the project bound to the active conversation
+///
+/// # Returns
+/// Sorted workspace-relative file paths (empty when the directory has no files).
+#[tauri::command]
+pub async fn list_project_files(project_path: String) -> Result<Vec<String>, String> {
+    tokio::task::spawn_blocking(move || {
+        let root = PathBuf::from(&project_path);
+        if !root.is_dir() {
+            return Err(ierr!(
+                "项目目录不存在: {}",
+                "Project directory not found: {}",
+                project_path
+            ));
+        }
+        let mut files = Vec::new();
+        collect_project_files(&root, &root, 0, &mut files);
+        files.sort();
+        Ok(files)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Recursively collect workspace-relative file paths under `dir`.
+///
+/// Hidden entries (dot files/dirs) are skipped wholesale: they are neither useful
+/// @ targets nor safe to surface (e.g. `.env`, `.git`). Symlinks are skipped too
+/// (`file_type()` reports them as neither file nor directory), which also rules
+/// out directory cycles.
+fn collect_project_files(root: &Path, dir: &Path, depth: usize, out: &mut Vec<String>) {
+    if depth > PROJECT_FILE_MAX_DEPTH || out.len() >= PROJECT_FILE_LIMIT {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<_> = entries.filter_map(|entry| entry.ok()).collect();
+    entries.sort_by_key(|entry| entry.file_name());
+
+    for entry in entries {
+        if out.len() >= PROJECT_FILE_LIMIT {
+            return;
+        }
+        let name = entry.file_name();
+        let name_lossy = name.to_string_lossy();
+        if name_lossy.starts_with('.') {
+            continue;
+        }
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_dir() {
+            let name_ref: &str = &name_lossy;
+            if PROJECT_FILE_IGNORED_DIRS.contains(&name_ref) {
+                continue;
+            }
+            collect_project_files(root, &entry.path(), depth + 1, out);
+        } else if file_type.is_file() {
+            let entry_path = entry.path();
+            let Ok(relative) = entry_path.strip_prefix(root) else {
+                continue;
+            };
+            let path = relative
+                .components()
+                .map(|component| component.as_os_str().to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/");
+            if !path.is_empty() {
+                out.push(path);
+            }
+        }
+    }
+}
+
 /// Pending-confirmation view of the project's repo-shipped `.aio/permissions.json`:
 /// the rules a host confirmation would activate. `confirmed` mirrors the trust
 /// store; `pendingAllowRules` counts Allow rules excluded until then. Deny/Ask
@@ -508,6 +611,32 @@ pub fn confirm_project_permissions(
 ) -> Result<Vec<PermissionRule>, String> {
     let project_path = resolve_project_path_project(&app, &project_id)?;
     crate::core::permission::confirm_permissions_rules(&project_path)
+}
+
+#[cfg(test)]
+mod project_files_tests {
+    use super::collect_project_files;
+
+    #[test]
+    fn lists_relative_files_and_skips_hidden_and_ignored_dirs() {
+        let root =
+            std::env::temp_dir().join(format!("aio-project-files-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("src/nested")).unwrap();
+        std::fs::create_dir_all(root.join("node_modules/pkg")).unwrap();
+        std::fs::create_dir_all(root.join(".git")).unwrap();
+        std::fs::write(root.join("README.md"), "x").unwrap();
+        std::fs::write(root.join("src/main.rs"), "x").unwrap();
+        std::fs::write(root.join("src/nested/mod.ts"), "x").unwrap();
+        std::fs::write(root.join(".env"), "SECRET=1").unwrap();
+        std::fs::write(root.join("node_modules/pkg/index.js"), "x").unwrap();
+
+        let mut files = Vec::new();
+        collect_project_files(&root, &root, 0, &mut files);
+        files.sort();
+        assert_eq!(files, vec!["README.md", "src/main.rs", "src/nested/mod.ts"]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
 
 #[cfg(test)]

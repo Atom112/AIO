@@ -253,6 +253,7 @@ pub fn run() {
             commands::project::open_project_directory,
             commands::project::get_project_by_path,
             commands::project::validate_project_path,
+            commands::project::list_project_files,
             commands::project::get_project_permissions_status,
             commands::project::confirm_project_permissions,
             commands::git::get_git_branch,

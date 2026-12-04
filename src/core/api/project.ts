@@ -65,6 +65,10 @@ export const validateProjectPath = (path: string) =>
     path,
   });
 
+/** List workspace-relative file paths for the composer's @ file references (bounded scan). */
+export const listProjectFiles = (projectPath: string) =>
+  invoke<string[]>('list_project_files', { projectPath });
+
 /** Create a project and return it. */
 export const createProject = (name: string, path: string) =>
   invoke<Project>('create_project', { name, path });

@@ -140,6 +140,75 @@ fn extract_inner_command(command: &str) -> &str {
     command.trim()
 }
 
+/// Directories of the trusted command's executable, for the AppContainer R+X
+/// grant. Developer toolchains (node/git/npm) live outside the project, and a
+/// trust point in the permission layer does not grant sandbox ACLs by itself.
+///
+/// Only command prefixes the user explicitly trusted are eligible: granting an
+/// arbitrary path named by the model would let a sandboxed command widen its
+/// own read access to that directory. Handles bare names (PATH resolution) and
+/// absolute paths, and follows the scoop `<scoop>/shims` → `<scoop>/apps`
+/// layout (the shim launches the real executable from the sibling tree).
+#[cfg(windows)]
+fn sandbox_command_dirs(command: &str, trusted_prefixes: &[String]) -> Vec<String> {
+    if trusted_prefixes.is_empty() {
+        return Vec::new();
+    }
+    // Shell tokenization strips backslashes inside double quotes (POSIX
+    // escaping), which corrupts a Windows path like "...\git.exe". The
+    // forwarded command is either a bare name or one quoted absolute path,
+    // so take the first quoted token verbatim / the first whitespace token.
+    let trimmed = extract_inner_command(command).trim_start();
+    let token = if let Some(rest) = trimmed.strip_prefix('"') {
+        let end = rest.find('"').unwrap_or(rest.len());
+        &rest[..end]
+    } else {
+        trimmed.split_whitespace().next().unwrap_or_default()
+    };
+    if token.is_empty() {
+        return Vec::new();
+    }
+    let basename = token.rsplit(['/', '\\']).next().unwrap_or(token);
+    let stem = std::path::Path::new(basename)
+        .file_stem()
+        .map(|value| value.to_string_lossy().into_owned())
+        .unwrap_or_else(|| basename.to_string());
+    let trusted = trusted_prefixes.iter().any(|prefix| {
+        prefix.eq_ignore_ascii_case(token)
+            || prefix.eq_ignore_ascii_case(basename)
+            || prefix.eq_ignore_ascii_case(&stem)
+    });
+    if !trusted {
+        return Vec::new();
+    }
+    let resolved = if token.contains(['/', '\\']) {
+        let path = std::path::Path::new(token);
+        path.is_file().then(|| path.to_path_buf())
+    } else {
+        crate::utils::exec_resolve::resolve_executable(token)
+    };
+    let Some(path) = resolved else {
+        return Vec::new();
+    };
+    let Some(parent) = path.parent() else {
+        return Vec::new();
+    };
+    let mut dirs = vec![parent.to_string_lossy().into_owned()];
+    if parent
+        .file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case("shims"))
+    {
+        if let Some(apps) = parent.parent().map(|p| p.join("apps")) {
+            if apps.is_dir() {
+                dirs.push(apps.to_string_lossy().into_owned());
+            }
+        }
+    }
+    dirs.sort();
+    dirs.dedup();
+    dirs
+}
+
 /// Checks whether a token is an `rm` alias (rm, /bin/rm, /usr/bin/rm, rmdir, del).
 fn is_rm_command(token: &str) -> bool {
     let basename = if let Some(pos) = token.rfind(['/', '\\']) {
@@ -1465,47 +1534,36 @@ fn execute_command_in_appcontainer(
     toolchain_dirs: &[String],
     best_effort_rx_dirs: &[String],
     protect_git_ro: bool,
-    shell: WindowsShell,
+    _shell: WindowsShell,
     cancel: Option<tokio_util::sync::CancellationToken>,
 ) -> ToolResult {
-    // Shell resolution for the AppContainer: pwsh 7 的 Store App Execution Alias
-    //（WindowsApps 下的 reparse point）在 AppContainer 内不可执行——解析结果落在
-    // WindowsApps 下时回退 System32 的 powershell.exe 5.1（ALL APPLICATION PACKAGES
-    // ACE 覆盖，恒可用）；pwsh 的 MSI 安装（Program Files）无此问题。
-    let invocation = match resolve_windows_shell(shell) {
+    // AppContainer 内的 shell 固定为 cmd.exe。Windows PowerShell 5.1 在当前
+    // Windows 11 上无法在 AppContainer 内启动原生子进程：命令退出 0、零输出，
+    // PowerShell provider 因卷根（C:\）不可枚举而回退到 D:\（实测：Get-Location
+    // = D:\，Set-Location = Access denied，node/git/cmd 原生调用全部静默）。
+    // Codex 的 Windows 沙箱同样以 cmd 运行（其限制令牌方案）。cmd 下原生工具、
+    // 工作目录与退出码均正常（node/git/read_dir 已实测），文件列表等能力由内置
+    // 工具承担；模式提示词会告知模型使用 cmd 语法。
+    let invocation = match resolve_windows_shell(WindowsShell::Cmd) {
         Ok(i) => i,
         Err(e) => return tool_err(&e),
     };
-    let program = if invocation.is_powershell
-        && invocation
-            .program
-            .to_ascii_lowercase()
-            .contains("windowsapps")
-    {
-        crate::utils::exec_resolve::resolve_executable("powershell")
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_else(|| {
-                r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe".to_string()
-            })
-    } else {
-        invocation.program
-    };
-    let cmdline = if invocation.is_powershell {
-        // -EncodedCommand：UTF-16LE base64，免疫命令行引号转义问题
-        format!(
-            "\"{program}\" -NoProfile -NonInteractive -NoLogo -EncodedCommand {}",
-            pwsh_encoded(&pwsh_script(command))
-        )
-    } else {
-        // /S + 包裹引号：cmd 只剥最外层包裹引号，多引号命令不触发「剥首尾引号」规则
-        format!("\"{program}\" /S /C \"{}\"", cmd_utf8_prelude(command))
-    };
+    let program = invocation.program.clone();
+    let trusted_prefixes = crate::core::permission::trusted_command_prefixes(project_root);
+    let mut best_effort_dirs = best_effort_rx_dirs.to_vec();
+    best_effort_dirs.extend(sandbox_command_dirs(command, &trusted_prefixes));
+    if let Some(parent) = std::path::Path::new(&program).parent() {
+        if !parent.as_os_str().is_empty() {
+            best_effort_dirs.push(parent.to_string_lossy().into_owned());
+        }
+    }
+    let cmdline = format!("\"{program}\" /S /C \"{}\"", cmd_utf8_prelude(command));
     let (mut child, job) = match crate::utils::sandbox::spawn_in_appcontainer(
         &cmdline,
         project_root,
         allow_network,
         toolchain_dirs,
-        best_effort_rx_dirs,
+        &best_effort_dirs,
         protect_git_ro,
     ) {
         Ok(v) => v,
@@ -2207,8 +2265,17 @@ mod tests {
     #[test]
     #[cfg(windows)]
     fn native_path_forwarded_interpreter_runs() {
-        if crate::utils::exec_resolve::resolve_executable("python").is_none() {
+        let Some(python) = crate::utils::exec_resolve::resolve_executable("python") else {
             return; // host has no python on PATH
+        };
+        // WindowsApps python.exe is the Store app-execution alias stub, not an
+        // interpreter: executing it prints the install prompt and exits 9009.
+        if python
+            .to_string_lossy()
+            .to_ascii_lowercase()
+            .contains("\\windowsapps\\")
+        {
+            return;
         }
         let root = std::env::temp_dir().to_string_lossy().to_string();
         let r = execute_command(
@@ -2268,17 +2335,17 @@ mod tests {
         );
     }
 
-    /// PowerShell 默认 shell e2e（AppContainer 路径）：pwsh 的 Store 别名在 AC 内
-    /// 不可执行 → 自动回退 System32 的 powershell.exe 5.1；只读命令 + 引号参数
-    /// 在沙箱内均应可用。
+    /// Windows AppContainer 路径固定使用 cmd.exe：PowerShell 5.1 在 AC 内无法
+    /// 启动原生子进程（零输出/退出 0），cmd 下的原生工具与退出码正常。
+    /// 这里验证 cmd 语法与引号参数在沙箱内可用。
     #[test]
     #[cfg(windows)]
-    fn appcontainer_powershell_runs() {
-        let project = std::env::temp_dir().join("aio-ac-test-pwsh");
+    fn appcontainer_cmd_runs() {
+        let project = std::env::temp_dir().join("aio-ac-test-cmd");
         let _ = std::fs::remove_dir_all(&project);
         std::fs::create_dir_all(&project).unwrap();
         let r = execute_command(
-            "Write-Output ('ac_pwsh_' + (6*7))",
+            "echo ac_cmd_42",
             project.to_str().unwrap(),
             Some(30_000),
             false,
@@ -2289,8 +2356,8 @@ mod tests {
         );
         let text = text_of(&r);
         assert!(
-            !r.is_error && text.contains("ac_pwsh_42"),
-            "AC 内 pwsh 应可用: {text}"
+            !r.is_error && text.contains("ac_cmd_42"),
+            "AC 内 cmd 应可用: {text}"
         );
         let _ = std::fs::remove_dir_all(&project);
     }

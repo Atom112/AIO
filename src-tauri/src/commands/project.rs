@@ -868,6 +868,12 @@ pub async fn save_project_permissions_config(
             rules: sanitize_custom_rules(rules),
         };
         save_permissions(&project_path, &file)?;
+        // Rules saved through the project settings are user-authored: record
+        // the fingerprint so the Allow rules become effective immediately and
+        // the sandbox can grant the trusted command's toolchain directory.
+        if let Err(error) = crate::core::permission::confirm_permissions_rules(&project_path) {
+            tracing::warn!("[permissions] 自动确认 UI 规则失败: {error}");
+        }
         Ok(permissions_config_for(&project_path))
     })
     .await

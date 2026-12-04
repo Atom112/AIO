@@ -208,8 +208,10 @@ pub struct AppConfig {
     /// missing dependency) before a tool is disabled for the rest of the turn
     /// (harness round 3, P1-1: configurable). Business failures (command ran, nonzero
     /// exit) never trip the breaker. 0 = default (6).
-    /// Windows shell for `execute_command` (default "powershell": pwsh 7 with a
-    /// powershell.exe 5.1 fallback; "cmd" restores the legacy cmd.exe invocation).
+    /// Windows shell for `execute_command` on the host/native path (default
+    /// "powershell": pwsh 7 with a powershell.exe 5.1 fallback; "cmd" restores the
+    /// legacy cmd.exe invocation). The Windows AppContainer sandbox always uses
+    /// cmd.exe: PowerShell 5.1 cannot start native processes inside the container.
     #[serde(default = "default_shell_windows", rename = "shellWindows")]
     pub shell_windows: String,
     #[serde(default, rename = "toolBreakerThreshold")]

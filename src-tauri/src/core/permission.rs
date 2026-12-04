@@ -1176,6 +1176,25 @@ pub fn confirm_permissions_rules(project_path: &str) -> Result<Vec<PermissionRul
     Ok(file.rules)
 }
 
+/// Command prefixes the project's confirmed Allow rules trust for `execute_command`.
+///
+/// Trust points are a permission-layer concept; the AppContainer needs an
+/// explicit read+execute ACL on the executable's directory too. Only prefixes
+/// the user actually trusted are eligible, so a sandboxed command cannot widen
+/// its own filesystem access by naming an arbitrary executable path.
+pub fn trusted_command_prefixes(project_path: &str) -> Vec<String> {
+    load_permissions(Some(project_path))
+        .rules
+        .into_iter()
+        .filter(|rule| rule.action == PermissionAction::Allow)
+        .filter(|rule| rule.tool_pattern == tool_names::EXECUTE_COMMAND || rule.tool_pattern == "*")
+        .filter(|rule| rule.modes.is_empty() || rule.modes.contains(&AgentMode::Auto))
+        .filter_map(|rule| rule.command_prefix)
+        .map(|prefix| prefix.trim().to_string())
+        .filter(|prefix| !prefix.is_empty())
+        .collect()
+}
+
 /// Read the permissions file WITHOUT the confirmation gate. Host-side views only
 /// (the confirmation surface needs to show what would become active, and the
 /// approval-derived writers must not drop the very rules they are re-writing);

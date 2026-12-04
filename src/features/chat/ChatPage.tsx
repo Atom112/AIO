@@ -97,7 +97,6 @@ import {
   projectSettingsTabActive,
   setProjectSettingsTabActive,
   openProjectSettingsTab,
-  closeProjectSettingsTab,
   toolSettingsTab,
   toolSettingsTabActive,
   setToolSettingsTabActive,
@@ -1121,7 +1120,6 @@ const ChatPage: Component = () => {
                       <ProjectSettingsPanel
                         assistantId={tab().assistantId}
                         projectId={tab().projectId}
-                        onClose={() => closeProjectSettingsTab()}
                       />
                     )}
                   </Show>

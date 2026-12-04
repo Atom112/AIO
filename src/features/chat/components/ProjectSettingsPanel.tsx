@@ -3,10 +3,12 @@ import {
   getProjectPermissionsConfig,
   saveProjectPermissionsConfig,
   confirmProjectPermissions,
+  listProjectDirs,
   type ProjectPermissionsStatus,
   type ProjectPermissionsConfig,
   type PermissionRule,
 } from '../../../core/api/project';
+import { listSystemCommands } from '../../../core/api/config';
 import { Component, createSignal, createEffect, createMemo, For, Show } from 'solid-js';
 import {
   datas,
@@ -22,6 +24,7 @@ import {
   mcpServers,
   mcpServerStatus,
   skills,
+  projects,
   initSkills,
   startMcpServerAndRefresh,
 } from '../../../core/store/store';
@@ -34,7 +37,6 @@ import MemoryPanel from './MemoryPanel';
 import Icon from '../../../shared/components/Icon';
 import {
   btnDangerOutline,
-  btnSecondary,
   btnSecondarySm,
   btnTabXs,
   tabActive,
@@ -45,7 +47,6 @@ import { t } from '../../../core/i18n';
 interface ProjectSettingsPanelProps {
   assistantId: string | null;
   projectId: string | null;
-  onClose: () => void;
 }
 
 /** File tools covered by a trusted directory (read-only vs read/write). */
@@ -53,6 +54,8 @@ const TRUST_READ_TOOLS = ['read_file', 'list_directory', 'search_content', 'glob
 const TRUST_WRITE_TOOLS = ['write_file', 'replace_in_file', 'delete_file', 'make_directory'];
 /** Trust rules apply to 完全权限 only — 本机全权 intentionally bypasses permission gating. */
 const TRUST_MODES = ['auto'];
+/** Session cache for the one-time PATH scan (settings autocomplete). */
+let systemCommandsCache: string[] | null = null;
 
 /**
  * Project settings panel (rendered as a tab)
@@ -61,12 +64,10 @@ const TRUST_MODES = ['auto'];
  * - Model: click takes effect immediately (setAssistantModel syncs selectedModel + persists + starts the local engine if needed)
  */
 const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
-  const [nameText, setNameText] = createSignal<string>('');
   const [memoryStatus, setMemoryStatus] = createSignal<MemoryStatus | null>(null);
   const [showPanel, setShowPanel] = createSignal(false);
 
   const [permStatus, setPermStatus] = createSignal<ProjectPermissionsStatus | null>(null);
-  const [showPermRules, setShowPermRules] = createSignal(false);
   const [permConfirming, setPermConfirming] = createSignal(false);
   const [permConfig, setPermConfig] = createSignal<ProjectPermissionsConfig | null>(null);
   const [permSaving, setPermSaving] = createSignal(false);
@@ -74,8 +75,16 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
   const [dirFormOpen, setDirFormOpen] = createSignal(false);
   const [dirPattern, setDirPattern] = createSignal('src/**');
   const [dirAccess, setDirAccess] = createSignal<'read' | 'write'>('read');
+  const [dirPopupOpen, setDirPopupOpen] = createSignal(false);
+  const [dirActiveIndex, setDirActiveIndex] = createSignal(-1);
+  const [projectDirs, setProjectDirs] = createSignal<string[] | null>(null);
   const [cmdFormOpen, setCmdFormOpen] = createSignal(false);
   const [cmdPrefix, setCmdPrefix] = createSignal('');
+  const [cmdPopupOpen, setCmdPopupOpen] = createSignal(false);
+  const [cmdActiveIndex, setCmdActiveIndex] = createSignal(-1);
+  const [systemCommands, setSystemCommands] = createSignal<string[] | null>(null);
+  let dirListRef: HTMLDivElement | undefined;
+  let cmdListRef: HTMLDivElement | undefined;
   const trustInputClass =
     'w-full p-2 bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs focus:outline-none focus:border-pri-50';
 
@@ -292,6 +301,77 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
     void persistRules((permConfig()?.rules ?? []).filter((rule) => !group.ids.has(rule.id)));
   };
 
+  const projectRootPath = () =>
+    projects().find((project) => project.id === props.projectId)?.path ?? null;
+
+  const ensureProjectDirs = async () => {
+    if (projectDirs() !== null) return;
+    const path = projectRootPath();
+    if (!path) {
+      setProjectDirs([]);
+      return;
+    }
+    try {
+      setProjectDirs(await listProjectDirs(path));
+    } catch {
+      setProjectDirs([]);
+    }
+  };
+
+  const ensureSystemCommands = async () => {
+    if (systemCommands() !== null) return;
+    if (systemCommandsCache) {
+      setSystemCommands(systemCommandsCache);
+      return;
+    }
+    try {
+      const list = await listSystemCommands();
+      systemCommandsCache = list;
+      setSystemCommands(list);
+    } catch {
+      setSystemCommands([]);
+    }
+  };
+
+  /** `dir/**` → `dir/*` → matching subdirectories alphabetically. */
+  const dirSuggestions = createMemo(() => {
+    const dirs = projectDirs() ?? [];
+    const raw = dirPattern().trim().replace(/\\/g, '/');
+    if (/\*$/.test(raw)) return [] as string[];
+    const cleaned = raw.replace(/\/+$/, '');
+    if (!cleaned) {
+      return [...new Set(dirs.map((dir) => dir.split('/')[0]))]
+        .filter(Boolean)
+        .sort((a, b) => a.localeCompare(b))
+        .slice(0, 12);
+    }
+    const lower = cleaned.toLowerCase();
+    const exact = dirs.some((dir) => dir.toLowerCase() === lower);
+    const out: string[] = [];
+    if (exact) {
+      out.push(`${cleaned}/**`, `${cleaned}/*`);
+    }
+    const prefix = exact ? `${lower}/` : lower;
+    for (const dir of dirs
+      .filter((dir) => dir.toLowerCase().startsWith(prefix) && dir.toLowerCase() !== lower)
+      .sort((a, b) => a.localeCompare(b))) {
+      if (out.length >= 12) break;
+      out.push(dir);
+    }
+    return out;
+  });
+
+  /** PATH executable names filtered by prefix, alphabetically sorted. */
+  const cmdSuggestions = createMemo(() => {
+    const raw = cmdPrefix().trim();
+    if (!raw) return [] as string[];
+    const lower = raw.toLowerCase();
+    return (systemCommands() ?? [])
+      .filter((command) => command.toLowerCase().startsWith(lower))
+      .sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()))
+      .slice(0, 12);
+  });
+
   const asst = () =>
     datas.assistants.find((a: any) => a.id === props.assistantId) as
       | {
@@ -304,24 +384,6 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
           agentMode?: string;
         }
       | undefined;
-
-  /** Sync the name into local edit state when the panel opens or the project changes. */
-  createEffect(() => {
-    if (props.assistantId) {
-      setNameText(asst()?.name ?? '');
-    }
-  });
-
-  const handleClose = () => props.onClose();
-
-  /** Save the project name immediately */
-  const saveName = async () => {
-    const id = props.assistantId;
-    const newName = nameText().trim();
-    if (!id || !newName) return;
-    setDatas('assistants', (a) => a.id === id, 'name', newName);
-    await saveSingleAssistantToBackend(id);
-  };
 
   /** Pick a model: bind at once + sync global state + persist (local models also start the engine) */
   const handlePickModel = (model: ActivatedModel) => {
@@ -437,21 +499,6 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
     <>
       <div class="h-full overflow-y-auto p-6 text-[rgba(var(--text-base-rgb),0.88)]">
         <div class="w-full max-w-[900px] mx-auto flex flex-col gap-4">
-          {/* Name */}
-          <div class="flex flex-col gap-1.5">
-            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold">
-              {t('project.name')}
-            </label>
-            <input
-              value={nameText()}
-              onInput={(e) => setNameText(e.currentTarget.value)}
-              onBlur={() => saveName()}
-              onKeyDown={(e) => e.key === 'Enter' && saveName()}
-              placeholder={t('project.namePlaceholder')}
-              class="w-full p-2.5 bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-sm focus:outline-none focus:border-pri-50"
-            />
-          </div>
-
           {/* Model */}
           <div class="flex flex-col gap-1.5">
             <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold">
@@ -820,41 +867,34 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                     count: String(permStatus()!.pendingAllowRules.length),
                   })}
                 </div>
-                <button class={btnSecondarySm} onClick={() => setShowPermRules((v) => !v)}>
-                  {showPermRules()
-                    ? t('project.permissions.hideRules')
-                    : t('project.permissions.viewRules')}
-                </button>
-                <Show when={showPermRules()}>
-                  <ul class="m-0 p-0 flex flex-col gap-1.5 list-none max-h-[180px] overflow-y-auto">
-                    <For each={permStatus()!.pendingAllowRules}>
-                      {(rule) => (
-                        <li
-                          class="text-[11px] rounded-md px-2 py-1.5 flex flex-col gap-0.5"
-                          style={{
-                            background: 'rgba(var(--text-base-rgb),0.04)',
-                            color: 'rgba(var(--text-base-rgb),0.65)',
-                          }}
-                        >
-                          <span class="font-medium">
-                            {rule.toolPattern} → {rule.action}
-                            {rule.commandPrefix ? ` (${rule.commandPrefix})` : ''}
-                            {rule.pathPattern ? ` (${rule.pathPattern})` : ''}
-                          </span>
-                          <span style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}>
-                            {t('project.permissions.ruleMeta', {
-                              priority: String(rule.priority),
-                              modes:
-                                rule.modes.length === 0
-                                  ? t('project.permissions.allModes')
-                                  : rule.modes.join(', '),
-                            })}
-                          </span>
-                        </li>
-                      )}
-                    </For>
-                  </ul>
-                </Show>
+                <ul class="m-0 p-0 flex flex-col gap-1.5 list-none max-h-[180px] overflow-y-auto">
+                  <For each={permStatus()!.pendingAllowRules}>
+                    {(rule) => (
+                      <li
+                        class="text-[11px] rounded-md px-2 py-1.5 flex flex-col gap-0.5"
+                        style={{
+                          background: 'rgba(var(--text-base-rgb),0.04)',
+                          color: 'rgba(var(--text-base-rgb),0.65)',
+                        }}
+                      >
+                        <span class="font-medium">
+                          {rule.toolPattern} → {rule.action}
+                          {rule.commandPrefix ? ` (${rule.commandPrefix})` : ''}
+                          {rule.pathPattern ? ` (${rule.pathPattern})` : ''}
+                        </span>
+                        <span style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}>
+                          {t('project.permissions.ruleMeta', {
+                            priority: String(rule.priority),
+                            modes:
+                              rule.modes.length === 0
+                                ? t('project.permissions.allModes')
+                                : rule.modes.join(', '),
+                          })}
+                        </span>
+                      </li>
+                    )}
+                  </For>
+                </ul>
                 <div class="flex justify-end">
                   <button
                     class={btnSecondarySm}
@@ -870,22 +910,20 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
             </div>
           </Show>
 
-          {/* Graphical trust points for full-autonomy modes (writes .aio/permissions.json) */}
+          {/* Graphical trust points for full permission (writes .aio/permissions.json) */}
           <div class="flex flex-col gap-1.5">
             <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold">
               {t('project.permissions.trustTitle')}
             </label>
             <div class="flex flex-col gap-2.5 rounded-lg border border-[var(--border-dim)] p-2.5">
-              <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
-                {t('project.permissions.trustHint')}
-              </div>
-
               <div class="flex items-center gap-2">
                 <button
                   class={btnSecondarySm}
                   onClick={() => {
                     setCmdFormOpen(false);
+                    setCmdPopupOpen(false);
                     setDirFormOpen((open) => !open);
+                    void ensureProjectDirs();
                   }}
                 >
                   {t('project.permissions.dirAdd')}
@@ -894,7 +932,9 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                   class={btnSecondarySm}
                   onClick={() => {
                     setDirFormOpen(false);
+                    setDirPopupOpen(false);
                     setCmdFormOpen((open) => !open);
+                    void ensureSystemCommands();
                   }}
                 >
                   {t('project.permissions.cmdAdd')}
@@ -909,12 +949,91 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                   <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)]">
                     {t('project.permissions.dirPattern')}
                   </label>
-                  <input
-                    class={trustInputClass}
-                    value={dirPattern()}
-                    onInput={(e) => setDirPattern(e.currentTarget.value)}
-                    placeholder="src/**"
-                  />
+                  <div class="relative">
+                    <input
+                      class={trustInputClass}
+                      value={dirPattern()}
+                      onInput={(e) => {
+                        setDirPattern(e.currentTarget.value);
+                        setDirActiveIndex(-1);
+                        setDirPopupOpen(true);
+                      }}
+                      onFocus={(e) => {
+                        e.currentTarget.scrollIntoView({ block: 'center' });
+                        void ensureProjectDirs();
+                        setDirActiveIndex(-1);
+                        setDirPopupOpen(true);
+                      }}
+                      onBlur={() => window.setTimeout(() => setDirPopupOpen(false), 120)}
+                      onKeyDown={(e) => {
+                        const list = dirSuggestions();
+                        if (e.key === 'Escape') {
+                          setDirPopupOpen(false);
+                          setDirActiveIndex(-1);
+                          return;
+                        }
+                        if (!dirPopupOpen() || list.length === 0) return;
+                        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                          e.preventDefault();
+                          const current = dirActiveIndex();
+                          const next =
+                            current < 0
+                              ? 0
+                              : (current + (e.key === 'ArrowDown' ? 1 : -1) + list.length) %
+                                list.length;
+                          setDirActiveIndex(next);
+                          requestAnimationFrame(() =>
+                            dirListRef
+                              ?.querySelectorAll('button')
+                              [next]?.scrollIntoView({ block: 'nearest' }),
+                          );
+                        } else if (
+                          e.key === 'Enter' &&
+                          dirActiveIndex() >= 0 &&
+                          dirActiveIndex() < list.length
+                        ) {
+                          e.preventDefault();
+                          setDirPattern(list[dirActiveIndex()]);
+                          setDirPopupOpen(false);
+                          setDirActiveIndex(-1);
+                        }
+                      }}
+                      placeholder="src/**"
+                    />
+                    <Show when={dirPopupOpen() && dirSuggestions().length > 0}>
+                      <div
+                        ref={dirListRef}
+                        class="absolute left-0 right-0 top-full mt-1 z-30 max-h-[200px] overflow-y-auto rounded-lg border border-[var(--border-dim)] shadow-lg"
+                        style={{
+                          background: 'var(--popup-bg)',
+                          'backdrop-filter': 'var(--popup-blur)',
+                        }}
+                      >
+                        <For each={dirSuggestions()}>
+                          {(suggestion, index) => (
+                            <button
+                              type="button"
+                              class="w-full text-left px-2.5 py-1.5 text-xs truncate border-none cursor-pointer text-[rgba(var(--text-base-rgb),0.75)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
+                              classList={{
+                                'bg-transparent': dirActiveIndex() !== index(),
+                                'bg-[var(--hover-bg)] text-[rgb(var(--text-base-rgb))]':
+                                  dirActiveIndex() === index(),
+                              }}
+                              onMouseDown={(e) => e.preventDefault()}
+                              onMouseEnter={() => setDirActiveIndex(index())}
+                              onClick={() => {
+                                setDirPattern(suggestion);
+                                setDirPopupOpen(false);
+                                setDirActiveIndex(-1);
+                              }}
+                            >
+                              {suggestion}
+                            </button>
+                          )}
+                        </For>
+                      </div>
+                    </Show>
+                  </div>
                   <div class="flex items-center gap-2">
                     <div
                       class="flex items-center gap-1 p-1 rounded-lg"
@@ -958,14 +1077,90 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                   <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)]">
                     {t('project.permissions.cmdPrefix')}
                   </label>
-                  <input
-                    class={trustInputClass}
-                    value={cmdPrefix()}
-                    onInput={(e) => setCmdPrefix(e.currentTarget.value)}
-                    placeholder="npm"
-                  />
-                  <div class="text-[10px]" style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}>
-                    {t('project.permissions.cmdHint')}
+                  <div class="relative">
+                    <input
+                      class={trustInputClass}
+                      value={cmdPrefix()}
+                      onInput={(e) => {
+                        setCmdPrefix(e.currentTarget.value);
+                        setCmdActiveIndex(-1);
+                        setCmdPopupOpen(true);
+                      }}
+                      onFocus={(e) => {
+                        e.currentTarget.scrollIntoView({ block: 'center' });
+                        void ensureSystemCommands();
+                        setCmdActiveIndex(-1);
+                        setCmdPopupOpen(true);
+                      }}
+                      onBlur={() => window.setTimeout(() => setCmdPopupOpen(false), 120)}
+                      onKeyDown={(e) => {
+                        const list = cmdSuggestions();
+                        if (e.key === 'Escape') {
+                          setCmdPopupOpen(false);
+                          setCmdActiveIndex(-1);
+                          return;
+                        }
+                        if (!cmdPopupOpen() || list.length === 0) return;
+                        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                          e.preventDefault();
+                          const current = cmdActiveIndex();
+                          const next =
+                            current < 0
+                              ? 0
+                              : (current + (e.key === 'ArrowDown' ? 1 : -1) + list.length) %
+                                list.length;
+                          setCmdActiveIndex(next);
+                          requestAnimationFrame(() =>
+                            cmdListRef
+                              ?.querySelectorAll('button')
+                              [next]?.scrollIntoView({ block: 'nearest' }),
+                          );
+                        } else if (
+                          e.key === 'Enter' &&
+                          cmdActiveIndex() >= 0 &&
+                          cmdActiveIndex() < list.length
+                        ) {
+                          e.preventDefault();
+                          setCmdPrefix(list[cmdActiveIndex()]);
+                          setCmdPopupOpen(false);
+                          setCmdActiveIndex(-1);
+                        }
+                      }}
+                      placeholder="npm"
+                    />
+                    <Show when={cmdPopupOpen() && cmdSuggestions().length > 0}>
+                      <div
+                        ref={cmdListRef}
+                        class="absolute left-0 right-0 top-full mt-1 z-30 max-h-[200px] overflow-y-auto rounded-lg border border-[var(--border-dim)] shadow-lg"
+                        style={{
+                          background: 'var(--popup-bg)',
+                          'backdrop-filter': 'var(--popup-blur)',
+                        }}
+                      >
+                        <For each={cmdSuggestions()}>
+                          {(suggestion, index) => (
+                            <button
+                              type="button"
+                              class="w-full text-left px-2.5 py-1.5 text-xs truncate border-none cursor-pointer text-[rgba(var(--text-base-rgb),0.75)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
+                              classList={{
+                                'bg-transparent': cmdActiveIndex() !== index(),
+                                'bg-[var(--hover-bg)] text-[rgb(var(--text-base-rgb))]':
+                                  cmdActiveIndex() === index(),
+                              }}
+                              onMouseDown={(e) => e.preventDefault()}
+                              onMouseEnter={() => setCmdActiveIndex(index())}
+                              onClick={() => {
+                                setCmdPrefix(suggestion);
+                                setCmdPopupOpen(false);
+                                setCmdActiveIndex(-1);
+                              }}
+                            >
+                              {suggestion}
+                            </button>
+                          )}
+                        </For>
+                      </div>
+                    </Show>
                   </div>
                   <div class="flex justify-end gap-2">
                     <button class={btnSecondarySm} onClick={() => setCmdFormOpen(false)}>
@@ -1086,12 +1281,6 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                 <div class="text-[11px] text-danger">{permError()}</div>
               </Show>
             </div>
-          </div>
-
-          <div class="flex justify-end gap-3">
-            <button onClick={handleClose} class={btnSecondary}>
-              {t('common.close')}
-            </button>
           </div>
         </div>
       </div>

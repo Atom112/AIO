@@ -19,7 +19,6 @@ import {
   setProjects,
   setCurrentProjectId,
   ensureProjectAssistant,
-  saveSingleAssistantToBackend,
   setDatas,
   deleteAssistantFile,
   initMcpServers,
@@ -28,11 +27,7 @@ import {
   openSettingsTab,
   setSettingsTabActive,
 } from '../../../core/store/store';
-import {
-  deleteProject as deleteProjectApi,
-  listProjects,
-  updateProject,
-} from '../../../core/api/project';
+import { deleteProject as deleteProjectApi, listProjects } from '../../../core/api/project';
 import Icon from '../../../shared/components/Icon';
 import {
   menuItemDanger,
@@ -97,7 +92,6 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
   });
 
   let menuCloseTimeoutId: ReturnType<typeof setTimeout>;
-  const [editingProjectId, setEditingProjectId] = createSignal<string | null>(null);
 
   // Auto-close when clicking outside the menu (matches the topic sidebar "more" button behavior)
   onMount(() => {
@@ -284,22 +278,6 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
     setSettingsTabActive(false);
     await switchToProject(projectId);
     props.onAddTopic();
-  };
-
-  /** Rename a project */
-  const renameProject = async (projectId: string, newName: string) => {
-    if (!newName.trim()) return;
-    try {
-      await updateProject(projectId, newName.trim());
-      // Also update the assistant name
-      const asst = datas.assistants.find((a) => a.projectId === projectId);
-      if (asst) {
-        setDatas('assistants', (a) => a.id === asst.id, 'name', newName.trim());
-        await saveSingleAssistantToBackend(asst.id);
-      }
-    } catch (e) {
-      alert(t('project.renameFailed') + '\n' + e);
-    }
   };
 
   /** Delete a project */
@@ -558,42 +536,8 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                                 }
                               />
                             </button>
-                            <Show
-                              when={editingProjectId() === project.id}
-                              fallback={
-                                <>
-                                  <Icon name="folder" size={15} class="shrink-0" />
-                                  <span class="flex-1 min-w-0 truncate">{project.name}</span>
-                                </>
-                              }
-                            >
-                              <input
-                                class="flex-grow rounded-md px-2 py-1 text-[0.85rem] h-7 outline-none w-full"
-                                style={{
-                                  background: 'rgba(var(--overlay-rgb),0.06)',
-                                  border: '1px solid var(--border-dim)',
-                                  color: 'rgba(var(--text-base-rgb),0.85)',
-                                }}
-                                value={project.name}
-                                ref={(el) => {
-                                  setTimeout(() => {
-                                    el.focus();
-                                    el.select();
-                                  }, 0);
-                                }}
-                                onBlur={(e) => {
-                                  renameProject(project.id, e.currentTarget.value);
-                                  setEditingProjectId(null);
-                                }}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    renameProject(project.id, e.currentTarget.value);
-                                    setEditingProjectId(null);
-                                  } else if (e.key === 'Escape') setEditingProjectId(null);
-                                }}
-                                onClick={(e) => e.stopPropagation()}
-                              />
-                            </Show>
+                            <Icon name="folder" size={15} class="shrink-0" />
+                            <span class="flex-1 min-w-0 truncate">{project.name}</span>
 
                             <button
                               class={sidebarRowAction}
@@ -744,16 +688,6 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
               }}
             >
               {t('project.settings')}
-            </button>
-            <button
-              class="w-full text-left px-3 py-2 bg-transparent border-none cursor-pointer rounded-lg transition-all duration-200 text-[rgba(var(--text-base-rgb),0.75)] hover:bg-pri-10 hover:text-[rgb(var(--text-base-rgb))]"
-              onClick={() => {
-                const pid = menuState().targetProjectId;
-                if (pid) setEditingProjectId(pid);
-                closeMenu();
-              }}
-            >
-              {t('project.rename')}
             </button>
             <button
               class={menuItemDanger}

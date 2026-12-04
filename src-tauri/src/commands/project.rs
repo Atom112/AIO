@@ -239,10 +239,18 @@ pub(crate) fn ensure_aio_gitignored(project_path: &str) -> Result<bool, String> 
     Ok(true)
 }
 
+/// Folder name of a project path (the fixed project name).
+fn project_folder_name(path: &str) -> Option<String> {
+    Path::new(path)
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .filter(|name| !name.is_empty())
+}
+
 /// Create a new project.
 ///
 /// # Parameters
-/// - `name` — display name (trimmed, required)
+/// - `name` — accepted for IPC compatibility; ignored, the directory's folder name is the project name
 /// - `path` — existing directory to bind (canonicalized)
 ///
 /// # Behavior
@@ -256,10 +264,7 @@ pub async fn create_project(app: AppHandle, name: String, path: String) -> Resul
         .map_err(|e| e.to_string())?
 }
 
-fn create_project_blocking(app: &AppHandle, name: &str, path: &str) -> Result<Project, String> {
-    if name.trim().is_empty() {
-        return Err(ierr!("项目名称不能为空", "Project name must not be empty"));
-    }
+fn create_project_blocking(app: &AppHandle, _name: &str, path: &str) -> Result<Project, String> {
     let path_clean = path.trim().to_string();
     if path_clean.is_empty() {
         return Err(ierr!("项目路径不能为空", "Project path must not be empty"));
@@ -267,6 +272,12 @@ fn create_project_blocking(app: &AppHandle, name: &str, path: &str) -> Result<Pr
     let canonical = std::fs::canonicalize(&path_clean)
         .map_err(|e| ierr!("路径无效: {}", "Invalid path: {}", e))?;
     let canonical_str = strip_windows_extended_prefix(&canonical.to_string_lossy());
+    let folder_name = project_folder_name(&canonical_str).ok_or_else(|| {
+        ierr!(
+            "项目目录必须具有文件夹名称",
+            "Project directory must have a folder name"
+        )
+    })?;
 
     // Check whether the path is already used by another project
     let mut file = load_projects_file(app);
@@ -285,7 +296,7 @@ fn create_project_blocking(app: &AppHandle, name: &str, path: &str) -> Result<Pr
     let ts = now_timestamp();
     let project = Project {
         id: id.clone(),
-        name: name.trim().to_string(),
+        name: folder_name,
         path: canonical_str,
         created_at: ts.clone(),
         updated_at: ts.clone(),
@@ -317,24 +328,69 @@ fn create_project_blocking(app: &AppHandle, name: &str, path: &str) -> Result<Pr
 }
 
 /// List all projects.
+///
+/// Project names are fixed to the bound directory's folder name; records created
+/// before that rule are normalized here (projects.json + the assistant label).
 #[tauri::command]
 pub fn list_projects(app: AppHandle) -> Result<Vec<Project>, String> {
-    let file = load_projects_file(&app);
+    let mut file = load_projects_file(&app);
+    let mut changed = false;
+    {
+        let state = app.state::<DbState>();
+        let conn = state.0.lock();
+        for project in file.projects.values_mut() {
+            let Some(folder) = project_folder_name(&project.path) else {
+                continue;
+            };
+            if project.name == folder {
+                continue;
+            }
+            project.name = folder;
+            let _ = conn.execute(
+                "UPDATE assistants SET name = ?1 WHERE project_id = ?2",
+                rusqlite::params![project.name, project.id],
+            );
+            changed = true;
+        }
+    }
+    if changed {
+        file.updated_at = now_timestamp();
+        save_projects_file(&app, &file)?;
+    }
     let mut projects: Vec<Project> = file.projects.into_values().collect();
-    projects.sort_by(|a, b| a.name.cmp(&b.name));
+    projects.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then(a.name.cmp(&b.name))
+    });
     Ok(projects)
 }
 
-/// Update a project's name.
+/// Re-assert a project's fixed name (its bound directory's folder name).
+///
+/// Project names are not user-editable; the `name` argument is accepted for IPC
+/// compatibility and ignored.
 #[tauri::command]
-pub fn update_project(app: AppHandle, id: String, name: String) -> Result<(), String> {
-    if name.trim().is_empty() {
-        return Err(ierr!("项目名称不能为空", "Project name must not be empty"));
-    }
+pub fn update_project(app: AppHandle, id: String, _name: String) -> Result<(), String> {
     let mut file = load_projects_file(&app);
     match file.projects.get_mut(&id) {
         Some(project) => {
-            project.name = name.trim().to_string();
+            let Some(folder) = project_folder_name(&project.path) else {
+                return Err(ierr!(
+                    "无法从目录名解析项目名称",
+                    "Cannot derive the project name from the directory"
+                ));
+            };
+            if project.name != folder {
+                project.name = folder;
+                let state = app.state::<DbState>();
+                let conn = state.0.lock();
+                let _ = conn.execute(
+                    "UPDATE assistants SET name = ?1 WHERE project_id = ?2",
+                    rusqlite::params![project.name, project.id],
+                );
+            }
             project.updated_at = now_timestamp();
             file.updated_at = now_timestamp();
             save_projects_file(&app, &file)
@@ -521,6 +577,84 @@ fn collect_project_files(root: &Path, dir: &Path, depth: usize, out: &mut Vec<St
                 out.push(path);
             }
         }
+    }
+}
+
+/// Cap on directories returned by `list_project_dirs` (trust-directory autocomplete).
+const PROJECT_DIR_LIMIT: usize = 2000;
+
+/// List workspace-relative directory paths for the trust-directory autocomplete.
+///
+/// Same bounded walk as `list_project_files`: hidden entries and dependency/build
+/// directories are skipped, depth and count are capped, and paths use `/`.
+///
+/// # Parameters
+/// - `project_path` — absolute root of the project
+///
+/// # Returns
+/// Sorted workspace-relative directory paths (the root itself is excluded).
+#[tauri::command]
+pub async fn list_project_dirs(project_path: String) -> Result<Vec<String>, String> {
+    tokio::task::spawn_blocking(move || {
+        let root = PathBuf::from(&project_path);
+        if !root.is_dir() {
+            return Err(ierr!(
+                "项目目录不存在: {}",
+                "Project directory not found: {}",
+                project_path
+            ));
+        }
+        let mut dirs = Vec::new();
+        collect_project_dirs(&root, &root, 0, &mut dirs);
+        dirs.sort();
+        Ok(dirs)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Recursively collect workspace-relative directories under `dir`.
+fn collect_project_dirs(root: &Path, dir: &Path, depth: usize, out: &mut Vec<String>) {
+    if depth > PROJECT_FILE_MAX_DEPTH || out.len() >= PROJECT_DIR_LIMIT {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut entries: Vec<_> = entries.filter_map(|entry| entry.ok()).collect();
+    entries.sort_by_key(|entry| entry.file_name());
+
+    for entry in entries {
+        if out.len() >= PROJECT_DIR_LIMIT {
+            return;
+        }
+        let name = entry.file_name();
+        let name_lossy = name.to_string_lossy();
+        if name_lossy.starts_with('.') {
+            continue;
+        }
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if !file_type.is_dir() {
+            continue;
+        }
+        let name_ref: &str = &name_lossy;
+        if PROJECT_FILE_IGNORED_DIRS.contains(&name_ref) {
+            continue;
+        }
+        let entry_path = entry.path();
+        if let Ok(relative) = entry_path.strip_prefix(root) {
+            let path = relative
+                .components()
+                .map(|component| component.as_os_str().to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/");
+            if !path.is_empty() {
+                out.push(path);
+            }
+        }
+        collect_project_dirs(root, &entry_path, depth + 1, out);
     }
 }
 
@@ -800,7 +934,17 @@ mod permission_rules_tests {
 
 #[cfg(test)]
 mod project_files_tests {
-    use super::collect_project_files;
+    use super::{collect_project_dirs, collect_project_files, project_folder_name};
+
+    #[test]
+    fn project_name_uses_the_bound_folder_name() {
+        let path = std::env::temp_dir().join("AIO-Folder-Name-Test");
+        assert_eq!(
+            project_folder_name(&path.to_string_lossy()).as_deref(),
+            Some("AIO-Folder-Name-Test")
+        );
+        assert_eq!(project_folder_name(""), None);
+    }
 
     #[test]
     fn lists_relative_files_and_skips_hidden_and_ignored_dirs() {
@@ -820,6 +964,23 @@ mod project_files_tests {
         collect_project_files(&root, &root, 0, &mut files);
         files.sort();
         assert_eq!(files, vec!["README.md", "src/main.rs", "src/nested/mod.ts"]);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn lists_relative_directories_and_skips_hidden_and_ignored_dirs() {
+        let root =
+            std::env::temp_dir().join(format!("aio-project-dirs-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("src/nested")).unwrap();
+        std::fs::create_dir_all(root.join("node_modules/pkg")).unwrap();
+        std::fs::create_dir_all(root.join(".git")).unwrap();
+        std::fs::write(root.join("src/main.rs"), "x").unwrap();
+
+        let mut dirs = Vec::new();
+        collect_project_dirs(&root, &root, 0, &mut dirs);
+        dirs.sort();
+        assert_eq!(dirs, vec!["src", "src/nested"]);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -89,13 +89,13 @@ export const validateProjectPath = (path: string) =>
 export const listProjectFiles = (projectPath: string) =>
   invoke<string[]>('list_project_files', { projectPath });
 
+/** List workspace-relative directories for the trust-directory autocomplete (bounded scan). */
+export const listProjectDirs = (projectPath: string) =>
+  invoke<string[]>('list_project_dirs', { projectPath });
+
 /** Create a project and return it. */
 export const createProject = (name: string, path: string) =>
   invoke<Project>('create_project', { name, path });
-
-/** Update a project (e.g. rename). */
-export const updateProject = (id: string, name: string) =>
-  invoke<void>('update_project', { id, name });
 
 /** Delete a project. */
 export const deleteProject = (id: string) => invoke<void>('delete_project', { id });

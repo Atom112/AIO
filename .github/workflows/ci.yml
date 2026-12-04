@@ -93,6 +93,21 @@ jobs:
             libxcb1-dev libxcb-randr0-dev libxrandr-dev libdbus-1-dev \
             libpipewire-0.3-dev libwayland-dev libegl1-mesa-dev clang libclang-dev pkg-config
 
+      - name: Overlay PipeWire 1.x headers for bindgen
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          # pipewire-rs 0.10 (xcap's Linux backend) generates bindings from the
+          # system headers and assumes the 1.x spa_video_info_raw layout;
+          # Jammy's 0.3.48 headers predate `flags` and the uint64 modifier.
+          # Overlay noble's dev headers/pkg-config only: the link still resolves
+          # Jammy's runtime libs, keeping the deb/rpm baseline at 22.04.
+          for pkg in libspa-0.2-dev libpipewire-0.3-dev; do
+            curl -fsSL --retry 3 -o "/tmp/${pkg}.deb" \
+              "https://launchpad.net/ubuntu/+archive/primary/+files/${pkg}_1.0.5-1ubuntu3.3_amd64.deb"
+            sudo dpkg-deb -x "/tmp/${pkg}.deb" /
+          done
+
       - name: Setup Node.js (tauri resource bundling)
         uses: actions/setup-node@v4
         with:

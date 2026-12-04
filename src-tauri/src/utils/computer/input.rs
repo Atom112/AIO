@@ -236,6 +236,16 @@ pub(crate) fn parse_key_combo(spec: &str) -> Result<KeyCombo, String> {
         "space" => Key::Space,
         "backspace" => Key::Backspace,
         "delete" | "del" => Key::Delete,
+        // macOS keyboards have no Insert/PrintScreen key (enigo omits both
+        // variants there); report them instead of mapping to an unrelated key.
+        #[cfg(target_os = "macos")]
+        "insert" | "printscreen" => {
+            return Err(ierr!(
+                "macOS 没有 Insert/PrintScreen 键，截图可用 cmd+shift+3",
+                "macOS has no Insert/PrintScreen key; use cmd+shift+3 for screenshots"
+            ));
+        }
+        #[cfg(not(target_os = "macos"))]
         "insert" => Key::Insert,
         "home" => Key::Home,
         "end" => Key::End,
@@ -246,6 +256,7 @@ pub(crate) fn parse_key_combo(spec: &str) -> Result<KeyCombo, String> {
         "left" | "arrowleft" => Key::LeftArrow,
         "right" | "arrowright" => Key::RightArrow,
         "capslock" => Key::CapsLock,
+        #[cfg(not(target_os = "macos"))]
         "printscreen" => Key::PrintScr,
         other => {
             if let Some(function) = parse_function_key(other) {
@@ -326,6 +337,13 @@ mod tests {
         assert!(parse_key_combo("f21").is_err());
         assert!(parse_key_combo("ctrl+").is_err());
         assert!(parse_key_combo("").is_err());
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn parse_rejects_pc_only_keys() {
+        assert!(parse_key_combo("insert").is_err());
+        assert!(parse_key_combo("printscreen").is_err());
     }
 
     #[test]

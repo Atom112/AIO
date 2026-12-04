@@ -95,11 +95,11 @@
   --primary-30: color-mix(in srgb, var(--primary-color), transparent 70%);
   --primary-50: color-mix(in srgb, var(--primary-color), transparent 50%);
 
-  --surface-bg: 247, 248, 250;
-  --surface-alt-bg: 230, 233, 239;
-  --text-base-rgb: 46, 47, 63;
-  --border-rgb: 46, 47, 63;
-  --overlay-rgb: 46, 47, 63;
+  --surface-bg: 239, 241, 244;
+  --surface-alt-bg: 222, 226, 233;
+  --text-base-rgb: 35, 36, 51;
+  --border-rgb: 35, 36, 51;
+  --overlay-rgb: 35, 36, 51;
 
   --border-dim: rgba(188, 192, 204, 0.32);
   --hover-bg: rgba(230, 233, 239, 0.55);
@@ -132,7 +132,7 @@
   --role-default-rgb: 156, 163, 175;
 
   /* Flat palette background; the optional user image is a separate layer. */
-  --app-bg: #eff1f5;
+  --app-bg: #e8ebf0;
 }
 
 /* App font size: scale ONLY the text tokens (spacing/layout stay fixed). The
@@ -155,9 +155,9 @@
   --primary-rgb: 137, 180, 250;
   --surface-bg: 41, 42, 62;
   --surface-alt-bg: 49, 50, 68;
-  --text-base-rgb: 225, 230, 248;
-  --border-rgb: 225, 230, 248;
-  --overlay-rgb: 225, 230, 248;
+  --text-base-rgb: 238, 242, 253;
+  --border-rgb: 238, 242, 253;
+  --overlay-rgb: 238, 242, 253;
   --border-dim: rgba(69, 71, 90, 0.22);
   --hover-bg: rgba(49, 50, 68, 0.55);
   --active-bg: rgba(69, 71, 90, 0.75);

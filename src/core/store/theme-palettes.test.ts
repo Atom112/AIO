@@ -68,7 +68,7 @@ describe('paletteTokens', () => {
     const tokens = paletteTokens(palette);
     expect(tokens['--app-bg']).toBe(palette.background);
     expect(tokens['--surface-bg']).toBe('41, 42, 62');
-    expect(tokens['--text-base-rgb']).toBe('225, 230, 248');
+    expect(tokens['--text-base-rgb']).toBe('238, 242, 253');
     expect(tokens['--primary-color']).toBe(palette.primary);
     expect(tokens['--hover-bg']).toContain('rgba(49, 50, 68');
     expect(tokens['--active-bg']).toContain('rgba(69, 71, 90');

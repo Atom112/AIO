@@ -1,11 +1,10 @@
 /**
- * Settings → CLI tools → per-tool configuration page: overview (install state,
- * config-file slots, DSH profile stack), credentials (auth detection + API
- * key + docs), and the validated raw editors for the tool's user-level config
- * files (the CLI's own files are the source of truth).
+ * CLI-tool settings tab content: overview (install state, config-file slots,
+ * DSH profile stack), credentials (auth detection + API key + docs), and the
+ * validated raw editors for the tool's user-level config files (the CLI's own
+ * files are the source of truth).
  */
 import { Component, createSignal, For, onMount, Show, type JSX } from 'solid-js';
-import { A, useParams } from '@solidjs/router';
 import Icon from '../../../shared/components/Icon';
 import {
   harnessDetectTools,
@@ -46,14 +45,20 @@ const stateDot = (state: string) =>
 
 const Section: Component<{ title: string; children: JSX.Element }> = (props) => (
   <div class="mb-6">
-    <div class="text-sm font-semibold text-white/85 mb-2">{props.title}</div>
+    <div class="text-sm font-semibold text-[rgba(var(--text-base-rgb),0.85)] mb-2">
+      {props.title}
+    </div>
     {props.children}
   </div>
 );
 
-const HarnessToolConfigPage: Component = () => {
-  const params = useParams();
-  const toolId = () => params.toolId as string;
+interface HarnessToolConfigPageProps {
+  /** CLI tool to configure. */
+  toolId: string;
+}
+
+const HarnessToolConfigPage: Component<HarnessToolConfigPageProps> = (props) => {
+  const toolId = () => props.toolId;
   const [slots, setSlots] = createSignal<HarnessToolConfigSlot[]>([]);
   const [dshProfiles, setDshProfiles] = createSignal<DshProfileInfo[]>([]);
   const [notFound, setNotFound] = createSignal(false);
@@ -89,22 +94,19 @@ const HarnessToolConfigPage: Component = () => {
   return (
     <Show
       when={!notFound()}
-      fallback={<div class="p-6 text-xs text-white/40">{t('harness.conf.notFound')}</div>}
+      fallback={
+        <div class="p-6 text-xs text-[rgba(var(--text-base-rgb),0.4)]">
+          {t('harness.conf.notFound')}
+        </div>
+      }
     >
       <div class="p-2 pb-8">
-        {/* Back + header */}
-        <A
-          href="/settings/cli-tools"
-          class="inline-flex items-center gap-1.5 text-xs text-white/45 hover:text-white/85 transition-colors no-underline mb-4"
-        >
-          <Icon name="chevron-left" size={14} />
-          {t('harness.conf.back')}
-        </A>
+        {/* Tool identity + status */}
         <div class="flex items-center gap-3 mb-6">
           <Show
             when={logo()}
             fallback={
-              <span class="flex items-center justify-center rounded-[6px] bg-white/[0.08] text-white/70 font-semibold shrink-0 w-[30px] h-[30px] text-[13px]">
+              <span class="flex items-center justify-center rounded-[6px] bg-[rgba(var(--overlay-rgb),0.08)] text-[rgba(var(--text-base-rgb),0.7)] font-semibold shrink-0 w-[30px] h-[30px] text-[13px]">
                 {tool()?.name.slice(0, 2).toUpperCase()}
               </span>
             }
@@ -119,7 +121,7 @@ const HarnessToolConfigPage: Component = () => {
             <div class="text-lg text-[rgba(var(--text-base-rgb),0.75)] font-medium">
               {tool()?.name ?? toolId()}
             </div>
-            <div class="flex items-center gap-1.5 text-xs text-white/45">
+            <div class="flex items-center gap-1.5 text-xs text-[rgba(var(--text-base-rgb),0.45)]">
               <Show when={tool()}>
                 <span
                   class="w-2 h-2 rounded-full"
@@ -140,50 +142,68 @@ const HarnessToolConfigPage: Component = () => {
               border: '1px solid var(--border-dim)',
             }}
           >
-            <div class="text-white/50 mb-2">{t('harness.conf.configFiles')}</div>
+            <div class="text-[rgba(var(--text-base-rgb),0.5)] mb-2">
+              {t('harness.conf.configFiles')}
+            </div>
             <For each={slots()}>
               {(slot) => (
                 <div class="flex items-center gap-2 py-1">
                   <Icon
                     name={slot.exists ? 'check-circle' : 'x-circle'}
                     size={12}
-                    class={slot.exists ? 'text-success' : 'text-white/25'}
+                    class={slot.exists ? 'text-success' : 'text-[rgba(var(--text-base-rgb),0.25)]'}
                   />
-                  <span class="text-white/70">{slot.label}</span>
-                  <span class="text-[10px] font-mono text-white/30 uppercase px-1 rounded border border-white/10">
+                  <span class="text-[rgba(var(--text-base-rgb),0.7)]">{slot.label}</span>
+                  <span class="text-[10px] font-mono text-[rgba(var(--text-base-rgb),0.3)] uppercase px-1 rounded border border-[rgba(var(--border-rgb),0.1)]">
                     {slot.format}
                   </span>
-                  <span class="flex-1 truncate text-white/30 font-mono" title={slot.path}>
+                  <span
+                    class="flex-1 truncate text-[rgba(var(--text-base-rgb),0.3)] font-mono"
+                    title={slot.path}
+                  >
                     {slot.path}
                   </span>
                   <Show when={slot.hasBackup}>
                     <span class="flex items-center shrink-0" title={t('harness.conf.hasBackup')}>
-                      <Icon name="rotate-ccw" size={11} class="text-white/30" />
+                      <Icon
+                        name="rotate-ccw"
+                        size={11}
+                        class="text-[rgba(var(--text-base-rgb),0.3)]"
+                      />
                     </span>
                   </Show>
                 </div>
               )}
             </For>
             <Show when={slots().length === 0}>
-              <div class="text-white/30 py-1">{t('harness.conf.noConfigFiles')}</div>
+              <div class="text-[rgba(var(--text-base-rgb),0.3)] py-1">
+                {t('harness.conf.noConfigFiles')}
+              </div>
             </Show>
 
             {/* DSH profile stack (read-only overview) */}
             <Show when={toolId() === 'dsh'}>
-              <div class="text-white/50 mt-3 mb-1">{t('harness.conf.dshProfiles')}</div>
+              <div class="text-[rgba(var(--text-base-rgb),0.5)] mt-3 mb-1">
+                {t('harness.conf.dshProfiles')}
+              </div>
               <For each={dshProfiles()}>
                 {(p) => (
-                  <div class="flex items-center gap-2 py-0.5 text-white/60">
-                    <Icon name="layers" size={11} class="text-white/30" />
+                  <div class="flex items-center gap-2 py-0.5 text-[rgba(var(--text-base-rgb),0.6)]">
+                    <Icon name="layers" size={11} class="text-[rgba(var(--text-base-rgb),0.3)]" />
                     <span>{p.name}</span>
-                    <span class="flex-1 truncate text-white/25 font-mono" title={p.path}>
+                    <span
+                      class="flex-1 truncate text-[rgba(var(--text-base-rgb),0.25)] font-mono"
+                      title={p.path}
+                    >
                       {p.path}
                     </span>
                   </div>
                 )}
               </For>
               <Show when={dshProfiles().length === 0}>
-                <div class="text-white/30 py-0.5">{t('harness.conf.dshNoProfiles')}</div>
+                <div class="text-[rgba(var(--text-base-rgb),0.3)] py-0.5">
+                  {t('harness.conf.dshNoProfiles')}
+                </div>
               </Show>
             </Show>
           </div>

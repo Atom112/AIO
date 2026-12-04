@@ -1,5 +1,15 @@
-import { Component, For, Show, createSignal, createMemo, onMount, onCleanup } from 'solid-js';
+import {
+  Component,
+  For,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  onMount,
+  onCleanup,
+} from 'solid-js';
 import { Portal } from 'solid-js/web';
+import { useNavigate } from '@solidjs/router';
 import {
   datas,
   currentAssistantId,
@@ -15,6 +25,8 @@ import {
   initMcpServers,
   showProjectCreateModal,
   setShowProjectCreateModal,
+  openSettingsTab,
+  setSettingsTabActive,
 } from '../../../core/store/store';
 import {
   deleteProject as deleteProjectApi,
@@ -22,7 +34,13 @@ import {
   updateProject,
 } from '../../../core/api/project';
 import Icon from '../../../shared/components/Icon';
+import {
+  menuItemDanger,
+  sidebarRow,
+  sidebarRowAction,
+} from '../../../shared/components/buttonStyles';
 import ProjectCreateModal from './ProjectCreateModal';
+import TopicList from './TopicList';
 import { t } from '../../../core/i18n';
 
 interface ProjectSidebarProps {
@@ -34,15 +52,41 @@ interface ProjectSidebarProps {
   onOpenSettings: (assistantId: string) => void;
   /** Layout width (px) for expanded content: when narrowing, content keeps this width and is revealed by clipping at the panel's left edge */
   revealMinPx?: number;
+  /** Topic whose name is being edited (shared with the topic lists). */
+  editingTopicId: string | null;
+  setEditingTopicId: (id: string | null) => void;
+  /** Adds a topic to the active assistant. */
+  onAddTopic: () => void;
+  /** Opens the export/selection flow for a topic of the active assistant. */
+  onExportTopic: (topicId: string) => void;
 }
+
+/** Muted one-line placeholder for an empty topic submenu. */
+const sidebarEmptyHint =
+  'px-2.5 py-2 text-[0.75rem] select-none leading-relaxed text-[rgba(var(--text-base-rgb),0.3)]';
+
+/** Larger section heading used by 话题 / 项目 (the shared label stays compact for other sidebars). */
+const sidebarSectionTitle =
+  'flex items-center h-7 px-2.5 text-[0.9rem] font-medium text-[rgba(var(--text-base-rgb),0.5)] select-none';
+
+/** Round icon button used for the section "+" actions. */
+const sectionAddButton =
+  'flex items-center justify-center shrink-0 w-7 h-7 rounded-full bg-transparent text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors cursor-pointer';
+
+/** Height of the draggable divider between the topics and projects panes. */
+const SPLITTER_PX = 12;
+/** Both panes keep at least this many pixels when the divider is dragged. */
+const MIN_SPLIT_PANE_PX = 150;
 
 const DIALOG_ASST_ID = 'default-assistant-id';
 
 /**
- * Project sidebar: chat entry + project list.
- * Provides the "chat" and "project" dual-mode entries.
+ * Project sidebar: pure-chat topic list (top) + project list with agent topic
+ * submenus. Selecting a top topic always continues in plain chat; project topics
+ * keep the project/agent context.
  */
 const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
+  const navigate = useNavigate();
   const [showMenuDiv, setShowMenuDiv] = createSignal(false);
   const [isMenuAnimatingOut, setIsMenuAnimatingOut] = createSignal(false);
   const [menuState, setMenuState] = createSignal({
@@ -75,12 +119,55 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
 
   /** Current assistant */
   const currentAsst = () => datas.assistants.find((a) => a.id === currentAssistantId());
-
-  /** Whether chat mode is active */
-  const isChatActive = () =>
-    currentAsst()?.assistantType === 'chat' || currentAsst()?.id === DIALOG_ASST_ID;
   /** Currently active project ID (resolved from the assistant) */
   const activeProjectId = () => currentAsst()?.projectId ?? null;
+  /** Pure-chat assistant backing the top topic list (independent of the active project). */
+  const chatAssistant = () => datas.assistants.find((a) => a.id === DIALOG_ASST_ID);
+  /** Assistant of a project (may be absent until the project is opened once). */
+  const projectAssistant = (projectId: string) =>
+    datas.assistants.find((a) => a.projectId === projectId);
+
+  // Projects expanded into their topic submenu. The active project always expands
+  // so the current context is visible after startup/project switches.
+  const [expandedProjectIds, setExpandedProjectIds] = createSignal<Set<string>>(new Set());
+  createEffect(() => {
+    const pid = activeProjectId();
+    if (!pid) return;
+    setExpandedProjectIds((prev) => (prev.has(pid) ? prev : new Set(prev).add(pid)));
+  });
+  const toggleProjectExpanded = (projectId: string) => {
+    setExpandedProjectIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(projectId)) next.delete(projectId);
+      else next.add(projectId);
+      return next;
+    });
+  };
+
+  // ---- Draggable divider between the 话题 and 项目 panes ----
+  const [topicsRatio, setTopicsRatio] = createSignal(0.5);
+  let splitAreaRef: HTMLDivElement | undefined;
+
+  const startSplitResize = (e: MouseEvent) => {
+    e.preventDefault();
+    const area = splitAreaRef;
+    if (!area) return;
+    const rect = area.getBoundingClientRect();
+    const usable = Math.max(rect.height - SPLITTER_PX, 1);
+    const minRatio = Math.min(MIN_SPLIT_PANE_PX / usable, 0.5);
+    const onMove = (ev: MouseEvent) => {
+      const ratio = (ev.clientY - rect.top) / usable;
+      setTopicsRatio(Math.min(Math.max(ratio, minRatio), 1 - minRatio));
+    };
+    const onUp = () => {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      document.body.style.cursor = '';
+    };
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+    document.body.style.cursor = 'row-resize';
+  };
 
   const openMenu = (e: MouseEvent, projectId: string, isRightClick = false) => {
     e.stopPropagation();
@@ -115,28 +202,88 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
 
   /** Switch to chat mode */
   const switchToChat = () => {
+    setSettingsTabActive(false);
     setCurrentProjectId(null);
     setCurrentAssistantId(DIALOG_ASST_ID);
     const asst = datas.assistants.find((a) => a.id === DIALOG_ASST_ID);
-    if (asst?.topics?.length) {
-      setCurrentTopicId(asst.topics[0].id);
-    }
+    setCurrentTopicId(asst?.topics?.length ? asst.topics[0].id : null);
   };
 
-  /** Switch to a specific project */
-  const switchToProject = async (projectId: string) => {
+  /**
+   * Switch to a specific project.
+   * @param preferredTopicId topic to activate after the switch; when provided it
+   *   replaces the default "first topic" selection so a topic click does not
+   *   transiently open an extra tab for the project's first topic.
+   */
+  const switchToProject = async (projectId: string, preferredTopicId?: string) => {
+    setSettingsTabActive(false);
     try {
       setCurrentProjectId(projectId);
       const asstId = await ensureProjectAssistant(projectId);
       setCurrentAssistantId(asstId);
       initMcpServers(projectId);
       const asst = datas.assistants.find((a) => a.id === asstId);
-      if (asst?.topics?.length) {
-        setCurrentTopicId(asst.topics[0].id);
-      }
+      const preferred = asst?.topics.some((topic) => topic.id === preferredTopicId);
+      setCurrentTopicId(
+        preferred ? preferredTopicId! : asst?.topics?.length ? asst.topics[0].id : null,
+      );
     } catch (e) {
       console.error('Failed to switch project:', e);
     }
+  };
+
+  /** Expand a project and make it the active context; clicking the active one toggles it. */
+  const openProject = (projectId: string) => {
+    if (activeProjectId() === projectId) {
+      toggleProjectExpanded(projectId);
+      return;
+    }
+    setExpandedProjectIds((prev) => (prev.has(projectId) ? prev : new Set(prev).add(projectId)));
+    void switchToProject(projectId);
+  };
+
+  /**
+   * Select a topic from a project submenu. Switch the project and the requested
+   * topic in one step so only the clicked conversation is recorded as a tab.
+   */
+  const selectProjectTopic = async (projectId: string, topicId: string) => {
+    setSettingsTabActive(false);
+    if (activeProjectId() !== projectId) {
+      await switchToProject(projectId, topicId);
+      // Switching can fail (project deleted/moved); never point the active
+      // assistant's topic cursor at another assistant's topic id.
+      if (activeProjectId() !== projectId) return;
+    }
+    setCurrentTopicId(topicId);
+  };
+
+  /** Export a project submenu topic: the export flow reads the active assistant. */
+  const exportProjectTopic = async (projectId: string, topicId: string) => {
+    await selectProjectTopic(projectId, topicId);
+    props.onExportTopic(topicId);
+  };
+
+  /** Select a topic from the top list: always pure chat (no project context). */
+  const selectChatTopic = (topicId: string) => {
+    setSettingsTabActive(false);
+    setCurrentProjectId(null);
+    setCurrentAssistantId(DIALOG_ASST_ID);
+    setCurrentTopicId(topicId);
+  };
+
+  /** Create a topic in the pure-chat assistant and switch to it. */
+  const addChatTopic = () => {
+    setSettingsTabActive(false);
+    setCurrentProjectId(null);
+    setCurrentAssistantId(DIALOG_ASST_ID);
+    props.onAddTopic();
+  };
+
+  /** Create a topic inside a project (agent context), used by the row + button. */
+  const addProjectTopic = async (projectId: string) => {
+    setSettingsTabActive(false);
+    await switchToProject(projectId);
+    props.onAddTopic();
   };
 
   /** Rename a project */
@@ -232,6 +379,14 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
   /** Effective padding (px): rail value when collapsed; when expanded, interpolated from the rail value to 15px by width */
   const padY = () => (props.isCollapsed ? 6 : 6 + 9 * expandRatio());
   const padX = () => (props.isCollapsed ? 4 : 4 + 11 * expandRatio());
+  /**
+   * Top inset: the expanded header must sit in the same 40px band as the chat
+   * tab strip (same 1px page top inset), so the logo/app icons and the tabs share
+   * one horizontal center line. Collapsed keeps the rail inset.
+   */
+  // Keep the logo's optical top and left insets equal as the panel width animates:
+  // top = 1px page + padTop + 4px inner alignment, left = 6px page + padX + 4px logo margin.
+  const padTop = () => (props.isCollapsed ? 6 : padX() + 5);
 
   return (
     <div
@@ -244,7 +399,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
         width: props.isCollapsed ? `${RAIL_WIDTH_PX}px` : `${props.width}%`,
         // Right padding exceeds the left by PAGE_SIDE_INSET_PX to compensate the page container's left inset,
         // equalizing spacing to the left window edge and the right divider (interpolated by width; each state takes its own value)
-        padding: `${padY()}px ${padX() + PAGE_SIDE_INSET_PX}px ${padY()}px ${padX()}px`,
+        padding: `${padTop()}px ${padX() + PAGE_SIDE_INSET_PX}px ${padY()}px ${padX()}px`,
         transition: props.isResizing ? 'none' : 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
       }}
       onContextMenu={(e) => e.preventDefault()}
@@ -261,118 +416,262 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
           }}
         >
           <div
-            class="h-full w-full overflow-hidden hover:overflow-y-auto"
+            class="h-full w-full flex flex-col overflow-hidden"
             style={{ 'min-width': 'var(--reveal-min, 0px)' }}
           >
-            {/* Chat entry */}
-            <div
-              class="group flex items-center justify-between px-3 h-12 cursor-pointer rounded-3xl transition-all duration-200 bg-white/[0.03] border border-white/[0.04] text-white/75 hover:bg-white/[0.06] my-1"
-              classList={{
-                'active-glow': isChatActive(),
-              }}
-              onClick={switchToChat}
-            >
-              <span
-                class="flex-grow inline-flex items-center gap-1.5 text-[0.95rem] overflow-hidden pr-[10px]"
-                style={{ color: 'rgba(var(--text-base-rgb),0.85)' }}
+            {/* Sidebar header: brand + app-section entries. Mirrors the tab strip's
+                40px/34px row so icons and tab labels share one horizontal centre line. */}
+            <div class="h-10 shrink-0 flex items-end mb-2 [app-region:drag]">
+              <div class="h-9 w-full flex items-center gap-1">
+                <img
+                  src="/icons/app-logo/logo.svg"
+                  alt="AIO"
+                  class="w-9 h-9 ml-1 object-contain block [app-region:no-drag]"
+                />
+                <div class="flex-1 h-full [app-region:drag]" />
+                <button
+                  type="button"
+                  class="flex items-center justify-center w-8 h-8 rounded-md text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors [app-region:no-drag]"
+                  title={t('nav.apps')}
+                  onClick={() => navigate('/apps')}
+                >
+                  <Icon src="/icons/app-logo/app-grid.svg" class="w-5 h-5" />
+                </button>
+                <button
+                  type="button"
+                  class="flex items-center justify-center w-8 h-8 rounded-md text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors [app-region:no-drag]"
+                  title={t('nav.harness')}
+                  onClick={() => navigate('/harness')}
+                >
+                  <Icon src="/icons/app-logo/terminal.svg" class="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            <div ref={splitAreaRef} class="flex-1 flex flex-col min-h-0 overflow-hidden">
+              {/* Pure-chat topics: always the default assistant. Selecting one leaves
+                any project/agent context and continues in plain chat mode. */}
+              <div
+                class="flex flex-col shrink-0 min-h-0"
+                style={{
+                  height: `calc(${topicsRatio() * 100}% - ${topicsRatio() * SPLITTER_PX}px)`,
+                  'min-height': `${MIN_SPLIT_PANE_PX}px`,
+                }}
               >
-                <Icon name="chat" size={14} class="shrink-0" />{' '}
-                <span class="truncate">{t('project.sidebar.dialog')}</span>
-              </span>
-            </div>
-
-            {/* Divider */}
-            <div class="my-3 border-t" style={{ 'border-color': 'var(--border-dim)' }} />
-
-            {/* Project section */}
-            <div
-              class="flex items-center h-12 text-xs uppercase tracking-[1.5px] font-semibold px-3 mb-1"
-              style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
-            >
-              {t('project.sidebar.project')}
-            </div>
-
-            <For each={projectList()}>
-              {(project) => {
-                const isActive = () => activeProjectId() === project.id;
-                return (
-                  <div
-                    class="group flex items-center justify-between px-3 h-12 cursor-pointer rounded-3xl transition-all duration-200 bg-white/[0.03] border border-white/[0.04] text-white/75 hover:bg-white/[0.06] my-1"
-                    classList={{
-                      'active-glow': isActive(),
-                    }}
-                    onContextMenu={(e) => openMenu(e as MouseEvent, project.id, true)}
-                    onClick={() => switchToProject(project.id)}
+                <div class="flex items-center gap-2 shrink-0 pr-1">
+                  <div class={sidebarSectionTitle + ' flex-1'}>{t('chat.sidebar.topics')}</div>
+                  <button
+                    type="button"
+                    class={sectionAddButton}
+                    title={t('chat.newTopic')}
+                    aria-label={t('chat.newTopic')}
+                    onClick={addChatTopic}
                   >
-                    <Show
-                      when={editingProjectId() === project.id}
-                      fallback={
-                        <span
-                          class="flex-grow inline-flex items-center gap-1.5 text-[0.95rem] overflow-hidden pr-[10px]"
-                          style={{ color: 'rgba(var(--text-base-rgb),0.85)' }}
-                        >
-                          <Icon name="folder" size={14} class="shrink-0" />{' '}
-                          <span class="truncate">{project.name}</span>
-                        </span>
-                      }
-                    >
-                      <input
-                        class="flex-grow rounded px-2 py-0.5 text-[0.85rem] h-6 outline-none mx-1"
-                        style={{
-                          background: 'rgba(0,0,0,0.3)',
-                          border: '1px solid var(--border-dim)',
-                          color: 'rgba(var(--text-base-rgb),0.85)',
+                    <Icon name="plus" size={14} stroke-width={2.6} />
+                  </button>
+                </div>
+                <div class="flex-1 min-h-0 overflow-y-auto mt-2">
+                  <Show
+                    when={chatAssistant()}
+                    fallback={<div class={sidebarEmptyHint}>{t('chat.sidebar.noTopics')}</div>}
+                  >
+                    {(asst) => (
+                      <TopicList
+                        assistant={asst()}
+                        editingTopicId={props.editingTopicId}
+                        setEditingTopicId={props.setEditingTopicId}
+                        onExportTopic={(topicId) => {
+                          // The export flow reads the active assistant; the top list is
+                          // always plain chat, so enter chat context before exporting.
+                          selectChatTopic(topicId);
+                          props.onExportTopic(topicId);
                         }}
-                        value={project.name}
-                        ref={(el) => {
-                          setTimeout(() => {
-                            el.focus();
-                            el.select();
-                          }, 0);
-                        }}
-                        onBlur={(e) => {
-                          renameProject(project.id, e.currentTarget.value);
-                          setEditingProjectId(null);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            renameProject(project.id, e.currentTarget.value);
-                            setEditingProjectId(null);
-                          } else if (e.key === 'Escape') setEditingProjectId(null);
-                        }}
-                        onClick={(e) => e.stopPropagation()}
+                        onSelectTopic={(_assistantId, topicId) => selectChatTopic(topicId)}
+                        showSearch
+                        showCollab
                       />
-                    </Show>
+                    )}
+                  </Show>
+                </div>
+              </div>
 
-                    <button
-                      class="flex items-center justify-center w-[30px] h-[30px] border-none rounded-full cursor-pointer transition-all duration-200 active:scale-90 opacity-0 group-hover:opacity-100 bg-white/[0.06] text-white/60 hover:bg-pri-10"
-                      onClick={(e) => openMenu(e as MouseEvent, project.id)}
-                    >
-                      <Icon src="/icons/app-logo/dot-menu.svg" class="w-[18px] h-[18px]" />
-                    </button>
-                  </div>
-                );
-              }}
-            </For>
+              {/* Draggable divider: topics above, projects below; both keep a minimum height. */}
+              <div
+                class="group h-3 shrink-0 flex items-center cursor-row-resize select-none"
+                onMouseDown={startSplitResize}
+              >
+                <div class="w-full border-t border-[rgba(var(--border-rgb),0.1)] group-hover:border-[rgba(var(--border-rgb),0.25)]" />
+              </div>
 
-            {/* New project button */}
-            <button
-              class="w-full mt-[10px] px-3 h-12 inline-flex items-center justify-center rounded-3xl cursor-pointer transition-all duration-300"
-              style={{
-                background: 'rgba(var(--text-base-rgb),0.04)',
-                border: '1px solid var(--border-dim)',
-                color: 'rgba(var(--text-base-rgb),0.6)',
-              }}
-              onClick={() => setShowProjectCreateModal(true)}
-              onMouseEnter={(e) =>
-                (e.currentTarget.style.background = 'rgba(var(--primary-rgb),0.12)')
-              }
-              onMouseLeave={(e) =>
-                (e.currentTarget.style.background = 'rgba(var(--text-base-rgb),0.04)')
-              }
+              {/* Project section: each project expands into its topic submenu */}
+              <div
+                class="flex flex-col flex-1 min-h-0"
+                style={{ 'min-height': `${MIN_SPLIT_PANE_PX}px` }}
+              >
+                <div class="flex items-center gap-2 shrink-0 pr-1">
+                  <div class={sidebarSectionTitle + ' flex-1'}>{t('project.sidebar.project')}</div>
+                  <button
+                    type="button"
+                    class={sectionAddButton}
+                    title={t('project.sidebar.newProject')}
+                    aria-label={t('project.sidebar.newProject')}
+                    onClick={() => setShowProjectCreateModal(true)}
+                  >
+                    <Icon name="plus" size={14} stroke-width={2.6} />
+                  </button>
+                </div>
+                <div class="flex-1 min-h-0 overflow-y-auto mt-2">
+                  <For each={projectList()}>
+                    {(project) => {
+                      const isExpanded = () => expandedProjectIds().has(project.id);
+                      return (
+                        <>
+                          <div
+                            class={sidebarRow + ' my-0.5'}
+                            classList={{
+                              'active-glow text-[rgb(var(--text-base-rgb))]':
+                                activeProjectId() === project.id,
+                            }}
+                            onContextMenu={(e) => openMenu(e as MouseEvent, project.id, true)}
+                            onClick={() => openProject(project.id)}
+                          >
+                            <button
+                              type="button"
+                              class="flex items-center justify-center shrink-0 w-5 h-5 -ml-1 rounded-md border-none bg-transparent cursor-pointer text-[rgba(var(--text-base-rgb),0.4)] hover:text-[rgba(var(--text-base-rgb),0.85)] hover:bg-[var(--hover-bg)] transition-colors duration-150"
+                              title={
+                                isExpanded()
+                                  ? t('project.sidebar.collapseProject')
+                                  : t('project.sidebar.expandProject')
+                              }
+                              aria-expanded={isExpanded()}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleProjectExpanded(project.id);
+                              }}
+                            >
+                              <Icon
+                                name="caret-down"
+                                size={12}
+                                class={
+                                  'transition-transform duration-200 ' +
+                                  (isExpanded() ? '' : '-rotate-90')
+                                }
+                              />
+                            </button>
+                            <Show
+                              when={editingProjectId() === project.id}
+                              fallback={
+                                <>
+                                  <Icon name="folder" size={15} class="shrink-0" />
+                                  <span class="flex-1 min-w-0 truncate">{project.name}</span>
+                                </>
+                              }
+                            >
+                              <input
+                                class="flex-grow rounded-md px-2 py-1 text-[0.85rem] h-7 outline-none w-full"
+                                style={{
+                                  background: 'rgba(var(--overlay-rgb),0.06)',
+                                  border: '1px solid var(--border-dim)',
+                                  color: 'rgba(var(--text-base-rgb),0.85)',
+                                }}
+                                value={project.name}
+                                ref={(el) => {
+                                  setTimeout(() => {
+                                    el.focus();
+                                    el.select();
+                                  }, 0);
+                                }}
+                                onBlur={(e) => {
+                                  renameProject(project.id, e.currentTarget.value);
+                                  setEditingProjectId(null);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    renameProject(project.id, e.currentTarget.value);
+                                    setEditingProjectId(null);
+                                  } else if (e.key === 'Escape') setEditingProjectId(null);
+                                }}
+                                onClick={(e) => e.stopPropagation()}
+                              />
+                            </Show>
+
+                            <button
+                              class={sidebarRowAction}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void addProjectTopic(project.id);
+                              }}
+                              title={t('chat.newTopic')}
+                              aria-label={t('chat.newTopic')}
+                            >
+                              <Icon name="plus" size={12} stroke-width={2.6} />
+                            </button>
+                            <button
+                              class={sidebarRowAction}
+                              onClick={(e) => openMenu(e as MouseEvent, project.id)}
+                              title={t('common.more')}
+                            >
+                              <Icon src="/icons/app-logo/dot-menu.svg" class="w-4 h-4" />
+                            </button>
+                          </div>
+
+                          {/* Keep the submenu mounted and animate its row track so
+                              expanding/collapsing does not jump the list. */}
+                          <div
+                            class="grid transition-[grid-template-rows,opacity] duration-200 ease-out"
+                            style={{
+                              'grid-template-rows': isExpanded() ? '1fr' : '0fr',
+                              opacity: isExpanded() ? '1' : '0',
+                            }}
+                            inert={!isExpanded()}
+                          >
+                            <div class="overflow-hidden min-h-0">
+                              <div
+                                class="ml-3 pl-1.5 border-l"
+                                style={{ 'border-color': 'var(--border-dim)' }}
+                              >
+                                <Show
+                                  when={projectAssistant(project.id)}
+                                  fallback={
+                                    <div class={sidebarEmptyHint}>{t('chat.sidebar.noTopics')}</div>
+                                  }
+                                >
+                                  {(asst) => (
+                                    <TopicList
+                                      assistant={asst()}
+                                      editingTopicId={props.editingTopicId}
+                                      setEditingTopicId={props.setEditingTopicId}
+                                      onExportTopic={(topicId) =>
+                                        void exportProjectTopic(project.id, topicId)
+                                      }
+                                      onSelectTopic={(_assistantId, topicId) =>
+                                        void selectProjectTopic(project.id, topicId)
+                                      }
+                                      compact
+                                    />
+                                  )}
+                                </Show>
+                              </div>
+                            </div>
+                          </div>
+                        </>
+                      );
+                    }}
+                  </For>
+                </div>
+              </div>
+            </div>
+
+            {/* Settings entry: bottom-left corner of the sidebar */}
+            <div
+              class="shrink-0 mt-1 pt-2 border-t"
+              style={{ 'border-color': 'var(--border-dim)' }}
             >
-              {t('project.sidebar.newProject')}
-            </button>
+              <div class={sidebarRow + ' my-0.5'} onClick={() => openSettingsTab()}>
+                <Icon src="/icons/app-logo/settings-gear.svg" class="w-4 h-4 shrink-0" />
+                <span class="flex-1 min-w-0 truncate">{t('nav.settings')}</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -388,42 +687,31 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
         }}
       >
         <div class="flex flex-col items-center gap-3 py-2 h-full">
-          <button
-            class="flex items-center justify-center w-9 h-9 rounded-full transition-all duration-200 bg-white/[0.05] text-white/75 hover:bg-white/[0.10] hover:text-white"
-            style={isChatActive() ? 'background: rgba(var(--primary-rgb),0.30);' : ''}
-            onClick={switchToChat}
-            title={t('project.sidebar.dialog') as string}
-          >
-            <Icon name="chat" size={16} />
-          </button>
-          <div class="w-5 border-t" style={{ 'border-color': 'var(--border-dim)' }} />
-          <div class="flex flex-col items-center gap-1 flex-1 w-full overflow-y-auto">
-            <For each={projectList()}>
-              {(project) => {
-                const isActive = () => activeProjectId() === project.id;
-                return (
-                  <div
-                    class="flex items-center justify-center w-9 h-9 rounded-full cursor-pointer transition-all duration-200 bg-white/[0.05] text-white/60 hover:bg-white/[0.10] hover:text-white select-none"
-                    style={isActive() ? 'background: rgba(var(--primary-rgb),0.30);' : ''}
-                    onClick={() => switchToProject(project.id)}
-                    onContextMenu={(e) => openMenu(e as MouseEvent, project.id, true)}
-                    title={project.name}
-                  >
-                    <span class="text-xs font-semibold">
-                      {(project.name || '?').charAt(0).toUpperCase()}
-                    </span>
-                  </div>
-                );
-              }}
-            </For>
-            <button
-              class="flex items-center justify-center w-9 h-9 rounded-full transition-all duration-200 bg-white/[0.05] text-white/60 hover:bg-white/[0.10] hover:text-white"
-              onClick={() => setShowProjectCreateModal(true)}
-              title={t('project.sidebar.newProject')}
-            >
-              <Icon name="plus" size={16} />
-            </button>
+          <div class="h-10 shrink-0 w-full flex items-center justify-center">
+            <img src="/icons/app-logo/logo.svg" alt="AIO" class="w-9 h-9 object-contain block" />
           </div>
+          <div class="flex-1 w-full" />
+          <button
+            class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.5)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
+            onClick={() => navigate('/apps')}
+            title={t('nav.apps') as string}
+          >
+            <Icon src="/icons/app-logo/app-grid.svg" class="w-5 h-5" />
+          </button>
+          <button
+            class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.5)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
+            onClick={() => navigate('/harness')}
+            title={t('nav.harness') as string}
+          >
+            <Icon src="/icons/app-logo/terminal.svg" class="w-5 h-5" />
+          </button>
+          <button
+            class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.5)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
+            onClick={() => openSettingsTab()}
+            title={t('nav.settings') as string}
+          >
+            <Icon src="/icons/app-logo/settings-gear.svg" class="w-5 h-5" />
+          </button>
         </div>
       </div>
 
@@ -431,7 +719,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
       {showMenuDiv() && (
         <Portal>
           <div
-            class="fixed z-[1500] min-w-[150px] rounded-lg shadow-[0_12px_40px_rgba(0,0,0,0.35)] py-1 origin-top-left"
+            class="menu-surface fixed z-[1500] min-w-[150px] p-1 origin-top-left"
             style={{
               top: `${menuState().y}px`,
               left: `${menuState().x}px`,
@@ -445,7 +733,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
             onClick={(e) => e.stopPropagation()}
           >
             <button
-              class="w-full text-left px-3 py-2 bg-transparent border-none cursor-pointer rounded-lg transition-all duration-200 text-white/75 hover:bg-pri-10 hover:text-white"
+              class="w-full text-left px-3 py-2 bg-transparent border-none cursor-pointer rounded-lg transition-all duration-200 text-[rgba(var(--text-base-rgb),0.75)] hover:bg-pri-10 hover:text-[rgb(var(--text-base-rgb))]"
               onClick={() => {
                 const pid = menuState().targetProjectId;
                 if (pid) {
@@ -458,7 +746,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
               {t('project.settings')}
             </button>
             <button
-              class="w-full text-left px-3 py-2 bg-transparent border-none cursor-pointer rounded-lg transition-all duration-200 text-white/75 hover:bg-pri-10 hover:text-white"
+              class="w-full text-left px-3 py-2 bg-transparent border-none cursor-pointer rounded-lg transition-all duration-200 text-[rgba(var(--text-base-rgb),0.75)] hover:bg-pri-10 hover:text-[rgb(var(--text-base-rgb))]"
               onClick={() => {
                 const pid = menuState().targetProjectId;
                 if (pid) setEditingProjectId(pid);
@@ -468,8 +756,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
               {t('project.rename')}
             </button>
             <button
-              class="w-full text-left px-3 py-2 bg-transparent border-none cursor-pointer rounded-lg transition-all duration-200"
-              style={{ color: 'rgba(255,77,77,0.8)' }}
+              class={menuItemDanger}
               onClick={() => deleteProject(menuState().targetProjectId!)}
             >
               {t('project.delete')}
@@ -491,8 +778,8 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
       {/* Three-pane divider line: placed on the panel edge (+/-0.5px), its center exactly aligned with the resize handle below */}
       <span
         aria-hidden="true"
-        class="absolute top-0 bottom-0 w-px pointer-events-none"
-        style={{ right: '-0.5px', background: 'rgba(var(--text-base-rgb),0.12)' }}
+        class="absolute top-[41px] bottom-0 w-px pointer-events-none"
+        style={{ right: '-0.5px', background: 'rgba(var(--text-base-rgb),0.07)' }}
       />
 
       {/* Resize handle: 6px grab strip centered on the panel edge (concentric with the divider line); when collapsed it can still be dragged outward to expand */}
@@ -501,11 +788,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
         onMouseDown={(e) => props.onResize(e as MouseEvent)}
       >
         <div
-          class="absolute z-[1001] w-[10px] h-12 rounded-[20px] backdrop-blur-md cursor-pointer flex items-center justify-center text-xs font-bold transition-all duration-200 hover:scale-110"
-          classList={{
-            'opacity-0 group-hover:opacity-100': !props.isCollapsed,
-            'opacity-60 group-hover:opacity-100': props.isCollapsed,
-          }}
+          class="absolute z-[1001] w-[10px] h-12 rounded-[20px] backdrop-blur-md cursor-pointer flex items-center justify-center text-xs font-bold transition-all duration-200 opacity-0 group-hover:opacity-100 hover:scale-110"
           style={{
             background: 'rgba(var(--text-base-rgb),0.08)',
             color: 'rgba(var(--text-base-rgb),0.6)',

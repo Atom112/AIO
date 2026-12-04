@@ -32,4 +32,7 @@ pub(crate) struct DelegateContext {
     pub mcp_server_ids: Vec<String>,
     pub semaphore: Arc<Semaphore>,
     pub locale: String,
+    /// Turn-scoped approval guard inherited by the subagent: a subagent spawned from a
+    /// collaboration guest turn must also force host approval for every tool call.
+    pub approval_policy: crate::core::permission::TurnApprovalPolicy,
 }

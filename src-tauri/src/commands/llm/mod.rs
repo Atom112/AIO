@@ -615,6 +615,8 @@ pub(crate) async fn execute_builtin_tool(
     token: &CancellationToken,
     writer_id: &str,
     workspace_root: Option<&str>,
+    vision_ctx: Option<&vision::ComputerVisionCtx>,
+    approval_policy: &permission::TurnApprovalPolicy,
 ) -> Result<ToolResult, String> {
     let project_root = file_tools::resolve_project_root(app, project_id)?;
     // Tools operate on the workspace root when the caller runs isolated (git worktree);
@@ -683,6 +685,9 @@ pub(crate) async fn execute_builtin_tool(
     } else {
         action
     };
+    // Turn-scoped guard (collab): a guest-initiated turn forces approval for every
+    // tool call, including read-only ones. Tighten-only — Deny stays Deny.
+    let action = approval_policy.apply(action);
 
     match action {
         PermissionAction::Deny => {
@@ -749,6 +754,18 @@ pub(crate) async fn execute_builtin_tool(
                         ));
                 }
             }
+            // 电脑操作：把动作摘要放进确认框（用户看到的是「将要发生什么」，不是工具名）
+            if tool_name == tool_names::COMPUTER_ACTION {
+                reason = ierr!(
+                    "电脑操作: {}\n\n工具 '{}' 需要您的确认才能执行（将直接操作当前桌面）",
+                    "Computer action: {}\n\nTool '{}' needs your confirmation (it operates the live desktop)",
+                    crate::utils::computer::describe_action(arguments),
+                    tool_name
+                );
+            }
+            // Guest attribution goes in front of the finished reason, so the host always
+            // sees whose prompt caused this call.
+            let reason = approval_policy.prefix_reason(reason);
             // File-modifying tools: precompute a diff preview
             let (preview_diff, file_path) =
                 compute_diff_preview(tool_name, arguments, &project_root);
@@ -1053,6 +1070,27 @@ pub(crate) async fn execute_builtin_tool(
             .await
             .unwrap_or_else(|_| crate::utils::tool_result::tool_err("project_map 执行线程 panic"));
         Ok(res)
+    } else if matches!(
+        tool_name,
+        tool_names::COMPUTER_SNAPSHOT | tool_names::COMPUTER_ACTION
+    ) {
+        // 视觉路由只在「截图请求」时解析：普通电脑操作不碰目录与密钥库。
+        // 目录/密钥库都是阻塞 I/O（含 keyring），放阻塞池里取值。
+        let needs_vision = tool_name == tool_names::COMPUTER_SNAPSHOT
+            && arguments["screenshot"].as_bool().unwrap_or(false);
+        let route = if needs_vision {
+            let app_c = app.clone();
+            let ctx_c = vision_ctx.cloned();
+            tokio::task::spawn_blocking(move || {
+                ctx_c.and_then(|ctx| vision::resolve_computer_vision_route(&app_c, &ctx))
+            })
+            .await
+            .ok()
+            .flatten()
+        } else {
+            None
+        };
+        crate::utils::computer::execute(app, tool_name, arguments, token, route.as_ref()).await
     } else if tool_name.starts_with("git_") {
         let tool_name_c = tool_name.to_string();
         let arguments_c = arguments.clone();
@@ -1236,6 +1274,10 @@ pub(crate) struct TurnContext {
     pub resume_turn_id: Option<String>,
     /// Reasoning effort for reasoning-capable models ("low"/"medium"/"high"); None = no reasoning parameter
     pub reasoning_level: Option<String>,
+    /// Turn-scoped approval guard. Default (identity) for ordinary turns; a
+    /// collaboration guest prompt arrives with `ask_all = true` so every tool call
+    /// of that turn needs host approval (see `permission::TurnApprovalPolicy`).
+    pub approval_policy: crate::core::permission::TurnApprovalPolicy,
 }
 
 /// Autonomous agent-loop command (the main entry point of the new frontend flow).
@@ -1288,6 +1330,9 @@ pub async fn run_agent_turn(
     resume_turn_id: Option<String>,
     // Reasoning effort for reasoning-capable models ("low"/"medium"/"high"); None = no reasoning parameter
     reasoning_level: Option<String>,
+    // Turn-scoped approval guard (collab guest prompts force approval for every tool
+    // call); None = the default identity policy for ordinary turns.
+    approval_policy: Option<crate::core::permission::TurnApprovalPolicy>,
 ) -> Result<(), String> {
     let ctx = TurnContext {
         api_url,
@@ -1314,6 +1359,7 @@ pub async fn run_agent_turn(
         mcp_server_ids,
         resume_turn_id,
         reasoning_level,
+        approval_policy: approval_policy.unwrap_or_default(),
     };
     run_agent_turn_inner(app, window, db_state, stream_mgr, ctx).await
 }
@@ -1366,6 +1412,7 @@ pub(crate) async fn run_agent_turn_inner(
         mcp_server_ids,
         resume_turn_id,
         reasoning_level,
+        approval_policy,
     } = ctx;
     // Diagnostic log (debug only): print each message's role and whether key fields are present.
     // Keep this at debug level: production defaults to warn, and conversation-content logs must not land in production logs.
@@ -1533,6 +1580,7 @@ pub(crate) async fn run_agent_turn_inner(
         context_budget,
         reasoning_level,
         resume_seed,
+        approval_policy,
     };
     let body_fut = runner.run();
 

@@ -89,9 +89,11 @@ const HarnessConfigFileEditor: Component<HarnessConfigFileEditorProps> = (props)
     >
       {/* Card header: label + format badge + path + state */}
       <div class="flex items-center gap-2 mb-1 flex-wrap">
-        <span class="text-sm font-medium text-white/85">{props.slot.label}</span>
+        <span class="text-sm font-medium text-[rgba(var(--text-base-rgb),0.85)]">
+          {props.slot.label}
+        </span>
         <span
-          class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono border border-white/10"
+          class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono border border-[rgba(var(--border-rgb),0.1)]"
           style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
         >
           {formatBadge()}
@@ -100,12 +102,15 @@ const HarnessConfigFileEditor: Component<HarnessConfigFileEditorProps> = (props)
           <span class="text-[11px] text-warn">{t('harness.conf.slotMissing')}</span>
         </Show>
       </div>
-      <div class="text-[11px] text-white/35 mb-2 break-all font-mono" title={props.slot.path}>
+      <div
+        class="text-[11px] text-[rgba(var(--text-base-rgb),0.35)] mb-2 break-all font-mono"
+        title={props.slot.path}
+      >
         {props.slot.path}
       </div>
 
       {/* Note: YAML comment loss warning */}
-      <div class="items-center gap-3 mb-2 text-[11px] text-white/35 flex">
+      <div class="items-center gap-3 mb-2 text-[11px] text-[rgba(var(--text-base-rgb),0.35)] flex">
         <Show when={props.slot.commentsLostOnWrite}>
           <span class="text-warn">{t('harness.conf.commentsLost')}</span>
         </Show>
@@ -113,7 +118,7 @@ const HarnessConfigFileEditor: Component<HarnessConfigFileEditorProps> = (props)
 
       {/* Editor */}
       <textarea
-        class="w-full rounded-lg bg-[rgba(0,0,0,0.25)] border border-[var(--border-dim)] px-3 py-2 text-xs text-white placeholder:text-white/25 outline-none focus:border-pri-50 transition-colors resize-y min-h-[220px] font-mono leading-relaxed"
+        class="w-full rounded-lg bg-[rgba(var(--overlay-rgb),0.04)] border border-[var(--border-dim)] px-3 py-2 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.25)] outline-none focus:border-pri-50 transition-colors resize-y min-h-[220px] font-mono leading-relaxed"
         spellcheck={false}
         placeholder={t('harness.conf.editorPlaceholder')}
         value={content()}

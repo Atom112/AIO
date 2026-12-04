@@ -160,7 +160,7 @@ const AgentModeSelector: Component = () => {
     <div ref={containerRef} class="relative inline-block">
       <button
         type="button"
-        class="flex items-center gap-1.5 px-2.5 h-8 rounded-md border-none cursor-pointer transition-all duration-200 select-none bg-transparent text-white/40 text-xs font-medium hover:bg-white/[0.06] hover:text-[var(--color-pri)]/60"
+        class="flex items-center gap-1.5 px-2.5 h-8 rounded-md border-none cursor-pointer transition-all duration-200 select-none bg-transparent text-[rgba(var(--text-base-rgb),0.4)] text-xs font-medium hover:bg-[var(--hover-bg)] hover:text-[var(--color-pri)]/60"
         classList={{ 'is-active': currentMode() !== 'off' }}
         style={{
           color:
@@ -184,7 +184,7 @@ const AgentModeSelector: Component = () => {
 
       {/* Dropdown panel */}
       <div
-        class="absolute bottom-full left-0 mb-2 z-[41] w-[190px] rounded-xl overflow-hidden transition-all duration-150 ease-out origin-bottom"
+        class="menu-surface absolute bottom-full left-0 mb-2 z-[41] w-[190px] rounded-xl overflow-hidden transition-all duration-150 ease-out origin-bottom"
         style={{
           background: 'var(--popup-bg)',
           border: '1px solid var(--border-dim)',
@@ -218,7 +218,7 @@ const AgentModeSelector: Component = () => {
                 onClick={() => choose(opt.value)}
                 onMouseEnter={(e) => {
                   if (currentMode() !== opt.value)
-                    e.currentTarget.style.background = 'rgba(var(--text-base-rgb),0.05)';
+                    e.currentTarget.style.background = 'var(--hover-bg)';
                 }}
                 onMouseLeave={(e) => {
                   if (currentMode() !== opt.value) e.currentTarget.style.background = 'transparent';

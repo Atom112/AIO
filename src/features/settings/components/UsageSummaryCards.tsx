@@ -74,13 +74,13 @@ const UsageSummaryCards: Component<Props> = (props) => {
       <div
         class="rounded-xl p-4 flex flex-col gap-1.5"
         style={{
-          background: 'rgba(var(--text-base-rgb), 0.035)',
+          background: 'rgba(var(--overlay-rgb), 0.05)',
           border: '1px solid var(--border-dim)',
         }}
       >
         <span
           class="text-[10px] uppercase tracking-widest font-bold"
-          style={{ color: 'rgba(var(--text-base-rgb),0.3)' }}
+          style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
         >
           {t('usage.totalTokens')}
         </span>
@@ -91,8 +91,8 @@ const UsageSummaryCards: Component<Props> = (props) => {
           {fmt(totalTokens())}
         </span>
         <div class="flex gap-2 text-[10px] font-mono">
-          <span style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}>↗ {fmt(totals().input)}</span>
-          <span style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}>↘ {fmt(totals().output)}</span>
+          <span style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>↗ {fmt(totals().input)}</span>
+          <span style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>↘ {fmt(totals().output)}</span>
         </div>
       </div>
 
@@ -100,13 +100,13 @@ const UsageSummaryCards: Component<Props> = (props) => {
       <div
         class="rounded-xl p-4 flex flex-col gap-1.5"
         style={{
-          background: 'rgba(var(--text-base-rgb), 0.035)',
+          background: 'rgba(var(--overlay-rgb), 0.05)',
           border: '1px solid var(--border-dim)',
         }}
       >
         <span
           class="text-[10px] uppercase tracking-widest font-bold"
-          style={{ color: 'rgba(var(--text-base-rgb),0.3)' }}
+          style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
         >
           {t('usage.totalRequests')}
         </span>
@@ -116,7 +116,7 @@ const UsageSummaryCards: Component<Props> = (props) => {
         >
           {formatNumber(totals().requests)}
         </span>
-        <span class="text-[10px]" style={{ color: 'rgba(var(--text-base-rgb),0.25)' }}>
+        <span class="text-[10px]" style={{ color: 'rgba(var(--text-base-rgb),0.42)' }}>
           {t('usage.llmCalls')}
         </span>
       </div>
@@ -125,13 +125,13 @@ const UsageSummaryCards: Component<Props> = (props) => {
       <div
         class="rounded-xl p-4 flex flex-col gap-1.5"
         style={{
-          background: 'rgba(var(--text-base-rgb), 0.035)',
+          background: 'rgba(var(--overlay-rgb), 0.05)',
           border: '1px solid var(--border-dim)',
         }}
       >
         <span
           class="text-[10px] uppercase tracking-widest font-bold"
-          style={{ color: 'rgba(var(--text-base-rgb),0.3)' }}
+          style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
         >
           {t('usage.estimatedCost')}
         </span>
@@ -141,7 +141,7 @@ const UsageSummaryCards: Component<Props> = (props) => {
         >
           ${cost().toFixed(2)}
         </span>
-        <span class="text-[10px]" style={{ color: 'rgba(var(--text-base-rgb),0.25)' }}>
+        <span class="text-[10px]" style={{ color: 'rgba(var(--text-base-rgb),0.42)' }}>
           USD
         </span>
       </div>
@@ -150,13 +150,13 @@ const UsageSummaryCards: Component<Props> = (props) => {
       <div
         class="rounded-xl p-4 flex flex-col gap-1.5"
         style={{
-          background: 'rgba(var(--text-base-rgb), 0.035)',
+          background: 'rgba(var(--overlay-rgb), 0.05)',
           border: '1px solid var(--border-dim)',
         }}
       >
         <span
           class="text-[10px] uppercase tracking-widest font-bold"
-          style={{ color: 'rgba(var(--text-base-rgb),0.3)' }}
+          style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
         >
           {t('usage.activeDays')}
         </span>
@@ -166,7 +166,7 @@ const UsageSummaryCards: Component<Props> = (props) => {
         >
           {formatNumber(totals().activeDays)}
         </span>
-        <span class="text-[10px]" style={{ color: 'rgba(var(--text-base-rgb),0.25)' }}>
+        <span class="text-[10px]" style={{ color: 'rgba(var(--text-base-rgb),0.42)' }}>
           {t('usage.daysRecorded')}
         </span>
       </div>

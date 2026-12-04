@@ -163,6 +163,10 @@ export interface Topic {
    * behavior: DSH shadows surface nodes, pi keeps raw entries). Absent = 0.
    */
   contextTrimCount?: number;
+  /** `private` stays on this device; `workspace` is synced and read-only for others. */
+  visibility?: 'private' | 'workspace';
+  /** Server-side owner of a synced conversation; absent for local-only topics. */
+  ownerUserId?: string | null;
 }
 
 /**
@@ -177,7 +181,8 @@ export type AgentMode = 'off' | 'normal' | 'auto' | 'danger' | 'plan';
  * - compressed: summary persisted (overwrites topic.summary and trims history)
  * - archived: summary failed, fell back to local archive (readable via read_artifact)
  * - skipped: compaction not run (below auto threshold / preserve zone covers all history / nothing to compact /
- *   CHAT-2: topic switched mid-summarize or the trim would empty the history — persist aborted to protect data)
+ *   CHAT-2: the topic was deleted, or another compaction/history rewrite moved the trim boundary mid-summarize —
+ *   the stale result is discarded to protect data)
  * - failed: summary and archive both failed, history unchanged
  */
 export type CompactOutcome =
@@ -189,7 +194,8 @@ export type CompactOutcome =
         | 'below-threshold'
         | 'short-history'
         | 'nothing-to-compact'
-        | 'topic-switched'
+        | 'superseded'
+        | 'topic-gone'
         | 'empty-result';
     }
   | { kind: 'failed'; error: string };
@@ -266,6 +272,8 @@ export interface AppConfig {
   memoryConsolidateBudget: number;
   /** Launch the app at system startup (default off) */
   autoStartEnabled: boolean;
+  /** Window close-button behavior: "exit" (quit) | "tray" (hide to system tray) */
+  closeBehavior: string;
   /** Max concurrent subagents (-1 = unlimited; 0 forbidden; undefined = default 5) */
   maxConcurrentSubagents?: number;
   /** Max tool-call rounds per agent run (-1 = unlimited; 0 forbidden; undefined = default) */

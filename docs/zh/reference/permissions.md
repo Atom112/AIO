@@ -28,6 +28,7 @@ AIO 的权限系统基于三态决策模型：
 ### Chat 模式（Off）
 
 - 拒绝所有工具调用（`*` → Deny）
+- 电脑控制工具不注入工具集（只读模式无桌面操作能力）
 
 ### Normal 模式（普通）
 
@@ -36,6 +37,8 @@ AIO 的权限系统基于三态决策模型：
 - 写操作（`write_file`、`replace_in_file`、`make_directory`）→ Ask
 - Git 写操作（`git_add`、`git_commit`）→ Ask
 - 删除操作（`delete_file`）→ Ask
+- 电脑控制快照（`computer_snapshot`，只读）→ Allow
+- 电脑控制动作（`computer_action`）→ Ask（逐次确认；它**不受项目沙箱约束**，直接操作当前桌面）
 - 其他工具 → Ask
 
 ### 完全权限 / 本机全权模式（Auto / Danger）
@@ -46,6 +49,7 @@ AIO 的权限系统基于三态决策模型：
 - Git 操作（全部）→ Allow
 - 命令执行（`execute_command`）→ Allow
 - 删除操作（`delete_file`）→ Allow（与 `execute_command` 对齐：命令本就能 `del`/`rm`，且删除被沙箱限定在项目内；Normal 模式保持逐次确认）
+- 电脑控制（`computer_snapshot`、`computer_action`）→ Allow（桌面动作同样不受项目沙箱约束，与命令执行的完全自治语义一致）
 - 其他工具 → Allow
 
 两档的差异不在权限规则，而在**命令是否运行在 OS 沙箱内**：完全权限（Auto）保留 AppContainer/bwrap/SBPL 沙箱；本机全权（Danger）命令完全脱离沙箱、以完整用户权限原生执行（进入时弹独立的红色风险警告）。
@@ -133,6 +137,15 @@ AIO 的权限系统基于三态决策模型：
 - 不支持 `?` 或 `[...]`
 - 支持完整匹配以及开头或结尾的单个 `*`
 - 如 `"delete_*"` 匹配 `delete_file`，`"write_*"` 匹配 `write_file`，`"*"` 匹配所有
+
+## 仓库自带规则的主机确认（安全门）
+
+`.aio/permissions.json` 位于仓库内部，克隆来的仓库可以自带放行规则。因此文件中的 Allow 规则须经**一次性主机确认**后才生效：应用把规则内容的指纹（SHA-256）记录在**仓库之外**的信任存储（应用数据目录中的 `mcp-trust.json`——与 `.aio/mcp-servers.json` 的 server 信任同一存储、同一模式）。确认前：
+
+- **Allow 规则被排除**——不叠加到内置模式默认规则之上，也不计入未信任 MCP 与网络出口两道门所看重的「用户显式放行」；
+- **Deny（及 Ask）规则始终生效**——仓库只能收紧，不能放宽。
+
+确认入口在项目设置面板（项目自带未确认 Allow 规则时会出现一行，可展开只读查看规则）。修改文件中的规则会改变指纹并使确认失效——提示会再次出现。审批弹窗「始终允许」写入的规则会自动重新确认：写入方是主机，用户意图即授权。
 
 ## 示例
 

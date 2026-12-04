@@ -1,0 +1,404 @@
+/**
+ * @file ChatTabs.tsx
+ * @description VSCode-style conversation tabs at the top-left of the chat main area:
+ * recently opened topics (closeable, drag-and-drop reorderable) plus the settings
+ * tab. Clicking a tab never reorders the strip; the active tab shares the page
+ * background and merges into the content through concave fillets (index.css).
+ */
+import { Component, For, Show, createEffect, createSignal } from 'solid-js';
+import { useLocation, useNavigate } from '@solidjs/router';
+import Icon from '../../../shared/components/Icon';
+import { t } from '../../../core/i18n';
+import {
+  currentAssistantId,
+  currentTopicId,
+  datas,
+  ensureProjectAssistant,
+  initMcpServers,
+  projects,
+  recentTopicTabs,
+  recordRecentTopic,
+  projectSettingsTab,
+  projectSettingsTabActive,
+  setProjectSettingsTabActive,
+  closeProjectSettingsTab,
+  toolSettingsTab,
+  toolSettingsTabActive,
+  setToolSettingsTabActive,
+  closeToolSettingsTab,
+  harnessTools,
+  removeRecentTopicTab,
+  moveRecentTopicTab,
+  settingsTabOpen,
+  settingsTabActive,
+  setSettingsTabOpen,
+  setSettingsTabActive,
+  setCurrentAssistantId,
+  setCurrentProjectId,
+  setCurrentTopicId,
+  setRecentTopicTabs,
+  type RecentTopicTab,
+} from '../../../core/store/store';
+
+const ChatTabs: Component = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  // ---- drag & drop reorder (HTML5 DnD; only conversation tabs) ----
+  const [dragIndex, setDragIndex] = createSignal<number | null>(null);
+  const [dropIndex, setDropIndex] = createSignal<number | null>(null);
+  const [dropBefore, setDropBefore] = createSignal(true);
+
+  const resetDrag = () => {
+    setDragIndex(null);
+    setDropIndex(null);
+    setDropBefore(true);
+  };
+
+  /** Live title/project of a stored tab (ids resolve against the store, so renames apply). */
+  const tabInfo = (tab: RecentTopicTab) => {
+    const asst = datas.assistants.find((a) => a.id === tab.assistantId);
+    const topic = asst?.topics.find((tp) => tp.id === tab.topicId);
+    if (!asst || !topic) return null;
+    const project = asst.projectId ? projects().find((p) => p.id === asst.projectId) : undefined;
+    return { title: topic.name, project: project?.name };
+  };
+
+  // Record every conversation opened on /chat (switch, new topic, deep link).
+  // Existing tabs keep their position (no VSCode-style "move to end").
+  createEffect(() => {
+    if (location.pathname !== '/chat') return;
+    const assistantId = currentAssistantId();
+    const topicId = currentTopicId();
+    if (!assistantId || !topicId) return;
+    const asst = datas.assistants.find((a) => a.id === assistantId);
+    if (!asst?.topics.some((tp) => tp.id === topicId)) return;
+    recordRecentTopic({ assistantId, projectId: asst.projectId, topicId });
+  });
+
+  // Prune tabs whose topic/assistant no longer exists (deleted conversations).
+  createEffect(() => {
+    const assistants = datas.assistants;
+    if (assistants.length === 0) return;
+    setRecentTopicTabs((prev) => {
+      const next = prev.filter((tab) =>
+        assistants.some(
+          (a) => a.id === tab.assistantId && a.topics.some((tp) => tp.id === tab.topicId),
+        ),
+      );
+      return next.length === prev.length ? prev : next;
+    });
+  });
+
+  const isTopicActive = (tab: RecentTopicTab) =>
+    !settingsTabActive() &&
+    !projectSettingsTabActive() &&
+    !toolSettingsTabActive() &&
+    location.pathname === '/chat' &&
+    currentAssistantId() === tab.assistantId &&
+    currentTopicId() === tab.topicId;
+  const isSettingsActive = () => settingsTabActive();
+  const isProjectSettingsActive = () => projectSettingsTabActive();
+  const isToolSettingsActive = () => toolSettingsTabActive();
+
+  /** Live project name for the project-settings tab label. */
+  const projectSettingsInfo = () => {
+    const tab = projectSettingsTab();
+    if (!tab) return null;
+    const project = projects().find((p) => p.id === tab.projectId);
+    const asst = datas.assistants.find((a) => a.id === tab.assistantId);
+    return { name: project?.name ?? asst?.name ?? t('project.settings') };
+  };
+
+  /** Restore a conversation: switch project/assistant context, then activate the topic. */
+  const openTopicTab = async (tab: RecentTopicTab) => {
+    setSettingsTabActive(false);
+    setProjectSettingsTabActive(false);
+    setToolSettingsTabActive(false);
+    if (location.pathname !== '/chat') navigate('/chat');
+    if (tab.projectId) {
+      setCurrentProjectId(tab.projectId);
+      try {
+        const asstId = await ensureProjectAssistant(tab.projectId);
+        setCurrentAssistantId(asstId);
+        void initMcpServers(tab.projectId);
+        setCurrentTopicId(tab.topicId);
+      } catch {
+        /* project was removed: the prune effect drops the tab on the next store update */
+      }
+      return;
+    }
+    setCurrentProjectId(null);
+    setCurrentAssistantId(tab.assistantId);
+    setCurrentTopicId(tab.topicId);
+  };
+
+  const closeSettingsTab = (e: MouseEvent) => {
+    e.stopPropagation();
+    const wasActive = isSettingsActive();
+    setSettingsTabOpen(false);
+    setSettingsTabActive(false);
+    if (!wasActive) return;
+    const remaining = recentTopicTabs();
+    const last = remaining[remaining.length - 1];
+    if (last) void openTopicTab(last);
+    else navigate('/chat');
+  };
+
+  const closeTopicTab = (e: MouseEvent, tab: RecentTopicTab, index: number) => {
+    e.stopPropagation();
+    const wasActive = isTopicActive(tab);
+    removeRecentTopicTab(tab.assistantId, tab.topicId);
+    if (!wasActive) return;
+    const remaining = recentTopicTabs();
+    const next = remaining[index] ?? remaining[index - 1];
+    if (next) void openTopicTab(next);
+    else navigate('/chat');
+  };
+
+  const onTabDragStart = (e: DragEvent, index: number) => {
+    setDragIndex(index);
+    if (e.dataTransfer) {
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', String(index));
+    }
+  };
+
+  const onTabDragOver = (e: DragEvent, index: number) => {
+    if (dragIndex() === null) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    setDropIndex(index);
+    setDropBefore(e.clientX < rect.left + rect.width / 2);
+  };
+
+  const onTabDrop = (e: DragEvent, index: number) => {
+    e.preventDefault();
+    const from = dragIndex();
+    if (from === null) return;
+    let to = index + (dropBefore() ? 0 : 1);
+    if (from < to) to -= 1;
+    moveRecentTopicTab(from, to);
+    resetDrag();
+  };
+
+  const showDropBefore = (index: number) =>
+    dragIndex() !== null && dropIndex() === index && dropBefore();
+  const showDropAfter = (index: number) =>
+    dragIndex() !== null && dropIndex() === index && !dropBefore();
+
+  const closeProjectSettingsTabTab = (e: MouseEvent) => {
+    e.stopPropagation();
+    const wasActive = isProjectSettingsActive();
+    closeProjectSettingsTab();
+    if (!wasActive) return;
+    const last = recentTopicTabs()[recentTopicTabs().length - 1];
+    if (last) void openTopicTab(last);
+    else navigate('/chat');
+  };
+
+  /** Live tool name for the CLI-tool settings tab label. */
+  const toolSettingsInfo = () => {
+    const tab = toolSettingsTab();
+    if (!tab) return null;
+    return { name: harnessTools().find((tool) => tool.id === tab.toolId)?.name ?? tab.toolId };
+  };
+
+  const closeToolSettingsTabTab = (e: MouseEvent) => {
+    e.stopPropagation();
+    const wasActive = isToolSettingsActive();
+    closeToolSettingsTab();
+    if (!wasActive) return;
+    const last = recentTopicTabs()[recentTopicTabs().length - 1];
+    if (last) void openTopicTab(last);
+    else navigate('/chat');
+  };
+
+  return (
+    <div class="flex items-end gap-1 min-w-0 max-w-full [app-region:no-drag]">
+      <div class="tab-strip-scroll flex items-end gap-1 px-2 min-w-0 overflow-x-auto">
+        <For each={recentTopicTabs()}>
+          {(tab, index) => (
+            <Show when={tabInfo(tab)}>
+              {(info) => (
+                <div
+                  class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] min-w-[120px] max-w-[220px] pl-3 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
+                    isTopicActive(tab)
+                      ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
+                      : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
+                  } ${dragIndex() === index() ? 'opacity-60' : ''}`}
+                  title={info().project ? `${info().project} · ${info().title}` : info().title}
+                  draggable={true}
+                  onClick={() => {
+                    if (dragIndex() !== null) return;
+                    void openTopicTab(tab);
+                  }}
+                  onDragStart={(e) => onTabDragStart(e, index())}
+                  onDragOver={(e) => onTabDragOver(e, index())}
+                  onDrop={(e) => onTabDrop(e, index())}
+                  onDragEnd={resetDrag}
+                >
+                  <Show when={showDropBefore(index())}>
+                    <span class="absolute left-0 top-1 bottom-1 w-[2px] rounded bg-pri" />
+                  </Show>
+                  <Show when={showDropAfter(index())}>
+                    <span class="absolute right-0 top-1 bottom-1 w-[2px] rounded bg-pri" />
+                  </Show>
+                  <span class="truncate flex-1">{info().title}</span>
+                  {/* Always keep one conversation tab: closing the only one would
+                      leave the page content without a tab to represent it. */}
+                  <Show when={recentTopicTabs().length > 1}>
+                    <button
+                      type="button"
+                      class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
+                        isTopicActive(tab)
+                          ? 'opacity-70 hover:opacity-100'
+                          : 'opacity-0 group-hover:opacity-100'
+                      }`}
+                      title={t('common.close')}
+                      aria-label={t('common.close')}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onClick={(e) => closeTopicTab(e, tab, index())}
+                    >
+                      <Icon name="x" size={11} />
+                    </button>
+                  </Show>
+                </div>
+              )}
+            </Show>
+          )}
+        </For>
+      </div>
+
+      {/* Settings tab: opened from the sidebar; closable like a conversation tab. */}
+      <Show when={settingsTabOpen()}>
+        <div
+          class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] pl-3.5 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
+            recentTopicTabs().length > 0 ? '-ml-2' : ''
+          } ${
+            isSettingsActive()
+              ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
+              : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
+          }`}
+          title={t('nav.settings')}
+          onClick={() => {
+            setSettingsTabOpen(true);
+            setSettingsTabActive(true);
+            setProjectSettingsTabActive(false);
+            setToolSettingsTabActive(false);
+          }}
+        >
+          <Icon src="/icons/app-logo/settings-gear.svg" class="w-3.5 h-3.5 shrink-0" />
+          <span>{t('nav.settings')}</span>
+          <button
+            type="button"
+            class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
+              isSettingsActive()
+                ? 'opacity-70 hover:opacity-100'
+                : 'opacity-0 group-hover:opacity-100'
+            }`}
+            title={t('common.close')}
+            aria-label={t('common.close')}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={closeSettingsTab}
+          >
+            <Icon name="x" size={11} />
+          </button>
+        </div>
+      </Show>
+
+      {/* Project settings tab: one tab at a time, opened from a project's menu. */}
+      <Show when={projectSettingsTab()}>
+        <div
+          class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] max-w-[260px] pl-3.5 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
+            recentTopicTabs().length > 0 && !settingsTabOpen() ? '-ml-2' : ''
+          } ${
+            isProjectSettingsActive()
+              ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
+              : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
+          }`}
+          title={
+            projectSettingsInfo()
+              ? `${projectSettingsInfo()!.name}-${t('project.settings')}`
+              : t('project.settings')
+          }
+          onClick={() => {
+            setSettingsTabActive(false);
+            setProjectSettingsTabActive(true);
+            setToolSettingsTabActive(false);
+          }}
+        >
+          <Icon src="/icons/app-logo/settings-gear.svg" class="w-3.5 h-3.5 shrink-0" />
+          <span class="truncate">
+            {projectSettingsInfo()
+              ? `${projectSettingsInfo()!.name}-${t('project.settings')}`
+              : t('project.settings')}
+          </span>
+          <button
+            type="button"
+            class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
+              isProjectSettingsActive()
+                ? 'opacity-70 hover:opacity-100'
+                : 'opacity-0 group-hover:opacity-100'
+            }`}
+            title={t('common.close')}
+            aria-label={t('common.close')}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={closeProjectSettingsTabTab}
+          >
+            <Icon name="x" size={11} />
+          </button>
+        </div>
+      </Show>
+
+      {/* CLI-tool settings tab: one tool at a time, opened from the Harness sidebar. */}
+      <Show when={toolSettingsTab()}>
+        <div
+          class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] max-w-[260px] pl-3.5 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
+            recentTopicTabs().length > 0 && !settingsTabOpen() && !projectSettingsTab()
+              ? '-ml-2'
+              : ''
+          } ${
+            isToolSettingsActive()
+              ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
+              : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
+          }`}
+          title={
+            toolSettingsInfo()
+              ? `${toolSettingsInfo()!.name}-${t('nav.settings')}`
+              : t('nav.settings')
+          }
+          onClick={() => {
+            setSettingsTabActive(false);
+            setProjectSettingsTabActive(false);
+            setToolSettingsTabActive(true);
+          }}
+        >
+          <Icon src="/icons/app-logo/settings-gear.svg" class="w-3.5 h-3.5 shrink-0" />
+          <span class="truncate">
+            {toolSettingsInfo()
+              ? `${toolSettingsInfo()!.name}-${t('nav.settings')}`
+              : t('nav.settings')}
+          </span>
+          <button
+            type="button"
+            class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
+              isToolSettingsActive()
+                ? 'opacity-70 hover:opacity-100'
+                : 'opacity-0 group-hover:opacity-100'
+            }`}
+            title={t('common.close')}
+            aria-label={t('common.close')}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={closeToolSettingsTabTab}
+          >
+            <Icon name="x" size={11} />
+          </button>
+        </div>
+      </Show>
+    </div>
+  );
+};
+
+export default ChatTabs;

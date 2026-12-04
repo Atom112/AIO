@@ -28,7 +28,7 @@ use aes_gcm::{
 };
 use base64::{engine::general_purpose, Engine as _};
 use rand::rngs::OsRng;
-use rand::RngCore;
+use rand::{Rng, RngCore};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -245,20 +245,9 @@ fn decode_key_file_content(content: &str) -> Option<[u8; AES_KEY_LEN]> {
     if let Some(b64) = trimmed.strip_prefix(DPAPI_V1_PREFIX) {
         let ct = general_purpose::STANDARD.decode(b64).ok()?;
         let plain = dpapi::unprotect(&ct)?;
-        if plain.len() == AES_KEY_LEN {
-            let mut key = [0u8; AES_KEY_LEN];
-            key.copy_from_slice(&plain);
-            return Some(key);
-        }
-        return None;
+        return <[u8; AES_KEY_LEN]>::try_from(plain.as_slice()).ok();
     }
-    let bytes = hex::decode(trimmed).ok()?;
-    if bytes.len() == AES_KEY_LEN {
-        let mut key = [0u8; AES_KEY_LEN];
-        key.copy_from_slice(&bytes);
-        return Some(key);
-    }
-    None
+    <[u8; AES_KEY_LEN]>::try_from(hex::decode(trimmed).ok()?.as_slice()).ok()
 }
 
 /// Whether the key-file content is the DPAPI-wrapped format (drives the legacy
@@ -278,9 +267,7 @@ fn get_fallback_key(app: &AppHandle) -> Result<[u8; AES_KEY_LEN]> {
     // 1. Try reading the persisted encryption key from keyring
     if let Ok(hex_key) = keyring_get_str(FALLBACK_KEY_ACCOUNT) {
         if let Ok(bytes) = hex::decode(&hex_key) {
-            if bytes.len() == AES_KEY_LEN {
-                let mut key = [0u8; AES_KEY_LEN];
-                key.copy_from_slice(&bytes);
+            if let Ok(key) = <[u8; AES_KEY_LEN]>::try_from(bytes.as_slice()) {
                 // keyring available: clean up any leftover plaintext fallback-key file
                 if let Some(kp) = fallback_key_path(app) {
                     if kp.exists() {
@@ -323,8 +310,7 @@ fn get_fallback_key(app: &AppHandle) -> Result<[u8; AES_KEY_LEN]> {
         }
 
         // 3. Generate a new key: store in keyring first, otherwise write to a file
-        let mut key = [0u8; AES_KEY_LEN];
-        OsRng.fill_bytes(&mut key);
+        let key: [u8; AES_KEY_LEN] = OsRng.gen();
         let hex_key = hex::encode(key);
 
         // Try storing it in keyring
@@ -661,6 +647,12 @@ pub mod accounts {
     /// ${KEYRING:harness-tool-{tool_id}-api-key}
     pub fn harness_tool_key(tool_id: &str) -> String {
         format!("harness-tool-{}-api-key", tool_id)
+    }
+
+    /// Cloud sync session token (Better Auth bearer token for the self-hosted team server).
+    /// Kept in the keychain only: the token is never written to SQLite or logs.
+    pub fn cloud_session_token() -> String {
+        "cloud-session-token".to_string()
     }
 
     /// API Key for an activated model (identified by the SHA-256 hash of api_url + model_id,

@@ -401,14 +401,7 @@ const SkillList: Component = () => {
   };
 
   return (
-    <div
-      class="flex flex-col h-full overflow-hidden p-6 gap-4"
-      style={{ color: 'rgba(var(--text-base-rgb),0.88)' }}
-    >
-      <div class="animate-row-in flex items-start justify-between gap-4">
-        <h2 class="text-xl font-semibold">{t('skill.market')}</h2>
-      </div>
-
+    <div class="flex flex-col p-6 gap-4" style={{ color: 'rgba(var(--text-base-rgb),0.88)' }}>
       <div
         class="animate-row-in flex items-center justify-between gap-3 flex-wrap"
         style={{ 'animation-delay': '30ms' }}
@@ -473,7 +466,7 @@ const SkillList: Component = () => {
             class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[rgba(var(--text-base-rgb),0.4)] pointer-events-none"
           />
           <input
-            class="w-[280px] max-w-full bg-black/25 border border-white/[0.08] rounded-lg text-white transition-[border-color,background,box-shadow] duration-200 placeholder:text-white/30 hover:border-white/[0.14] focus:outline-none pl-8 pr-3 py-2 text-sm"
+            class="w-[280px] max-w-full bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.3)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none pl-8 pr-3 py-2 text-sm"
             value={query()}
             onInput={(e) => onQueryInput(e.currentTarget.value)}
             placeholder={t('skill.searchPlaceholder')}
@@ -559,10 +552,10 @@ const SkillList: Component = () => {
         </div>
       </Show>
 
-      <div class="flex-1 overflow-y-auto min-h-0">
+      <div class="min-h-0">
         <Show when={loading()}>
           <div
-            class="h-full flex items-center justify-center text-sm"
+            class="py-16 flex items-center justify-center text-sm"
             style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
           >
             {t('skill.loadingMarket')}
@@ -754,7 +747,7 @@ const SkillList: Component = () => {
                       <div class="flex-1 min-w-0">
                         <div class="flex items-center gap-2">
                           <span class="font-medium truncate text-sm">{item.packageName}</span>
-                          <span class="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-white/50">
+                          <span class="text-[10px] px-1.5 py-0.5 rounded bg-[rgba(var(--overlay-rgb),0.1)] text-[rgba(var(--text-base-rgb),0.5)]">
                             v{item.version}
                           </span>
                           <span class="text-[10px] px-1.5 py-0.5 rounded bg-pri-10 text-pri">
@@ -832,7 +825,10 @@ const SkillList: Component = () => {
               {t('skill.name')}
               <input
                 class="px-3 py-2 rounded text-sm outline-none"
-                style={{ background: 'rgba(0,0,0,0.3)', border: '1px solid var(--border-dim)' }}
+                style={{
+                  background: 'rgba(var(--overlay-rgb),0.06)',
+                  border: '1px solid var(--border-dim)',
+                }}
                 value={editing()!.name}
                 onInput={(e) => updateField('name', e.currentTarget.value)}
               />
@@ -841,7 +837,10 @@ const SkillList: Component = () => {
               {t('skill.description')}
               <input
                 class="px-3 py-2 rounded text-sm outline-none"
-                style={{ background: 'rgba(0,0,0,0.3)', border: '1px solid var(--border-dim)' }}
+                style={{
+                  background: 'rgba(var(--overlay-rgb),0.06)',
+                  border: '1px solid var(--border-dim)',
+                }}
                 value={editing()!.description}
                 onInput={(e) => updateField('description', e.currentTarget.value)}
               />
@@ -850,7 +849,10 @@ const SkillList: Component = () => {
               {t('skill.systemPrompt')}
               <textarea
                 class="px-3 py-2 rounded text-sm outline-none min-h-[260px] resize-y font-mono"
-                style={{ background: 'rgba(0,0,0,0.3)', border: '1px solid var(--border-dim)' }}
+                style={{
+                  background: 'rgba(var(--overlay-rgb),0.06)',
+                  border: '1px solid var(--border-dim)',
+                }}
                 value={editing()!.content}
                 onInput={(e) => updateField('content', e.currentTarget.value)}
               />

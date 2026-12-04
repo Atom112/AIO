@@ -8,7 +8,6 @@ use crate::ierr;
 use crate::utils::knowledge;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -357,10 +356,26 @@ impl MemoryStore {
         fact: &NewFact,
         embedding: Option<(String, usize, Vec<f32>)>,
     ) -> Result<MemoryFact, String> {
-        let now = now_iso();
-        let new_id = uuid::Uuid::new_v4().to_string();
         let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
         let tx = conn.transaction().map_err(|e| e.to_string())?;
+        let fid = self.upsert_fact_in_tx(&tx, fact, embedding.as_ref())?;
+        tx.commit().map_err(|e| e.to_string())?;
+        drop(conn);
+        self.get_fact(&fid)
+    }
+
+    /// The transactional body of [`Self::upsert_fact`]: dedup-by-key lookup, version
+    /// audit on update, embedding write, and FTS5 sync — all inside the caller's
+    /// transaction. Returns the fact id; read-back is the caller's choice (the
+    /// import batch skips it: a 500-fact import would otherwise re-SELECT every row).
+    fn upsert_fact_in_tx(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        fact: &NewFact,
+        embedding: Option<&(String, usize, Vec<f32>)>,
+    ) -> Result<String, String> {
+        let now = now_iso();
+        let new_id = uuid::Uuid::new_v4().to_string();
         let existing: Option<String> = if let Some(k) = &fact.key {
             let sql = "SELECT id FROM facts WHERE key = ?1 AND status != ?2";
             tx.query_row(sql, params![k, STATUS_ARCHIVED], |r| r.get(0))
@@ -384,7 +399,7 @@ impl MemoryStore {
                 )
                 .map_err(|e| e.to_string())?;
                 log_version_tx(
-                    &tx,
+                    tx,
                     &fid,
                     "update",
                     old_content.as_deref(),
@@ -404,9 +419,9 @@ impl MemoryStore {
                         fact.category,
                         fact.importance,
                         STATUS_ACTIVE,
-                        embedding.as_ref().map(|(_, _, v)| f32_to_bytes(v)),
-                        embedding.as_ref().map(|(m, _, _)| m.clone()),
-                        embedding.as_ref().map(|(_, d, _)| *d as i64),
+                        embedding.map(|(_, _, v)| f32_to_bytes(v)),
+                        embedding.map(|(m, _, _)| m.clone()),
+                        embedding.map(|(_, d, _)| *d as i64),
                         fact.importance,
                         fact.source_type,
                         fact.source_refs,
@@ -422,8 +437,8 @@ impl MemoryStore {
             }
         };
         // When a vector is explicitly provided (applies to both insert and update; also syncs vec0).
-        if let Some(emb) = &embedding {
-            self.write_embedding(&tx, &fid, emb)?;
+        if let Some(emb) = embedding {
+            self.write_embedding(tx, &fid, emb)?;
         }
         // FTS5 sync (implicit rowid of the facts table).
         tx.execute(
@@ -431,9 +446,7 @@ impl MemoryStore {
             params!["", fid],
         )
         .map_err(|e| e.to_string())?;
-        tx.commit().map_err(|e| e.to_string())?;
-        drop(conn);
-        self.get_fact(&fid)
+        Ok(fid)
     }
 
     /// Reads a fact by id.
@@ -608,6 +621,18 @@ impl MemoryStore {
         Ok(())
     }
 
+    /// Writes a batch of fact embeddings in ONE transaction (M-4: one commit per
+    /// batch instead of one autocommit fsync per fact — reindex backfills pay
+    /// thousands of those). Shares `write_embedding`'s per-row statement sequence.
+    fn write_embeddings_batch(&self, batch: &[EmbeddingBatchEntry]) -> Result<(), String> {
+        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        for (id, emb) in batch {
+            self.write_embedding(&tx, id, emb)?;
+        }
+        tx.commit().map_err(|e| e.to_string())
+    }
+
     /// Updates a fact's vector alone (called after arbitration revises the content; None clears the vector).
     pub fn set_embedding(
         &self,
@@ -660,6 +685,10 @@ impl MemoryStore {
     }
 
     /// Imports facts from exported JSON (deduplicated by key; returns the number imported).
+    ///
+    /// All writes run in ONE transaction (batched writes: avoids per-fact autocommit
+    /// fsync — the same M-4 fix the code-chunk indexer already has). On any error the
+    /// whole import rolls back, so a partial import can never leave the store mid-state.
     pub fn import_facts(&self, json: &str) -> Result<usize, String> {
         let parsed: serde_json::Value = serde_json::from_str(json)
             .map_err(|e| ierr!("解析导入数据失败: {}", "Failed to parse import data: {}", e))?;
@@ -673,6 +702,12 @@ impl MemoryStore {
                 )
             })?;
         let mut count = 0usize;
+        let mut conn = self.conn.lock().map_err(|e| e.to_string())?;
+        // BEGIN IMMEDIATE (batched writes, same pattern as commands/config.rs:
+        // one commit for the whole import instead of per-fact autocommit fsync).
+        let tx = conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(|e| e.to_string())?;
         for item in facts {
             let fact = NewFact {
                 key: item
@@ -710,9 +745,13 @@ impl MemoryStore {
             if fact.content.trim().is_empty() {
                 continue;
             }
-            self.upsert_fact(&fact, None)?;
+            if let Err(e) = self.upsert_fact_in_tx(&tx, &fact, None) {
+                let _ = tx.rollback();
+                return Err(e);
+            }
             count += 1;
         }
+        tx.commit().map_err(|e| e.to_string())?;
         Ok(count)
     }
 
@@ -979,33 +1018,43 @@ impl MemoryStore {
                 let _ = crate::services::memory::vec0::vec0_clear(&conn);
             }
         }
-        let ids: Vec<String> = {
+        let pairs: Vec<(String, String)> = {
             let conn = self.conn.lock().map_err(|e| e.to_string())?;
             let mut stmt = conn
                 .prepare("SELECT id, content FROM facts WHERE status = ?1 AND embedding IS NULL")
                 .map_err(|e| e.to_string())?;
             let rows = stmt
-                .query_map(params![STATUS_ACTIVE], |r| r.get::<_, String>(0))
+                .query_map(params![STATUS_ACTIVE], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                })
                 .map_err(|e| e.to_string())?;
             rows.collect_rows("store")
         };
         let mut embedded = 0usize;
         let mut failed = 0usize;
-        let total = ids.len();
-        for id in ids {
-            let content = self.get_fact(&id).map(|f| f.content).unwrap_or_default();
+        let total = pairs.len();
+        // M-4: embedding writes are flushed per REINDEX_WRITE_BATCH rows inside one
+        // transaction (previously one autocommit commit — one WAL fsync — per fact).
+        // Progress stays per-fact: `embedded` counts facts whose vector is computed,
+        // and the pending batch is always flushed before this function returns.
+        let mut batch: Vec<EmbeddingBatchEntry> = Vec::new();
+        for (id, content) in pairs {
             on_progress(embedded, total);
             match embed_one(content).await {
                 Ok(Some((model, dim, v))) => {
-                    let conn = self.conn.lock().map_err(|e| e.to_string())?;
-                    self.write_embedding(&conn, &id, &(model, dim, v))
-                        .map_err(|e| e.to_string())?;
-                    drop(conn);
+                    batch.push((id, (model, dim, v)));
                     embedded += 1;
+                    if batch.len() >= REINDEX_WRITE_BATCH {
+                        self.write_embeddings_batch(&batch)?;
+                        batch.clear();
+                    }
                 }
                 Ok(None) => {}
                 Err(_) => failed += 1,
             }
+        }
+        if !batch.is_empty() {
+            self.write_embeddings_batch(&batch)?;
         }
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         conn.execute(
@@ -1016,6 +1065,12 @@ impl MemoryStore {
         Ok((embedded, failed))
     }
 }
+
+/// One reindex batch entry: fact id + its freshly computed embedding (model, dim, vector).
+type EmbeddingBatchEntry = (String, (String, usize, Vec<f32>));
+
+/// Reindex embedding-write batch size (facts per transaction; one WAL commit per batch).
+const REINDEX_WRITE_BATCH: usize = 100;
 
 const META_LAST_REINDEX: &str = "last_reindex_at";
 const META_EMBEDDING_DIM: &str = "embedding_dim";
@@ -1812,5 +1867,97 @@ mod tests {
         let got = store.get_fact(&saved.id).unwrap();
         assert_eq!(got.category, "decision");
         fs::remove_dir_all(&root).ok();
+    }
+
+    /// boost formula in retrieve::graph_boost — this exercises the two together
+    /// through apply_graph_boost, preserving the historical entity-matching cases:
+    /// bidirectional containment, entity length >= 2, trimmed query, hit cap).
+    #[tokio::test]
+    async fn test_relation_entity_hits_and_graph_boost() {
+        let root = temp_project("graphboost");
+        let store = MemoryStore::open(&root).unwrap();
+        let hit = store
+            .upsert_fact(&fact("数据库使用 rusqlite 存储聊天记录", None), None)
+            .unwrap();
+        store
+            .set_relations(
+                &hit.id,
+                &[("rusqlite".into(), "用于".into(), "存储".into())],
+            )
+            .unwrap();
+        // Empty / whitespace query -> no hits
+        assert!(store.relation_entity_hits("").unwrap().is_empty());
+        assert!(store.relation_entity_hits("   ").unwrap().is_empty());
+        // Query contains entity -> 1 hit
+        assert_eq!(
+            store.relation_entity_hits("数据库用 rusqlite 吗").unwrap()[&hit.id],
+            1
+        );
+        // Entity contains query (short query) -> 1 hit
+        assert_eq!(store.relation_entity_hits("存储").unwrap()[&hit.id], 1);
+        // No match at all
+        assert!(store.relation_entity_hits("前端主题").unwrap().is_empty());
+        // The boost end-to-end: +15% for 1 hit, capped at +30% for 2+
+        let hits = vec![ScoredFact {
+            id: hit.id.clone(),
+            content: "x".into(),
+            category: "note".into(),
+            score: 1.0,
+            source_type: None,
+            updated_at: None,
+        }];
+        let boosted = crate::services::memory::retrieve::apply_graph_boost(
+            &store,
+            "数据库用 rusqlite 吗",
+            hits,
+        )
+        .await;
+        assert!((boosted[0].score - 1.15).abs() < 1e-5, "1 次命中应 +15%");
+        fs::remove_dir_all(&root).ok();
+    }
+
+    /// Import/export round-trip on the batched transactional path: every exported
+    /// fact survives import into a fresh store (content, key, category), keys
+    /// dedupe (re-importing the same JSON updates in place instead of duplicating),
+    /// blank-content rows are skipped, and a malformed payload rolls the whole
+    /// transaction back leaving nothing imported.
+    #[test]
+    fn test_import_export_round_trip() {
+        let src_root = temp_project("export");
+        let src = MemoryStore::open(&src_root).unwrap();
+        src.upsert_fact(&fact("事实一", Some("k1")), None).unwrap();
+        src.upsert_fact(&fact("事实二", Some("k2")), None).unwrap();
+        src.upsert_fact(&fact("事实三", None), None).unwrap();
+        let json = src.export_facts().unwrap();
+        fs::remove_dir_all(&src_root).ok();
+
+        let dst_root = temp_project("import");
+        let dst = MemoryStore::open(&dst_root).unwrap();
+        assert_eq!(dst.import_facts(&json).unwrap(), 3);
+        let (facts, total) = dst.list_facts(Some(STATUS_ACTIVE), None, 100, 0).unwrap();
+        assert_eq!(total, 3);
+        assert!(facts
+            .iter()
+            .any(|f| f.content == "事实一" && f.key.as_deref() == Some("k1")));
+        assert!(facts
+            .iter()
+            .any(|f| f.content == "事实二" && f.key.as_deref() == Some("k2")));
+        assert!(facts
+            .iter()
+            .any(|f| f.content == "事实三" && f.key.is_none()));
+        // Re-import: keyed facts dedupe (update in place), but keyless facts
+        // have no dedup key — a re-import inserts them again (historical
+        // behavior, unchanged by the batching)
+        assert_eq!(dst.import_facts(&json).unwrap(), 3);
+        let (_, total) = dst.list_facts(Some(STATUS_ACTIVE), None, 100, 0).unwrap();
+        assert_eq!(total, 4);
+
+        // Blank content is skipped by the import filter
+        let with_blank = r#"{"facts":[{"key":"bk","content":"  ","category":"note"}]}"#;
+        assert_eq!(dst.import_facts(with_blank).unwrap(), 0);
+
+        // Malformed JSON fails the whole call
+        assert!(dst.import_facts("not json").is_err());
+        fs::remove_dir_all(&dst_root).ok();
     }
 }

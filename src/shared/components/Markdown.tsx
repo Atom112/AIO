@@ -2,18 +2,23 @@ import { marked, Tokens } from 'marked';
 import { markedHighlight } from 'marked-highlight';
 import DOMPurify from 'dompurify';
 import { convertFileSrc } from '@tauri-apps/api/core';
-import { createMemo, Component, Index, Show } from 'solid-js';
+import { createMemo, Component, Index, Show, createEffect, onCleanup } from 'solid-js';
 import hljs from 'highlight.js';
 import 'highlight.js/styles/github-dark.css';
 import ThinkBlock from './ThinkBlock';
 import { t } from '../../core/i18n';
+import { isDarkMode } from '../../core/store/store';
 import { openSafeUrl } from '../../core/utils/safeUrl';
+import type { Mermaid } from 'mermaid';
 
 // Configure Marked highlighting and renderers
 marked.use(
   markedHighlight({
     langPrefix: 'hljs language-',
     highlight(code, lang) {
+      // Mermaid fences are not code: return the raw source so the renderer can
+      // escape it exactly once (hljs would pre-escape `-->` and break parsing).
+      if (lang.trim().split(/\s+/)[0].toLowerCase() === 'mermaid') return code;
       const language = hljs.getLanguage(lang) ? lang : 'plaintext';
       return hljs.highlight(code, { language }).value;
     },
@@ -197,22 +202,114 @@ export function getLangIcon(lang: string): string {
   return ICONS[key] ?? _FALLBACK;
 }
 
+/** Escape text placed inside a `<pre>` element (the raw mermaid source). */
+const escapeHtmlText = (text: string): string =>
+  text
+    .replace(/&/g, '&' + 'amp;')
+    .replace(/</g, '&' + 'lt;')
+    .replace(/>/g, '&' + 'gt;');
+
+/** Placeholder HTML for a mermaid fence; the async renderer fills the diagram. */
+const mermaidBlockHtml = (source: string): string => `
+    <div class="mermaid-block">
+        <pre class="mermaid-src">${escapeHtmlText(source)}</pre>
+        <div class="mermaid-diagram" role="img"></div>
+    </div>
+`;
+
+// Dynamic import keeps mermaid (large) out of the main chat bundle until a
+// diagram actually appears. The library is initialized once per theme.
+type MermaidApi = Mermaid;
+let mermaidPromise: Promise<MermaidApi> | null = null;
+let mermaidTheme: boolean | null = null;
+let mermaidSeq = 0;
+
+const loadMermaid = async (dark: boolean): Promise<MermaidApi> => {
+  const mermaid = await (mermaidPromise ??= import('mermaid').then((mod) => mod.default));
+  if (mermaidTheme !== dark) {
+    mermaid.initialize({
+      startOnLoad: false,
+      securityLevel: 'strict',
+      theme: dark ? 'dark' : 'default',
+      // Plain-text labels avoid HTML/foreignObject injection surfaces; the
+      // generated SVG is additionally sanitized below. Root-level htmlLabels is
+      // the non-deprecated switch (flowchart.htmlLabels is deprecated).
+      htmlLabels: false,
+    });
+    mermaidTheme = dark;
+  }
+  return mermaid;
+};
+
+/** Render one placeholder in place; generation tokens drop stale async results. */
+const renderMermaidBlock = async (block: HTMLElement, dark: boolean): Promise<void> => {
+  const source = block.querySelector('.mermaid-src')?.textContent ?? '';
+  if (!source.trim()) return;
+  const generation = (Number(block.dataset.generation) || 0) + 1;
+  block.dataset.generation = String(generation);
+  block.dataset.theme = String(dark);
+  try {
+    const mermaid = await loadMermaid(dark);
+    const { svg } = await mermaid.render(`aio-mermaid-${++mermaidSeq}`, source);
+    if (block.dataset.generation !== String(generation) || !block.isConnected) return;
+    // Mermaid's own output is still model-influenced: strip scripts, foreign
+    // objects and event handlers before it enters the DOM.
+    const safe = DOMPurify.sanitize(svg, {
+      USE_PROFILES: { svg: true, svgFilters: true },
+      FORBID_TAGS: ['script', 'foreignObject', 'iframe', 'object', 'embed'],
+      FORBID_ATTR: [
+        'onload',
+        'onclick',
+        'onerror',
+        'onmouseover',
+        'onmouseout',
+        'onmousemove',
+        'onfocus',
+        'onpointerenter',
+        'onpointerleave',
+        'onpointermove',
+      ],
+    });
+    const target = block.querySelector('.mermaid-diagram');
+    if (target) target.innerHTML = safe;
+    block.dataset.rendered = '1';
+    block.classList.remove('mermaid-failed');
+  } catch {
+    if (block.dataset.generation !== String(generation) || !block.isConnected) return;
+    // Invalid/incomplete diagram (common while streaming): keep the source
+    // visible instead of showing mermaid's error glyph.
+    block.dataset.rendered = 'error';
+    block.classList.add('mermaid-failed');
+  }
+};
+
+/** Render every pending diagram under the root for the current theme. */
+const renderMermaidBlocks = (root: HTMLElement, dark: boolean): void => {
+  root.querySelectorAll<HTMLElement>('.mermaid-block').forEach((block) => {
+    if (block.dataset.rendered && block.dataset.theme === String(dark)) return;
+    void renderMermaidBlock(block, dark);
+  });
+};
+
 /**
  * Override the code-block rendering rule (LobeHub style)
  * @param {Tokens.Code} token - code block token
  * @returns {string} HTML with a header bar and a copy button
  */
 renderer.code = (token: Tokens.Code) => {
-  const renderedCode = originalCodeRenderer(token);
   const lang = token.lang || 'plaintext';
+  if (lang.trim().split(/\s+/)[0].toLowerCase() === 'mermaid') {
+    return mermaidBlockHtml(token.text);
+  }
+  const renderedCode = originalCodeRenderer(token);
 
   return `
-        <div class="group relative code-block my-5 rounded-xl overflow-clip bg-white/[0.04] border border-white/[0.06]">
-            <div class="flex items-center h-6 px-4 select-none bg-white/[0.03] border-b border-white/[0.05] rounded-b-xl">
-                <span class="inline-flex items-center gap-1.5 text-xs font-mono tracking-wide text-white/35 lowercase">${getLangIcon(lang)}${lang}</span>
+        <div class="group relative code-block my-5 rounded-xl overflow-clip bg-[rgba(var(--overlay-rgb),0.04)] border border-[rgba(var(--border-rgb),0.06)]">
+            <div class="flex items-center h-6 px-4 select-none bg-[rgba(var(--overlay-rgb),0.03)] border-b border-[rgba(var(--border-rgb),0.05)] rounded-b-xl">
+                <span class="inline-flex items-center gap-1.5 text-xs font-mono tracking-wide text-[rgba(var(--text-base-rgb),0.35)] lowercase">${getLangIcon(lang)}${lang}</span>
             </div>
             <div class="sticky top-3 z-10 h-0">
-                <button class="copy-code-button absolute right-3 top-1.5 flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs cursor-pointer transition-all duration-200 text-white/40 bg-[rgba(0,0,0,0.15)] backdrop-blur-sm border border-white/[0.06] opacity-0 group-hover:opacity-100 hover:text-white/80 hover:bg-[rgba(0,0,0,0.35)] hover:border-white/[0.12] active:scale-[0.96]" title="${t('chat.markdown.copyCode')}" aria-label="${t('chat.markdown.copyCode')}">
+                <button class="copy-code-button absolute right-3 top-1.5 flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs cursor-pointer transition-all duration-200 text-[rgba(var(--text-base-rgb),0.4)] bg-[rgba(var(--overlay-rgb),0.04)] backdrop-blur-sm border border-[rgba(var(--border-rgb),0.06)] opacity-0 group-hover:opacity-100 hover:text-[rgba(var(--text-base-rgb),0.8)] hover:bg-[rgba(0,0,0,0.35)] hover:border-[rgba(var(--border-rgb),0.12)] active:scale-[0.96]" title="${t('chat.markdown.copyCode')}" aria-label="${t('chat.markdown.copyCode')}">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-3.5 h-3.5">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 011.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 00-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 01-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 00-3.375-3.375h-1.5a1.125 1.125 0 01-1.125-1.125v-1.5a3.375 3.375 0 00-3.375-3.375H9.75" />
                     </svg>
@@ -319,16 +416,28 @@ const parseSegments = (text: string): Segment[] => {
   return segments;
 };
 
-// Bounded render cache (content → HTML) to skip re-running marked+hljs+DOMPurify on unchanged segments.
-// Bounded (degenerate LRU: clear when full) so the cache itself cannot grow unbounded.
+// Bounded render cache (segment content → HTML) to skip re-running marked+hljs+DOMPurify
+// on unchanged segments. Eviction is a proper LRU via Map insertion order (hit re-inserts
+// as newest; overflow deletes the oldest key), so completed segments survive churn
+// instead of being wholesale-cleared.
 const RENDER_CACHE_MAX = 64;
 const renderCache = new Map<string, string>();
 
 const renderMarkdownHtml = (raw: string): string => {
   if (!raw.trim()) return '';
   const cached = renderCache.get(raw);
-  if (cached !== undefined) return cached;
-  const html = marked.parse(raw) as string;
+  if (cached !== undefined) {
+    renderCache.delete(raw);
+    renderCache.set(raw, cached);
+    return cached;
+  }
+  const parsed = marked.parse(raw) as string;
+  // Rounded, horizontally scrollable frame: the table itself stays a real
+  // table; the wrapper clips the corners and owns the scrollbar.
+  const html = parsed.replace(
+    /<table>([\s\S]*?)<\/table>/g,
+    '<div class="md-table-wrap"><table>$1</table></div>',
+  );
   const out = DOMPurify.sanitize(html, {
     // F2 (SEC): the model must not be able to render form controls inside a chat
     // bubble (counterfeit "enter your API key" UI) or <style>/<template>. The
@@ -377,7 +486,8 @@ const renderMarkdownHtml = (raw: string): string => {
     USE_PROFILES: { html: true, svg: true },
   });
   if (renderCache.size >= RENDER_CACHE_MAX) {
-    renderCache.clear();
+    const oldest = renderCache.keys().next().value;
+    if (oldest !== undefined) renderCache.delete(oldest);
   }
   renderCache.set(raw, out);
   return out;
@@ -385,6 +495,12 @@ const renderMarkdownHtml = (raw: string): string => {
 
 interface MarkdownProps {
   content: string;
+  /**
+   * True while the parent message is still being streamed. The growing trailing
+   * markdown segment renders as escaped plain text (one full parse when the stream
+   * ends) instead of re-running marked+hljs+DOMPurify on every ~80ms flush.
+   */
+  isStreaming?: boolean;
 }
 
 /**
@@ -394,6 +510,34 @@ interface MarkdownProps {
  */
 const Markdown: Component<MarkdownProps> = (props) => {
   const segments = createMemo(() => parseSegments(props.content || ''));
+  let rootRef: HTMLDivElement | undefined;
+  let mermaidTimer: number | undefined;
+
+  // Streaming markdown tail: while the message streams, only the LAST segment can
+  // still be growing (parseSegments appends in order; earlier segments are final).
+  // That one trailing markdown segment renders as escaped plain text — the same
+  // shape the think-block streaming path uses — so the expensive
+  // marked+hljs+DOMPurify pass runs exactly once per segment per message (when the
+  // stream ends), not once per flush. Solid text nodes are escaped. A trailing
+  // unclosed think block takes over the tail (no trailing markdown segment exists),
+  const isStreamingMarkdownTail = (index: number) =>
+    !!props.isStreaming && index === segments().length - 1;
+
+  // Debounced post-render pass: streaming replaces the segment HTML frequently,
+  // so diagrams are rendered only after a short pause (and re-rendered when the
+  // theme changes). Generation tokens in renderMermaidBlock drop stale results.
+  createEffect(() => {
+    void props.content;
+    const dark = isDarkMode();
+    if (!rootRef) return;
+    if (mermaidTimer) window.clearTimeout(mermaidTimer);
+    mermaidTimer = window.setTimeout(() => {
+      if (rootRef) renderMermaidBlocks(rootRef, dark);
+    }, 300);
+  });
+  onCleanup(() => {
+    if (mermaidTimer) window.clearTimeout(mermaidTimer);
+  });
 
   /**
    * Handle code-block copy
@@ -455,6 +599,7 @@ const Markdown: Component<MarkdownProps> = (props) => {
 
   return (
     <div
+      ref={rootRef}
       class="markdown-body"
       onClick={(e) => {
         handleLinkClick(e);
@@ -462,14 +607,21 @@ const Markdown: Component<MarkdownProps> = (props) => {
       }}
     >
       <Index each={segments()}>
-        {(seg) => (
+        {(seg, i) => (
           <Show
             when={seg().type === 'think'}
             fallback={
-              <>
-                {/* eslint-disable-next-line solid/no-innerhtml -- renderMarkdownHtml sanitizes content */}
-                <div class="markdown-segment" innerHTML={renderMarkdownHtml(seg().content)} />
-              </>
+              <Show
+                when={isStreamingMarkdownTail(i)}
+                fallback={
+                  <>
+                    {/* eslint-disable-next-line solid/no-innerhtml -- renderMarkdownHtml sanitizes content */}
+                    <div class="markdown-segment" innerHTML={renderMarkdownHtml(seg().content)} />
+                  </>
+                }
+              >
+                <div class="markdown-segment whitespace-pre-wrap break-words">{seg().content}</div>
+              </Show>
             }
           >
             <ThinkBlock content={seg().content} isStreaming={isStreamingSegment(seg())} />

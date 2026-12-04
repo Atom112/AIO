@@ -28,6 +28,7 @@ Overview of the default rules for each Agent mode:
 ### Chat Mode (Off)
 
 - Deny all tool calls (`*` &rarr; Deny)
+- Computer-control tools are never injected (read-only mode has no desktop capability)
 
 ### Normal Mode
 
@@ -36,6 +37,8 @@ Overview of the default rules for each Agent mode:
 - Write operations (`write_file`, `replace_in_file`, `make_directory`) &rarr; Ask
 - Git write operations (`git_add`, `git_commit`) &rarr; Ask
 - Delete operations (`delete_file`) &rarr; Ask
+- Desktop snapshot (`computer_snapshot`, read-only) &rarr; Allow
+- Desktop action (`computer_action`) &rarr; Ask (per call; it is **not confined by the project sandbox** and operates the live desktop)
 - Other tools &rarr; Ask
 
 ### Full Permission / Machine Full Trust Mode (Auto / Danger)
@@ -46,6 +49,7 @@ Both tiers share the same rule set (matching the `Auto | Danger` arm in `permiss
 - Git operations (all) &rarr; Allow
 - Command execution (`execute_command`) &rarr; Allow
 - Delete operations (`delete_file`) &rarr; Allow (aligned with `execute_command`, which can already `del`/`rm`; deletion stays confined to the project sandbox. Normal mode keeps per-call confirmation)
+- Computer control (`computer_snapshot`, `computer_action`) &rarr; Allow (desktop actions likewise bypass the project sandbox, matching the full-autonomy contract of command execution)
 - Other tools &rarr; Allow
 
 The difference between the tiers is not in permission rules but in **whether commands run inside the OS sandbox**: Full permission (Auto) keeps the AppContainer/bwrap/SBPL sandbox; Machine full trust (Danger) runs commands natively with full user privileges, entirely outside the sandbox (entry shows a dedicated red risk warning).
@@ -133,6 +137,15 @@ The difference between the tiers is not in permission rules but in **whether com
 - `?` and `[...]` are not supported
 - Supports full matches and single leading or trailing `*`
 - For example, `"delete_*"` matches `delete_file`, `"write_*"` matches `write_file`, `"*"` matches everything
+
+## Host Confirmation for Repo-Shipped Rules (Security Gate)
+
+`.aio/permissions.json` lives inside the repository, so a cloned repo can ship permissive rules. Allow rules from the file therefore activate only after a **one-time host confirmation**: the app records the rules' fingerprint (SHA-256 of the rule content) in a trust store **outside the repo** (`mcp-trust.json` in the app data directory — the same store and pattern as `.aio/mcp-servers.json` server trust). Until confirmed:
+
+- **Allow rules are excluded** — they do not stack above the built-in mode defaults and do not count as "explicit user allow" for the untrusted-MCP and network-egress gates;
+- **Deny (and Ask) rules always apply** — a repository may always restrict, never widen.
+
+Confirmation happens in the project settings panel (a row appears when the project ships unconfirmed Allow rules, with a read-only rule view). Editing the file's rules changes the fingerprint and revokes the confirmation — the prompt returns. Rules written by the approval dialog's "Always allow" re-confirm automatically: the write is host-authored, so user intent IS the authorization.
 
 ## Examples
 

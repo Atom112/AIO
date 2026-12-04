@@ -6,9 +6,11 @@
 use crate::core::models::{AgentMode, Project, ProjectsFile};
 use crate::core::state::DbState;
 use crate::utils::file_tools::strip_windows_extended_prefix;
+use serde::Serialize;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
 
+use crate::core::permission::{PermissionAction, PermissionRule};
 use crate::ierr;
 
 const AIO_DIR: &str = ".aio";
@@ -115,6 +117,16 @@ fn init_project_dir(project_path: &str) -> Result<(), String> {
         })?;
     }
 
+    // Every project is a working tree: initialize git when the directory has no
+    // repository of its own (an enclosing repository is reused instead of nesting
+    // one — the app's git commands resolve through the parent repo). Best-effort:
+    // a machine without git still gets a usable project.
+    match ensure_project_git_repo(project_path) {
+        Ok(true) => tracing::info!("[project] git 仓库已初始化: {project_path}"),
+        Ok(false) => {}
+        Err(e) => tracing::warn!("[project] git 仓库初始化失败（忽略）: {e}"),
+    }
+
     // Keep the agent's runtime metadata out of `git status`: when the directory is
     // a git repo, ensure .gitignore covers `.aio/` (best-effort — a read-only or
     // unusual repo must never break adding the project).
@@ -123,6 +135,50 @@ fn init_project_dir(project_path: &str) -> Result<(), String> {
     }
 
     Ok(())
+}
+
+/// Ensures the project root is a git repository (`git init` when missing).
+///
+/// Returns `Ok(true)` when a repository was created, `Ok(false)` when one is
+/// already reachable (the root itself or any ancestor directory — `git` resolves
+/// a project inside an existing checkout without a nested `.git`). Spawns git
+/// PATH-only with the console hidden (SEC-06 / Windows console rule); callers
+/// treat failures as non-fatal.
+pub(crate) fn ensure_project_git_repo(project_path: &str) -> Result<bool, String> {
+    let root = std::path::Path::new(project_path);
+    if is_inside_git_repo(root) {
+        return Ok(false);
+    }
+    let git = crate::utils::exec_resolve::resolve_executable("git").ok_or_else(|| {
+        ierr!(
+            "未在 PATH 中找到 git，跳过仓库初始化",
+            "git not found on PATH; skipping repository initialization"
+        )
+    })?;
+    use crate::utils::exec_resolve::HiddenConsole;
+    let output = std::process::Command::new(git)
+        .arg("init")
+        .current_dir(root)
+        .hidden_console()
+        .output()
+        .map_err(|e| ierr!("执行 git init 失败: {}", "Failed to run git init: {}", e))?;
+    if output.status.success() {
+        Ok(true)
+    } else {
+        Err(ierr!(
+            "git init 失败: {}",
+            "git init failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ))
+    }
+}
+
+/// Whether `start` or any ancestor directory is a git repository.
+///
+/// `.git` may be a directory (normal repo) or a file (worktree/submodule
+/// pointer), so both are accepted.
+fn is_inside_git_repo(start: &std::path::Path) -> bool {
+    start.ancestors().any(|dir| dir.join(".git").exists())
 }
 
 /// Ensures the project's `.gitignore` lists `.aio/` (the agent's runtime metadata
@@ -161,13 +217,23 @@ pub(crate) fn ensure_aio_gitignored(project_path: &str) -> Result<bool, String> 
 }
 
 /// Create a new project.
+///
+/// # Parameters
+/// - `name` — display name (trimmed, required)
+/// - `path` — existing directory to bind (canonicalized)
+///
+/// # Behavior
+/// Initializes `<path>/.aio/` (skills.json, mcp-servers.json), initializes a git
+/// repository when the directory has none, inserts the project assistant row and
+/// persists projects.json. Filesystem and git work run on the blocking pool.
 #[tauri::command]
-pub fn create_project(
-    app: AppHandle,
-    state: tauri::State<'_, DbState>,
-    name: String,
-    path: String,
-) -> Result<Project, String> {
+pub async fn create_project(app: AppHandle, name: String, path: String) -> Result<Project, String> {
+    tokio::task::spawn_blocking(move || create_project_blocking(&app, &name, &path))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+fn create_project_blocking(app: &AppHandle, name: &str, path: &str) -> Result<Project, String> {
     if name.trim().is_empty() {
         return Err(ierr!("项目名称不能为空", "Project name must not be empty"));
     }
@@ -180,7 +246,7 @@ pub fn create_project(
     let canonical_str = strip_windows_extended_prefix(&canonical.to_string_lossy());
 
     // Check whether the path is already used by another project
-    let mut file = load_projects_file(&app);
+    let mut file = load_projects_file(app);
     if file.projects.values().any(|p| p.path == canonical_str) {
         return Err(ierr!(
             "该目录已绑定到其他项目",
@@ -205,6 +271,7 @@ pub fn create_project(
 
     // Create the corresponding assistant record
     {
+        let state = app.state::<DbState>();
         let conn = state.0.lock();
         let agent_mode_str = serde_json::to_string(&AgentMode::Normal)
             .unwrap_or_else(|_| "\"normal\"".to_string())
@@ -221,7 +288,7 @@ pub fn create_project(
 
     file.projects.insert(id, project.clone());
     file.updated_at = now_timestamp();
-    save_projects_file(&app, &file)?;
+    save_projects_file(app, &file)?;
 
     Ok(project)
 }
@@ -351,9 +418,101 @@ pub fn project_skills_path(project_path: &str) -> PathBuf {
         .join("skills.json")
 }
 
+/// Pending-confirmation view of the project's repo-shipped `.aio/permissions.json`:
+/// the rules a host confirmation would activate. `confirmed` mirrors the trust
+/// store; `pendingAllowRules` counts Allow rules excluded until then. Deny/Ask
+/// rules always apply and are not part of the confirmation surface.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectPermissionsStatus {
+    /// The file ships rules at all (absent → nothing to confirm).
+    pub has_rules: bool,
+    /// The file's fingerprint is recorded in the out-of-repo trust store.
+    pub confirmed: bool,
+    /// Allow rules excluded from evaluation until the host confirms.
+    pub pending_allow_rules: Vec<PermissionRule>,
+    /// Deny/Ask rules active regardless of confirmation (read-only view).
+    pub active_restrictions: Vec<PermissionRule>,
+}
+
+/// Resolve a project id to its root path (mirrors the mcp.rs helper; project
+/// commands live here).
+fn resolve_project_path_project(app: &AppHandle, project_id: &str) -> Result<String, String> {
+    crate::utils::project_index::project_path(app, project_id)
+}
+
+/// Report the project's repo-shipped permission rules and whether their Allow
+/// rules are host-confirmed (the frontend renders the confirmation row from this).
+///
+/// # Parameters
+/// - `project_id` — project ID
+#[tauri::command]
+pub fn get_project_permissions_status(
+    app: AppHandle,
+    project_id: String,
+) -> Result<ProjectPermissionsStatus, String> {
+    let project_path = resolve_project_path_project(&app, &project_id)?;
+    let gated = crate::core::permission::load_permissions(Some(&project_path));
+    let ungated = crate::core::permission::load_permissions_ungated(Some(&project_path));
+    // No file / no rules → nothing to confirm (both loads return empty).
+    if ungated.rules.is_empty() {
+        return Ok(ProjectPermissionsStatus {
+            has_rules: false,
+            confirmed: false,
+            pending_allow_rules: Vec::new(),
+            active_restrictions: Vec::new(),
+        });
+    }
+    // Confirmed ⇔ the gated read kept every Allow rule (the gate is a no-op then).
+    let confirmed = ungated
+        .rules
+        .iter()
+        .filter(|r| r.action == PermissionAction::Allow)
+        .count()
+        == gated
+            .rules
+            .iter()
+            .filter(|r| r.action == PermissionAction::Allow)
+            .count();
+    Ok(ProjectPermissionsStatus {
+        has_rules: true,
+        confirmed,
+        pending_allow_rules: ungated
+            .rules
+            .iter()
+            .filter(|r| r.action == PermissionAction::Allow)
+            .cloned()
+            .collect(),
+        active_restrictions: ungated
+            .rules
+            .iter()
+            .filter(|r| r.action != PermissionAction::Allow)
+            .cloned()
+            .collect(),
+    })
+}
+
+/// Confirm the project's repo-shipped `.aio/permissions.json` (records the
+/// current rules fingerprint in the out-of-repo trust store — a later repo
+/// change revokes it). Mirrors `trust_project_mcp_server`'s shape.
+///
+/// # Parameters
+/// - `project_id` — project ID
+///
+/// # Returns
+/// The now-active rules (Allow rules included).
+#[tauri::command]
+pub fn confirm_project_permissions(
+    app: AppHandle,
+    project_id: String,
+) -> Result<Vec<PermissionRule>, String> {
+    let project_path = resolve_project_path_project(&app, &project_id)?;
+    crate::core::permission::confirm_permissions_rules(&project_path)
+}
+
 #[cfg(test)]
 mod gitignore_tests {
-    use super::ensure_aio_gitignored;
+    use super::{ensure_aio_gitignored, ensure_project_git_repo, is_inside_git_repo};
 
     fn temp_root(tag: &str) -> std::path::PathBuf {
         let dir =
@@ -411,6 +570,51 @@ mod gitignore_tests {
         let dir = temp_root("nogit");
         assert!(!ensure_aio_gitignored(dir.to_str().unwrap()).unwrap());
         assert!(!dir.join(".gitignore").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Repository detection walks ancestors and accepts both a `.git` directory
+    /// (normal repo) and a `.git` file (worktree/submodule pointer).
+    #[test]
+    fn detects_own_and_enclosing_repositories() {
+        let root = temp_root("repo-detect");
+        let nested = root.join("a").join("b");
+        std::fs::create_dir_all(&nested).unwrap();
+        assert!(!is_inside_git_repo(&nested), "普通目录不应判定为仓库");
+
+        std::fs::create_dir_all(root.join(".git")).unwrap();
+        assert!(is_inside_git_repo(&nested), "祖先目录的 .git 必须被识别");
+        let _ = std::fs::remove_dir_all(&root);
+
+        let worktree = temp_root("repo-worktree");
+        std::fs::write(worktree.join(".git"), "gitdir: ../real/.git/worktrees/x\n").unwrap();
+        assert!(
+            is_inside_git_repo(&worktree),
+            ".git 文件（worktree）必须被识别"
+        );
+        let _ = std::fs::remove_dir_all(&worktree);
+    }
+
+    /// `ensure_project_git_repo` initializes a real repository on a plain
+    /// directory and is idempotent. Skips when git is unavailable (the helper is
+    /// intentionally best-effort).
+    #[test]
+    fn initializes_git_repository_once() {
+        if crate::utils::exec_resolve::resolve_executable("git").is_none() {
+            return;
+        }
+        let dir = temp_root("git-init");
+        if is_inside_git_repo(&dir) {
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        }
+        let path = dir.to_str().unwrap();
+        assert!(ensure_project_git_repo(path).unwrap(), "首次应创建仓库");
+        assert!(dir.join(".git").exists());
+        assert!(
+            !ensure_project_git_repo(path).unwrap(),
+            "已有仓库时不得重复初始化"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -40,7 +40,7 @@ const DiagnosticsToggle: Component = () => {
       >
         <Icon name="clipboard" size={14} />
         <Show when={totalErrors() > 0}>
-          <span class="absolute -top-1 -right-1 text-[9px] px-1 rounded-full bg-red-500 text-white font-bold leading-tight">
+          <span class="absolute -top-1 -right-1 text-[9px] px-1 rounded-full bg-red-500 text-[rgb(var(--text-base-rgb))] font-bold leading-tight">
             {totalErrors()}
           </span>
         </Show>

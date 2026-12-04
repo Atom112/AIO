@@ -80,16 +80,10 @@ const ModelBreakdown: Component<Props> = (props) => {
   const maxPct = () => Math.max(...items().map((it) => it.pct), 1);
 
   return (
-    <div class="flex flex-col gap-1">
+    <div class="flex flex-col">
       <For each={items()}>
         {(item, i) => (
-          <div
-            class="rounded-lg px-4 py-3 transition-colors duration-150 hover:bg-white/[0.02]"
-            style={{
-              background: 'rgba(var(--text-base-rgb), 0.035)',
-              border: '1px solid var(--border-dim)',
-            }}
-          >
+          <div class="py-3 border-b border-[rgba(var(--border-rgb),0.06)] last:border-b-0">
             {/* Main row: model name + share + bar */}
             <div class="flex items-center gap-3">
               <span

@@ -80,9 +80,11 @@ const ToolRow: Component<{ step: SubagentStep }> = (props) => (
   >
     <Icon name="wrench" size={11} class="mt-[2px] shrink-0 opacity-70" />
     <div class="flex-1 min-w-0">
-      <span class="font-medium text-white/60 break-all">{props.step.toolName}</span>
+      <span class="font-medium text-[rgba(var(--text-base-rgb),0.6)] break-all">
+        {props.step.toolName}
+      </span>
       <Show when={props.step.summary}>
-        <div class="font-mono text-[10px] text-white/40 leading-relaxed break-words mt-0.5">
+        <div class="font-mono text-[10px] text-[rgba(var(--text-base-rgb),0.4)] leading-relaxed break-words mt-0.5">
           {props.step.summary}
         </div>
       </Show>
@@ -294,7 +296,7 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
       {avatar()}
       <div class="flex flex-col items-start max-w-[75%]">
         <div
-          class="rounded-[10px] rounded-tl-[2px] leading-relaxed max-w-full px-[14px] py-[10px] break-words text-white"
+          class="rounded-[10px] rounded-tl-[2px] leading-relaxed max-w-full px-[14px] py-[10px] break-words text-[rgb(var(--text-base-rgb))]"
           style={{
             background: 'rgba(var(--text-base-rgb),0.04)',
             border: '1px solid rgba(var(--text-base-rgb),0.13)',
@@ -323,7 +325,7 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
           <span class="ml-1">{t('agent.subagent.back')}</span>
         </button>
 
-        <span class="w-px h-4 shrink-0" style={{ background: 'rgba(var(--text-base-rgb),0.12)' }} />
+        <span class="w-px h-4 shrink-0" style={{ background: 'rgba(var(--text-base-rgb),0.07)' }} />
 
         <div class="flex items-center gap-2 min-w-0 flex-1">
           <span
@@ -340,7 +342,7 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
               classList={{ 'animate-spin': isRunning() }}
             />
           </span>
-          <span class="text-[13px] font-semibold text-white/85 truncate shrink-0">
+          <span class="text-[13px] font-semibold text-[rgba(var(--text-base-rgb),0.85)] truncate shrink-0">
             {displayName()}
           </span>
           <span
@@ -354,7 +356,7 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
             {subagentProfileLabel(step()?.subagentProfile)}
           </span>
           <Show when={step()}>
-            <span class="font-mono text-[10px] text-white/25 shrink-0">
+            <span class="font-mono text-[10px] text-[rgba(var(--text-base-rgb),0.25)] shrink-0">
               {formatSubagentDuration(elapsedMs())}
             </span>
           </Show>
@@ -372,7 +374,10 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
         <Show when={isRunning() && step()?.subagentId}>
           <button
             type="button"
-            class={btnIcon + ' w-6 h-6 shrink-0 text-white/40 hover:text-red-400/80'}
+            class={
+              btnIcon +
+              ' w-6 h-6 shrink-0 text-[rgba(var(--text-base-rgb),0.4)] hover:text-red-400/80'
+            }
             title={t('agent.subagent.stop')}
             aria-label={t('agent.subagent.stop')}
             onClick={() => void handleStop()}
@@ -396,7 +401,7 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
               <div class="flex items-start gap-2 mb-3 justify-end pr-[10px]">
                 <div class="flex flex-col items-end max-w-[75%]">
                   <div
-                    class="rounded-[10px] rounded-tr-[2px] leading-relaxed max-w-full px-[14px] py-[10px] break-words text-white"
+                    class="rounded-[10px] rounded-tr-[2px] leading-relaxed max-w-full px-[14px] py-[10px] break-words text-[rgb(var(--text-base-rgb))]"
                     style={{
                       background: 'rgba(var(--primary-rgb),0.08)',
                       border: '1px solid rgba(var(--primary-rgb),0.16)',
@@ -423,7 +428,7 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
                     <Show
                       when={turn().text || turn().tools.length > 0 || turn().thinking}
                       fallback={
-                        <div class="flex items-center gap-2 py-1 text-white/50 italic text-[14px] select-none">
+                        <div class="flex items-center gap-2 py-1 text-[rgba(var(--text-base-rgb),0.5)] italic text-[14px] select-none">
                           <Icon name="spinner" size={14} class="animate-spin opacity-50" />
                           <span class="animate-pulse">{t('agent.sub.working')}</span>
                         </div>
@@ -458,7 +463,7 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
             {/* Working: trailing bubble (executing tools / waiting for the next turn's output) */}
             <Show when={isRunning()}>
               {agentRow(
-                <div class="flex items-center gap-2 py-1 text-white/50 italic text-[14px] select-none">
+                <div class="flex items-center gap-2 py-1 text-[rgba(var(--text-base-rgb),0.5)] italic text-[14px] select-none">
                   <Icon name="spinner" size={14} class="animate-spin opacity-50" />
                   <span class="animate-pulse">{t('agent.sub.working')}</span>
                 </div>,
@@ -480,7 +485,7 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
             {/* Final report after completion: last assistant bubble (full Markdown) */}
             <Show when={isComplete() && resultText()}>
               {agentRow(
-                <div class="mt-1 text-[13px] text-white/85">
+                <div class="mt-1 text-[13px] text-[rgba(var(--text-base-rgb),0.85)]">
                   <Markdown content={resultText()} />
                 </div>,
               )}

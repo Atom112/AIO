@@ -11,7 +11,6 @@ import {
   currentTopicId,
   setDatas,
 } from '../../../core/store/store';
-import { getLogo as getLogoByIds } from '../../../core/utils/modelLogo';
 import { formatSize } from '../../../core/utils/format';
 import { formatNumber, t } from '../../../core/i18n';
 import { btnBadge, btnGhost } from '../../../shared/components/buttonStyles';
@@ -129,9 +128,8 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                 'bg-[rgba(var(--primary-rgb),0.25)] border-[rgba(var(--primary-rgb),0.5)]': props
                   .selectedMessageIds()
                   .has(msg.id!),
-                'bg-transparent border-white/[0.15] hover:border-white/[0.35]': !props
-                  .selectedMessageIds()
-                  .has(msg.id!),
+                'bg-transparent border-[rgba(var(--border-rgb),0.15)] hover:border-[rgba(var(--border-rgb),0.35)]':
+                  !props.selectedMessageIds().has(msg.id!),
               }}
             >
               <Show when={props.selectedMessageIds().has(msg.id!)}>
@@ -151,7 +149,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
               props.registerEl(msg.id, el);
             }
           }}
-          class={`flex flex-col flex-1 pointer-events-auto min-w-0 ${msg.id && !props.hasAnimated(msg.id) && !props.skipMessageAnimation() ? 'animate-message-in' : ''} ${msg.role === 'assistant' ? 'items-start' : 'items-end'}`}
+          class={`flex flex-col flex-1 pointer-events-auto min-w-0 ${msg.id && !props.hasAnimated(msg.id) && !props.skipMessageAnimation() ? 'animate-message-in' : ''} ${msg.role === 'assistant' ? 'items-center' : 'items-end'}`}
           style={{
             // content-visibility skips offscreen rendering for performance; contain-intrinsic-size
             // `auto <len>` remembers the element's last rendered height so it does not collapse
@@ -162,57 +160,26 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
           }}
         >
           <div
-            class={`flex gap-3 w-full ${msg.role === 'assistant' ? 'justify-start items-start' : 'justify-end items-start pr-[10px]'}`}
+            class={`flex w-full ${msg.role === 'assistant' ? 'justify-center' : 'justify-end items-start pr-[10px]'}`}
           >
-            <Show when={msg.role === 'assistant'}>
-              <div
-                class="flex flex-shrink-0 items-center justify-center w-9 h-9 rounded-full overflow-hidden"
-                style={{
-                  background: 'rgb(var(--text-base-rgb))',
-                  border: '1px solid var(--border-dim)',
-                  'box-shadow': '0 2px 6px rgba(0,0,0,0.25)',
-                }}
-              >
-                <Show
-                  when={getLogoByIds(null, msg.modelId || selectedModel()?.model_id || '')}
-                  fallback={
-                    <span
-                      class="text-[14px] font-bold select-none"
-                      style={{ color: 'var(--color-dark-700)' }}
-                    >
-                      {(msg.modelId || selectedModel()?.model_id || 'AI').charAt(0).toUpperCase()}
-                    </span>
-                  }
-                >
-                  <img
-                    src={getLogoByIds(null, msg.modelId || selectedModel()?.model_id || '')!}
-                    alt={t('common.ai')}
-                    class="w-[25px] h-[25px] rounded-full"
-                  />
-                </Show>
-              </div>
-            </Show>
-
             <div
-              class={`flex flex-col max-w-[75%] ${msg.role === 'assistant' ? 'items-start' : 'items-end'}`}
+              class={`flex flex-col ${msg.role === 'assistant' ? 'w-full max-w-[820px] items-stretch px-1' : 'max-w-[75%] items-end'}`}
             >
               <div
-                class={`rounded-[10px] leading-relaxed max-w-full min-h-[1.5em] px-[14px] py-[10px] transition-[height] duration-200 break-words group relative ${
+                class={`leading-relaxed max-w-full min-h-[1.5em] break-words group relative ${
                   msg.role === 'assistant'
-                    ? 'rounded-tl-[2px] text-white'
-                    : 'rounded-tr-[2px] text-white'
+                    ? 'text-[rgb(var(--text-base-rgb))]'
+                    : 'rounded-[10px] rounded-tr-[2px] px-[14px] py-[10px] text-[rgb(var(--text-base-rgb))] transition-[height] duration-200'
                 } ${isActiveRound() && msg.content ? 'message-streaming' : ''}`}
-                style={{
-                  background:
-                    msg.role === 'assistant'
-                      ? 'rgba(var(--text-base-rgb),0.04)'
-                      : 'rgba(var(--primary-rgb),0.08)',
-                  border:
-                    msg.role === 'assistant'
-                      ? '1px solid rgba(var(--text-base-rgb),0.13)'
-                      : '1px solid rgba(var(--primary-rgb),0.16)',
-                  'backdrop-filter': 'blur(6px)',
-                }}
+                style={
+                  msg.role === 'assistant'
+                    ? {}
+                    : {
+                        background: 'rgba(var(--primary-rgb),0.08)',
+                        border: '1px solid rgba(var(--primary-rgb),0.16)',
+                        'backdrop-filter': 'blur(6px)',
+                      }
+                }
               >
                 <Show when={msg.role === 'user' && msg.displayFiles && msg.displayFiles.length > 0}>
                   <div class="flex flex-col gap-2 mb-2 first:mt-3">
@@ -250,11 +217,11 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                               <img
                                 src={convertFileSrc(file.storagePath)}
                                 loading="lazy"
-                                class="w-7 h-7 flex-shrink-0 object-cover rounded-md border border-white/[0.08]"
+                                class="w-7 h-7 flex-shrink-0 object-cover rounded-md border border-[rgba(var(--border-rgb),0.08)]"
                               />
                             </Show>
                             <div class="flex-grow overflow-hidden">
-                              <div class="text-white text-[0.9rem] font-medium overflow-hidden text-ellipsis whitespace-nowrap">
+                              <div class="text-[rgb(var(--text-base-rgb))] text-[0.9rem] font-medium overflow-hidden text-ellipsis whitespace-nowrap">
                                 {file.name}
                               </div>
                             </div>
@@ -283,6 +250,8 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                       isActive={isActiveRound()}
                       startTime={msg.agentStartTime}
                       agentSteps={msg.agentSteps}
+                      threadId={currentTopicId() ?? undefined}
+                      messageId={msg.id}
                     />
                   </Show>
                   <Show
@@ -301,12 +270,13 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                                 ? msg.displayText
                                 : msg.content
                             }
+                            isStreaming={isActiveRound()}
                           />
                         </div>
                       </Show>
                     }
                   >
-                    <div class="flex items-center gap-2 py-1 text-white/50 italic text-[14px] select-none">
+                    <div class="flex items-center gap-2 py-1 text-[rgba(var(--text-base-rgb),0.5)] italic text-[14px] select-none">
                       <Icon
                         src="/icons/app-logo/loading.svg"
                         class="w-4 h-4 animate-spin opacity-50"
@@ -389,7 +359,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                 <button
                   class="group inline-flex items-center bg-transparent rounded-lg cursor-pointer text-xs py-1 px-1.5 transition-all duration-200 hover:bg-[rgba(var(--text-base-rgb),0.08)] hover:!p-[4px_8px]"
                   style={{
-                    border: '1px solid rgba(var(--text-base-rgb),0.25)',
+                    border: '1px solid rgba(var(--text-base-rgb),0.14)',
                     color: 'rgba(var(--text-base-rgb),0.6)',
                   }}
                   onClick={(e) => {
@@ -420,7 +390,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                   }}
                 >
                   <Icon src="/icons/app-logo/clipboard-copy.svg" class="w-[13px] h-[13px]" />
-                  <span class="action-label overflow-hidden whitespace-nowrap text-[11px] text-white max-w-0 opacity-0 transition-all duration-200 group-hover:max-w-[80px] group-hover:opacity-100">
+                  <span class="action-label overflow-hidden whitespace-nowrap text-[11px] text-[rgb(var(--text-base-rgb))] max-w-0 opacity-0 transition-all duration-200 group-hover:max-w-[80px] group-hover:opacity-100">
                     {t('common.copy')}
                   </span>
                 </button>
@@ -430,7 +400,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                   <button
                     class="group inline-flex items-center bg-transparent rounded-lg cursor-pointer text-xs py-1 px-1.5 transition-all duration-200 hover:bg-[rgba(var(--text-base-rgb),0.08)] hover:!p-[4px_8px]"
                     style={{
-                      border: '1px solid rgba(var(--text-base-rgb),0.25)',
+                      border: '1px solid rgba(var(--text-base-rgb),0.14)',
                       color: 'rgba(var(--text-base-rgb),0.6)',
                     }}
                     onClick={() => {
@@ -443,7 +413,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                       size={13}
                       style={{ display: 'inline', 'vertical-align': 'middle' }}
                     />
-                    <span class="action-label overflow-hidden whitespace-nowrap text-[11px] text-white max-w-0 opacity-0 transition-all duration-200 group-hover:max-w-[80px] group-hover:opacity-100">
+                    <span class="action-label overflow-hidden whitespace-nowrap text-[11px] text-[rgb(var(--text-base-rgb))] max-w-0 opacity-0 transition-all duration-200 group-hover:max-w-[80px] group-hover:opacity-100">
                       {t('chat.branch')}
                     </span>
                   </button>
@@ -460,7 +430,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                   <button
                     class="group inline-flex items-center bg-transparent rounded-lg cursor-pointer text-xs py-1 px-1.5 transition-all duration-200 hover:bg-[rgba(var(--text-base-rgb),0.08)] hover:!p-[4px_8px]"
                     style={{
-                      border: '1px solid rgba(var(--text-base-rgb),0.25)',
+                      border: '1px solid rgba(var(--text-base-rgb),0.14)',
                       color: 'rgba(var(--text-base-rgb),0.6)',
                     }}
                     onClick={async () => {
@@ -527,14 +497,14 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                         d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182"
                       />
                     </svg>
-                    <span class="action-label overflow-hidden whitespace-nowrap text-[11px] text-white max-w-0 opacity-0 transition-all duration-200 group-hover:max-w-[80px] group-hover:opacity-100">
+                    <span class="action-label overflow-hidden whitespace-nowrap text-[11px] text-[rgb(var(--text-base-rgb))] max-w-0 opacity-0 transition-all duration-200 group-hover:max-w-[80px] group-hover:opacity-100">
                       {t('chat.resendMessage')}
                     </span>
                   </button>
                   <button
                     class="group inline-flex items-center bg-transparent rounded-lg cursor-pointer text-xs py-1 px-1.5 transition-all duration-200 hover:bg-[rgba(var(--text-base-rgb),0.08)] hover:!p-[4px_8px]"
                     style={{
-                      border: '1px solid rgba(var(--text-base-rgb),0.25)',
+                      border: '1px solid rgba(var(--text-base-rgb),0.14)',
                       color: 'rgba(var(--text-base-rgb),0.6)',
                     }}
                     onClick={async () => {
@@ -601,7 +571,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                         d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10"
                       />
                     </svg>
-                    <span class="action-label overflow-hidden whitespace-nowrap text-[11px] text-white max-w-0 opacity-0 transition-all duration-200 group-hover:max-w-[80px] group-hover:opacity-100">
+                    <span class="action-label overflow-hidden whitespace-nowrap text-[11px] text-[rgb(var(--text-base-rgb))] max-w-0 opacity-0 transition-all duration-200 group-hover:max-w-[80px] group-hover:opacity-100">
                       {t('common.edit')}
                     </span>
                   </button>
@@ -784,7 +754,11 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                     </Show>
                   </div>
                   <div class="p-2">
-                    <DiffView changes={fileChanges()} allReverted={isReverted()} />
+                    <DiffView
+                      changes={fileChanges()}
+                      allReverted={isReverted()}
+                      detailMode="side-panel"
+                    />
                   </div>
                 </div>
               );

@@ -35,7 +35,12 @@ pub fn cosine(a: &[f32], b: &[f32]) -> f32 {
     (dot / (na.sqrt() * nb.sqrt())) as f32
 }
 
-/// Brute-force cosine top-k: scores a list of (id, vector) pairs and returns the top k (id, score) in descending score order.
+/// Brute-force cosine top-k: scores a list of (id, vector) pairs and returns the top k
+/// (id, score) in descending score order.
+///
+/// Test-only since both search paths (facts store/search.rs and code.rs) score rows
+/// streaming; kept for regression coverage of the top-k ordering contract.
+#[cfg(test)]
 pub fn brute_force_topk(
     rows: &[(String, Vec<f32>)],
     query: &[f32],

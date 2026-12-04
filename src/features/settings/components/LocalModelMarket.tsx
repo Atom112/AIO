@@ -765,7 +765,7 @@ const LocalModelMarket: Component = () => {
     return (
       <div
         ref={rowEl}
-        class="rounded-[10px] border border-white/[0.05] bg-white/[0.02] animate-row-in"
+        class="rounded-[10px] border border-[rgba(var(--border-rgb),0.05)] bg-[rgba(var(--overlay-rgb),0.02)] animate-row-in"
         style={{ 'animation-delay': (index() + 1) * 30 + 'ms' }}
       >
         <div class="flex items-center gap-3 px-3 py-2.5">
@@ -775,7 +775,7 @@ const LocalModelMarket: Component = () => {
             class="flex items-center gap-3 grow min-w-0 text-left"
             onClick={() => void toggleExpand(m)}
           >
-            <div class="flex items-center justify-center w-9 h-9 rounded-lg bg-white border border-white/85 shadow-[0_1px_3px_rgba(0,0,0,0.15)] overflow-hidden shrink-0">
+            <div class="flex items-center justify-center w-9 h-9 rounded-lg bg-white border border-[rgba(var(--border-rgb),0.85)] shadow-[0_1px_3px_rgba(0,0,0,0.15)] overflow-hidden shrink-0">
               {rowLogo(m) ? (
                 <img src={rowLogo(m)!} alt={m.org} class="w-5 h-5 object-contain" />
               ) : (
@@ -786,9 +786,11 @@ const LocalModelMarket: Component = () => {
             </div>
             <div class="grow min-w-0">
               <div class="flex items-center gap-2 flex-wrap">
-                <span class="text-[13px] text-white/85 font-medium truncate">{m.name}</span>
+                <span class="text-[13px] text-[rgba(var(--text-base-rgb),0.85)] font-medium truncate">
+                  {m.name}
+                </span>
                 <Show when={m.paramsB !== null}>
-                  <span class="px-1 py-0.5 rounded bg-white/10 text-[10px] shrink-0 font-mono">
+                  <span class="px-1 py-0.5 rounded bg-[rgba(var(--overlay-rgb),0.1)] text-[10px] shrink-0 font-mono">
                     {m.paramsB}B
                   </span>
                 </Show>
@@ -824,7 +826,7 @@ const LocalModelMarket: Component = () => {
               </div>
               <Show when={dlProgress()}>
                 <div class="flex flex-col gap-1 mt-1.5">
-                  <div class="h-1 w-full overflow-hidden rounded bg-white/10">
+                  <div class="h-1 w-full overflow-hidden rounded bg-[rgba(var(--overlay-rgb),0.1)]">
                     <div
                       class="h-1 rounded bg-pri transition-[width] duration-200"
                       style={{ width: rowPct() + '%' }}
@@ -943,8 +945,8 @@ const LocalModelMarket: Component = () => {
                 const isInstalled = () => installed().some((i) => i.id === g.id);
                 const isDownloading = () => downloading()[g.id];
                 return (
-                  <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-white/[0.03] border border-white/[0.06] flex-wrap">
-                    <span class="text-[11px] text-white/75 font-mono truncate grow min-w-[120px] max-w-full">
+                  <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-[rgba(var(--overlay-rgb),0.03)] border border-[rgba(var(--border-rgb),0.06)] flex-wrap">
+                    <span class="text-[11px] text-[rgba(var(--text-base-rgb),0.75)] font-mono truncate grow min-w-[120px] max-w-full">
                       {g.display}
                       <Show when={!g.complete}>
                         <span class="ml-1.5 text-red-300/80">
@@ -1001,12 +1003,8 @@ const LocalModelMarket: Component = () => {
   };
 
   return (
-    <div
-      class="flex flex-col h-full overflow-hidden p-6 gap-4"
-      style={{ color: 'rgba(var(--text-base-rgb),0.88)' }}
-    >
-      <div class="animate-row-in flex items-center justify-between gap-4 flex-wrap">
-        <h2 class="text-xl font-semibold">{t('provider.localModelMarket.title')}</h2>
+    <div class="flex flex-col p-6 gap-4" style={{ color: 'rgba(var(--text-base-rgb),0.88)' }}>
+      <div class="animate-row-in flex items-center justify-end gap-4 flex-wrap">
         <button
           type="button"
           class={btnSecondarySm}
@@ -1044,7 +1042,7 @@ const LocalModelMarket: Component = () => {
       {/* Config card: engine multi-select (one download serves all selected engines),
           download source, optional HF token — embedding-page card style. The stored token
           is never cleared when its row hides; switching back restores it. */}
-      <div class="bg-white/[0.03] rounded-xl border border-[var(--border-dim)] p-4 shrink-0 animate-row-in">
+      <div class="bg-[rgba(var(--overlay-rgb),0.03)] rounded-xl border border-[var(--border-dim)] p-4 shrink-0 animate-row-in">
         <div class="flex items-center gap-3 flex-wrap">
           <span
             class="text-[11px] w-[80px] shrink-0"
@@ -1114,7 +1112,7 @@ const LocalModelMarket: Component = () => {
             </span>
             <input
               type="password"
-              class="grow min-w-[120px] px-3 py-2 bg-black/25 border border-white/[0.08] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs placeholder:text-white/25 focus:outline-none focus:border-pri-50 font-mono"
+              class="grow min-w-[120px] px-3 py-2 bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs placeholder:text-[rgba(var(--text-base-rgb),0.25)] focus:outline-none focus:border-pri-50 font-mono"
               value={tokenInput()}
               onInput={(e) => setTokenInput(e.currentTarget.value)}
               placeholder={t('provider.localModelMarket.tokenPlaceholder')}
@@ -1137,17 +1135,17 @@ const LocalModelMarket: Component = () => {
       </div>
 
       {/* Download directory: embedding-page install-dir card style */}
-      <div class="bg-white/[0.03] rounded-xl border border-[var(--border-dim)] p-4 shrink-0 animate-row-in">
+      <div class="bg-[rgba(var(--overlay-rgb),0.03)] rounded-xl border border-[var(--border-dim)] p-4 shrink-0 animate-row-in">
         <div class="flex items-center justify-between gap-3 mb-2">
-          <div class="text-sm text-white font-medium">
+          <div class="text-sm text-[rgb(var(--text-base-rgb))] font-medium">
             {t('provider.localModelMarket.dirLabel')}
           </div>
-          <Icon name="folder" size={18} class="text-white/25 shrink-0" />
+          <Icon name="folder" size={18} class="text-[rgba(var(--text-base-rgb),0.25)] shrink-0" />
         </div>
         <div class="flex items-center gap-2">
           <input
             type="text"
-            class="flex-1 min-w-0 px-3 py-2 bg-black/25 border border-white/[0.08] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs placeholder:text-white/25 focus:outline-none focus:border-pri-50"
+            class="flex-1 min-w-0 px-3 py-2 bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs placeholder:text-[rgba(var(--text-base-rgb),0.25)] focus:outline-none focus:border-pri-50"
             placeholder={installDir()}
             value={dirInput()}
             onInput={(e) => setDirInput(e.currentTarget.value)}
@@ -1185,7 +1183,7 @@ const LocalModelMarket: Component = () => {
             class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[rgba(var(--text-base-rgb),0.4)] pointer-events-none"
           />
           <input
-            class="w-[240px] max-w-full bg-black/25 border border-white/[0.08] rounded-md text-white transition-[border-color,background,box-shadow] duration-200 placeholder:text-white/30 hover:border-white/[0.14] focus:outline-none pl-8 pr-3 py-1.5 text-xs"
+            class="w-[240px] max-w-full bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-md text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.3)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none pl-8 pr-3 py-1.5 text-xs"
             value={query()}
             onInput={(e) => onQueryInput(e.currentTarget.value)}
             placeholder={t('provider.localModelMarket.searchPlaceholder')}
@@ -1238,7 +1236,7 @@ const LocalModelMarket: Component = () => {
               </div>
             }
           >
-            <div class="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1">
+            <div class="space-y-1.5 pr-1">
               <For each={visibleModels()}>{renderModelRow}</For>
             </div>
           </Show>
@@ -1252,12 +1250,14 @@ const LocalModelMarket: Component = () => {
             </div>
           }
         >
-          <div class="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1">
+          <div class="space-y-1.5 pr-1">
             <For each={installed()}>
               {(m) => (
-                <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-white/[0.03] border border-white/[0.06]">
+                <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-[rgba(var(--overlay-rgb),0.03)] border border-[rgba(var(--border-rgb),0.06)]">
                   <Icon name="file" size={13} />
-                  <span class="flex-1 text-[11px] text-white/75 font-mono truncate">{m.id}</span>
+                  <span class="flex-1 text-[11px] text-[rgba(var(--text-base-rgb),0.75)] font-mono truncate">
+                    {m.id}
+                  </span>
                   <span
                     class="text-[10px] shrink-0"
                     style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}

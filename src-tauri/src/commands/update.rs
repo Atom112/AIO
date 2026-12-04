@@ -15,11 +15,24 @@
 
 use crate::core::events as ev;
 use serde::Serialize;
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Runtime};
 use tauri_plugin_updater::Error as UpdaterError;
 use tauri_plugin_updater::UpdaterExt;
 
 use crate::ierr;
+
+/// Per-request cap for a manual/automatic check (connect + TLS + manifest body).
+///
+/// The plugin leaves its requests without a timeout by default ("requests do not
+/// time out"), so a blocked GitHub endpoint (common behind firewalls/GFW) used to
+/// keep the check pending for minutes. The app must never depend on the release
+/// list being reachable, so every check is bounded twice: here per HTTP request,
+/// and by [`UPDATE_CHECK_TIMEOUT`] around the whole operation.
+const UPDATE_REQUEST_TIMEOUT: Duration = Duration::from_secs(8);
+
+/// Hard cap around one `check()` call (covers every endpoint plus plugin retries).
+const UPDATE_CHECK_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// Normalized update info (returned to the frontend)
 #[derive(Serialize, Clone, Debug)]
@@ -85,7 +98,11 @@ pub async fn check_app_update<R: Runtime>(app: AppHandle<R>) -> CheckUpdateResul
         .next()
         .unwrap_or_default();
 
-    let updater = match app.updater() {
+    let updater = match app
+        .updater_builder()
+        .timeout(UPDATE_REQUEST_TIMEOUT)
+        .build()
+    {
         Ok(u) => u,
         Err(e) => {
             return CheckUpdateResult::Failed {
@@ -100,7 +117,24 @@ pub async fn check_app_update<R: Runtime>(app: AppHandle<R>) -> CheckUpdateResul
         }
     };
 
-    match updater.check().await {
+    // The check must resolve in bounded time: an unreachable release host must
+    // never keep a pending check alive (nor a startup splash waiting on it).
+    let checked = match tokio::time::timeout(UPDATE_CHECK_TIMEOUT, updater.check()).await {
+        Ok(result) => result,
+        Err(_) => {
+            return CheckUpdateResult::Network {
+                current_version,
+                endpoint,
+                reason: ierr!(
+                    "检查更新超时（{} 秒）",
+                    "Update check timed out after {} seconds",
+                    UPDATE_CHECK_TIMEOUT.as_secs()
+                ),
+            };
+        }
+    };
+
+    match checked {
         Ok(Some(update)) => {
             let version = update
                 .version
@@ -237,9 +271,21 @@ fn get_updater_endpoint_generic<R: Runtime>(app: &AppHandle<R>) -> Vec<String> {
 /// Reports download progress (0.0 ~ 1.0) to the frontend live via the `app-update-progress` event
 #[tauri::command]
 pub async fn install_app_update<R: Runtime>(app: AppHandle<R>) -> Result<(), String> {
+    // Deliberately no `UpdaterBuilder::timeout` here: it would also cap the
+    // download (hundreds of MB on a slow link). Only the manifest check is
+    // bounded; the download keeps the plugin default (no overall timeout).
     let updater = app.updater().map_err(|e| e.to_string())?;
 
-    let update = updater.check().await.map_err(|e| e.to_string())?;
+    let update = tokio::time::timeout(UPDATE_CHECK_TIMEOUT, updater.check())
+        .await
+        .map_err(|_| {
+            ierr!(
+                "检查更新超时（{} 秒）",
+                "Update check timed out after {} seconds",
+                UPDATE_CHECK_TIMEOUT.as_secs()
+            )
+        })?
+        .map_err(|e| e.to_string())?;
     let Some(update) = update else {
         return Err(ierr!("未发现可用更新", "No available update found"));
     };

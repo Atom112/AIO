@@ -14,9 +14,9 @@
     "security": {
       "assetProtocol": {
         "enable": true,
-        "scope": ["$APPDATA/attachments/**/*"]
+        "scope": ["$APPDATA/attachments/**/*", "$APPDATA/backgrounds/**/*"]
       },
-      "csp": "default-src 'self'; img-src 'self' data: blob: asset: http://asset.localhost"
+      "csp": "default-src 'self'; img-src 'self' data: blob: asset: http://asset.localhost aio-app: http://aio-app.localhost; frame-src 'self' aio-app: http://aio-app.localhost"
     }
   },
   "bundle": {
@@ -33,7 +33,8 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "../node_modules/@aio/models-data/dist/data/models.json": "models.json"
+      "../node_modules/@aio/models-data/dist/data/models.json": "models.json",
+      "../examples/apps": "apps"
     }
   },
   "plugins": {

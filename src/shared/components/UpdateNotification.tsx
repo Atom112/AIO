@@ -126,7 +126,7 @@ const UpdateNotification: Component = () => {
                 <Icon src="/icons/app-logo/top.svg" class="w-5 h-5" />
               </div>
               <div class="flex-1 min-w-0">
-                <div class="text-sm font-semibold text-white leading-tight">
+                <div class="text-sm font-semibold text-[rgb(var(--text-base-rgb))] leading-tight">
                   {t('update.foundVersion', { version: appUpdateInfo()!.version })}
                 </div>
                 <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.55)] mt-0.5">
@@ -216,7 +216,7 @@ const UpdateNotification: Component = () => {
             {/* Alpha feedback link — the post-update moment is peak feedback willingness */}
             <div class="text-center mt-2">
               <span
-                class="text-[11px] text-white/25 cursor-pointer hover:text-white/50 transition-colors"
+                class="text-[11px] text-[rgba(var(--text-base-rgb),0.25)] cursor-pointer hover:text-[rgba(var(--text-base-rgb),0.5)] transition-colors"
                 onClick={() =>
                   void openSafeUrl(
                     'https://github.com/Atom112/AIO/issues/new?template=alpha_feedback.yml',

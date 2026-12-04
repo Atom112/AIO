@@ -272,7 +272,7 @@ const CommandPalette: Component = () => {
       >
         {/* Card */}
         <div
-          class="w-[600px] max-h-[460px] flex flex-col border border-white/[0.08] rounded-[14px] overflow-hidden"
+          class="w-[600px] max-h-[460px] flex flex-col border border-[rgba(var(--border-rgb),0.08)] rounded-[14px] overflow-hidden"
           style={{
             background: 'var(--popup-bg)',
             'backdrop-filter': 'var(--popup-blur)',
@@ -283,9 +283,9 @@ const CommandPalette: Component = () => {
           onClick={(e) => e.stopPropagation()}
         >
           {/* Search input */}
-          <div class="flex items-center gap-2.5 px-4 py-3.5 border-b border-b-white/[0.06]">
+          <div class="flex items-center gap-2.5 px-4 py-3.5 border-b border-b-[rgba(var(--border-rgb),0.06)]">
             <svg
-              class="text-white/25 shrink-0"
+              class="text-[rgba(var(--text-base-rgb),0.25)] shrink-0"
               width="16"
               height="16"
               viewBox="0 0 24 24"
@@ -301,7 +301,7 @@ const CommandPalette: Component = () => {
             <input
               ref={inputRef}
               type="text"
-              class="flex-1 bg-transparent border-none outline-none text-white/90 text-[15px] leading-[1.4]"
+              class="flex-1 bg-transparent border-none outline-none text-[rgba(var(--text-base-rgb),0.9)] text-[15px] leading-[1.4]"
               placeholder={t('command.palette.placeholder')}
               value={query()}
               onInput={(e) => {
@@ -316,7 +316,7 @@ const CommandPalette: Component = () => {
             <Show
               when={flatIndex().length > 0}
               fallback={
-                <div class="py-8 px-4 text-center text-[13px] text-white/25">
+                <div class="py-8 px-4 text-center text-[13px] text-[rgba(var(--text-base-rgb),0.25)]">
                   {t('command.palette.empty')}
                 </div>
               }
@@ -346,15 +346,15 @@ const CommandPalette: Component = () => {
                             onMouseEnter={() => setSelectedIndex(globalIdx())}
                           >
                             <div class="flex flex-col min-w-0 flex-1">
-                              <span class="text-[13px] font-medium text-white/85 leading-[1.3]">
+                              <span class="text-[13px] font-medium text-[rgba(var(--text-base-rgb),0.85)] leading-[1.3]">
                                 {getCommandDisplayLabel(cmd)}
                               </span>
-                              <span class="text-[11px] text-white/30 leading-[1.3] mt-px whitespace-nowrap overflow-hidden text-ellipsis">
+                              <span class="text-[11px] text-[rgba(var(--text-base-rgb),0.3)] leading-[1.3] mt-px whitespace-nowrap overflow-hidden text-ellipsis">
                                 {getCommandDisplayDescription(cmd)}
                               </span>
                             </div>
                             <Show when={keys()}>
-                              <span class="text-[11px] font-medium text-white/35 bg-white/[0.05] border border-white/[0.06] rounded-[5px] px-[7px] py-0.5 whitespace-nowrap shrink-0 tracking-[0.02em]">
+                              <span class="text-[11px] font-medium text-[rgba(var(--text-base-rgb),0.35)] bg-[rgba(var(--overlay-rgb),0.05)] border border-[rgba(var(--border-rgb),0.06)] rounded-[5px] px-[7px] py-0.5 whitespace-nowrap shrink-0 tracking-[0.02em]">
                                 {formatShortcutForDisplay(keys())}
                               </span>
                             </Show>
@@ -369,7 +369,7 @@ const CommandPalette: Component = () => {
           </div>
 
           {/* Footer hints */}
-          <div class="flex items-center justify-center gap-4 px-4 pt-2 pb-2.5 border-t border-t-white/[0.04] text-[10px] text-white/20">
+          <div class="flex items-center justify-center gap-4 px-4 pt-2 pb-2.5 border-t border-t-[rgba(var(--border-rgb),0.04)] text-[10px] text-[rgba(var(--text-base-rgb),0.2)]">
             <span>
               <kbd>↑↓</kbd> {t('command.palette.hintNavigate')}
             </span>

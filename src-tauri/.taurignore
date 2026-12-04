@@ -1,0 +1,6 @@
+# Keep the Tauri dev watcher out of build/LSP artifacts. rust-analyzer runs
+# `cargo check` while answering read_lints; its target churn and the Tauri
+# build script's generated schemas must not restart the running dev app.
+target/
+gen/
+.rust-analyzer/

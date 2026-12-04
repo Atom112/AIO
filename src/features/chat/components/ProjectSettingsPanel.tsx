@@ -1,9 +1,13 @@
 import {
   getProjectPermissionsStatus,
+  getProjectPermissionsConfig,
+  saveProjectPermissionsConfig,
   confirmProjectPermissions,
   type ProjectPermissionsStatus,
+  type ProjectPermissionsConfig,
+  type PermissionRule,
 } from '../../../core/api/project';
-import { Component, createSignal, createEffect, For, Show } from 'solid-js';
+import { Component, createSignal, createEffect, createMemo, For, Show } from 'solid-js';
 import {
   datas,
   setDatas,
@@ -28,7 +32,13 @@ import { memoryGetStatus, memorySetEnabled } from '../../../core/api/memory';
 import type { MemoryStatus } from '../../../core/types/memory';
 import MemoryPanel from './MemoryPanel';
 import Icon from '../../../shared/components/Icon';
-import { btnSecondary, btnSecondarySm } from '../../../shared/components/buttonStyles';
+import {
+  btnDangerOutline,
+  btnSecondary,
+  btnSecondarySm,
+  btnTabXs,
+  tabActive,
+} from '../../../shared/components/buttonStyles';
 import Switch from '../../../shared/components/Switch';
 import { t } from '../../../core/i18n';
 
@@ -37,6 +47,12 @@ interface ProjectSettingsPanelProps {
   projectId: string | null;
   onClose: () => void;
 }
+
+/** File tools covered by a trusted directory (read-only vs read/write). */
+const TRUST_READ_TOOLS = ['read_file', 'list_directory', 'search_content', 'glob'];
+const TRUST_WRITE_TOOLS = ['write_file', 'replace_in_file', 'delete_file', 'make_directory'];
+/** Trust rules apply to 完全权限 only — 本机全权 intentionally bypasses permission gating. */
+const TRUST_MODES = ['auto'];
 
 /**
  * Project settings panel (rendered as a tab)
@@ -52,6 +68,16 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
   const [permStatus, setPermStatus] = createSignal<ProjectPermissionsStatus | null>(null);
   const [showPermRules, setShowPermRules] = createSignal(false);
   const [permConfirming, setPermConfirming] = createSignal(false);
+  const [permConfig, setPermConfig] = createSignal<ProjectPermissionsConfig | null>(null);
+  const [permSaving, setPermSaving] = createSignal(false);
+  const [permError, setPermError] = createSignal<string | null>(null);
+  const [dirFormOpen, setDirFormOpen] = createSignal(false);
+  const [dirPattern, setDirPattern] = createSignal('src/**');
+  const [dirAccess, setDirAccess] = createSignal<'read' | 'write'>('read');
+  const [cmdFormOpen, setCmdFormOpen] = createSignal(false);
+  const [cmdPrefix, setCmdPrefix] = createSignal('');
+  const trustInputClass =
+    'w-full p-2 bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs focus:outline-none focus:border-pri-50';
 
   createEffect(() => {
     if (props.assistantId && props.projectId) {
@@ -66,6 +92,10 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
       void getProjectPermissionsStatus(props.projectId)
         .then(setPermStatus)
         .catch(() => setPermStatus(null));
+      // 可编辑的自定义规则（信任目录 / 命令）
+      void getProjectPermissionsConfig(props.projectId)
+        .then(setPermConfig)
+        .catch(() => setPermConfig(null));
     }
   });
 
@@ -106,6 +136,160 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
     } finally {
       setPermConfirming(false);
     }
+  };
+
+  /** Content equality for dedupe (IDs are ignored by design). */
+  const sameRule = (a: PermissionRule, b: PermissionRule) =>
+    a.toolPattern === b.toolPattern &&
+    a.action === b.action &&
+    (a.serverId ?? '') === (b.serverId ?? '') &&
+    (a.pathPattern ?? '') === (b.pathPattern ?? '') &&
+    (a.commandPrefix ?? '') === (b.commandPrefix ?? '') &&
+    [...a.modes].sort().join(',') === [...b.modes].sort().join(',');
+
+  const persistRules = async (next: PermissionRule[]) => {
+    const pid = props.projectId;
+    if (!pid || permSaving()) return;
+    setPermSaving(true);
+    setPermError(null);
+    try {
+      const cfg = await saveProjectPermissionsConfig(pid, next);
+      setPermConfig(cfg);
+      const st = await getProjectPermissionsStatus(pid);
+      setPermStatus(st);
+    } catch (err) {
+      setPermError(String(err));
+    } finally {
+      setPermSaving(false);
+    }
+  };
+
+  /** Create Allow rules for one trusted directory (read-only or read/write file tools). */
+  const addDirectoryTrust = () => {
+    const raw = dirPattern().trim().replace(/\\/g, '/').replace(/\/+$/, '');
+    if (!raw) {
+      setPermError(t('project.permissions.dirRequired'));
+      return;
+    }
+    const patterns = raw.includes('*') ? [raw] : [raw, `${raw}/**`];
+    const tools =
+      dirAccess() === 'read' ? TRUST_READ_TOOLS : [...TRUST_READ_TOOLS, ...TRUST_WRITE_TOOLS];
+    const stamp = Date.now().toString(36);
+    const next = [...(permConfig()?.rules ?? [])];
+    for (const tool of tools) {
+      for (let i = 0; i < patterns.length; i++) {
+        const candidate: PermissionRule = {
+          id: `ui-dir-${stamp}-${tool}-${i}`,
+          toolPattern: tool,
+          modes: [...TRUST_MODES],
+          action: 'allow',
+          pathPattern: patterns[i],
+          priority: 50,
+        };
+        if (!next.some((rule) => sameRule(rule, candidate))) next.push(candidate);
+      }
+    }
+    setDirFormOpen(false);
+    void persistRules(next);
+  };
+
+  /** Create one Allow rule for a command's first token. */
+  const addCommandTrust = () => {
+    const token = cmdPrefix().trim().split(/\s+/)[0] ?? '';
+    if (!token) {
+      setPermError(t('project.permissions.cmdRequired'));
+      return;
+    }
+    const candidate: PermissionRule = {
+      id: `ui-cmd-${Date.now().toString(36)}`,
+      toolPattern: 'execute_command',
+      modes: [...TRUST_MODES],
+      action: 'allow',
+      commandPrefix: token,
+      priority: 50,
+    };
+    const next = [...(permConfig()?.rules ?? [])];
+    if (!next.some((rule) => sameRule(rule, candidate))) next.push(candidate);
+    setCmdFormOpen(false);
+    setCmdPrefix('');
+    void persistRules(next);
+  };
+
+  const removeRule = (rule: PermissionRule) => {
+    void persistRules((permConfig()?.rules ?? []).filter((item) => item.id !== rule.id));
+  };
+
+  /** UI-created trust points grouped back into one row per directory / command. */
+  const trustGroups = createMemo(() => {
+    const groups = new Map<
+      string,
+      {
+        key: string;
+        kind: 'dir' | 'cmd';
+        label: string;
+        modes: string[];
+        tools: Set<string>;
+        ids: Set<string>;
+      }
+    >();
+    for (const rule of permConfig()?.rules ?? []) {
+      if (rule.action !== 'allow') continue;
+      if (rule.id.startsWith('ui-dir-') && rule.pathPattern) {
+        const key = rule.id.split('-').slice(0, 3).join('-');
+        const group = groups.get(key) ?? {
+          key,
+          kind: 'dir' as const,
+          label: rule.pathPattern.replace(/\/\*\*$/, ''),
+          modes: rule.modes,
+          tools: new Set<string>(),
+          ids: new Set<string>(),
+        };
+        group.tools.add(rule.toolPattern);
+        group.ids.add(rule.id);
+        groups.set(key, group);
+      } else if (rule.id.startsWith('ui-cmd-') && rule.commandPrefix) {
+        groups.set(rule.id, {
+          key: rule.id,
+          kind: 'cmd',
+          label: rule.commandPrefix,
+          modes: rule.modes,
+          tools: new Set([rule.toolPattern]),
+          ids: new Set([rule.id]),
+        });
+      }
+    }
+    return [...groups.values()];
+  });
+
+  const otherRules = createMemo(() =>
+    (permConfig()?.rules ?? []).filter((rule) => {
+      if (rule.action !== 'allow') return true;
+      if (rule.id.startsWith('ui-dir-') || rule.id.startsWith('ui-cmd-')) return false;
+      return true;
+    }),
+  );
+
+  const modesLabel = (modes: string[]) => {
+    if (modes.length === 0) return t('project.permissions.allModes');
+    const label = (mode: string) => {
+      switch (mode) {
+        case 'auto':
+          return t('agent.mode.auto');
+        case 'danger':
+          return t('agent.mode.danger');
+        case 'normal':
+          return t('agent.mode.normal');
+        case 'plan':
+          return t('agent.mode.plan');
+        default:
+          return t('agent.mode.chat');
+      }
+    };
+    return modes.map(label).join(' / ');
+  };
+
+  const removeTrustGroup = (group: { ids: Set<string> }) => {
+    void persistRules((permConfig()?.rules ?? []).filter((rule) => !group.ids.has(rule.id)));
   };
 
   const asst = () =>
@@ -685,6 +869,225 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
               </div>
             </div>
           </Show>
+
+          {/* Graphical trust points for full-autonomy modes (writes .aio/permissions.json) */}
+          <div class="flex flex-col gap-1.5">
+            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold">
+              {t('project.permissions.trustTitle')}
+            </label>
+            <div class="flex flex-col gap-2.5 rounded-lg border border-[var(--border-dim)] p-2.5">
+              <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
+                {t('project.permissions.trustHint')}
+              </div>
+
+              <div class="flex items-center gap-2">
+                <button
+                  class={btnSecondarySm}
+                  onClick={() => {
+                    setCmdFormOpen(false);
+                    setDirFormOpen((open) => !open);
+                  }}
+                >
+                  {t('project.permissions.dirAdd')}
+                </button>
+                <button
+                  class={btnSecondarySm}
+                  onClick={() => {
+                    setDirFormOpen(false);
+                    setCmdFormOpen((open) => !open);
+                  }}
+                >
+                  {t('project.permissions.cmdAdd')}
+                </button>
+              </div>
+
+              <Show when={dirFormOpen()}>
+                <div
+                  class="flex flex-col gap-2 rounded-md p-2"
+                  style={{ background: 'rgba(var(--text-base-rgb),0.03)' }}
+                >
+                  <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)]">
+                    {t('project.permissions.dirPattern')}
+                  </label>
+                  <input
+                    class={trustInputClass}
+                    value={dirPattern()}
+                    onInput={(e) => setDirPattern(e.currentTarget.value)}
+                    placeholder="src/**"
+                  />
+                  <div class="flex items-center gap-2">
+                    <div
+                      class="flex items-center gap-1 p-1 rounded-lg"
+                      style={{ background: 'rgba(var(--text-base-rgb),0.04)' }}
+                    >
+                      <button
+                        class={btnTabXs}
+                        classList={{ [tabActive]: dirAccess() === 'read' }}
+                        onClick={() => setDirAccess('read')}
+                      >
+                        {t('project.permissions.dirRead')}
+                      </button>
+                      <button
+                        class={btnTabXs}
+                        classList={{ [tabActive]: dirAccess() === 'write' }}
+                        onClick={() => setDirAccess('write')}
+                      >
+                        {t('project.permissions.dirWrite')}
+                      </button>
+                    </div>
+                    <div class="flex-1" />
+                    <button class={btnSecondarySm} onClick={() => setDirFormOpen(false)}>
+                      {t('common.cancel')}
+                    </button>
+                    <button
+                      class={btnSecondarySm}
+                      disabled={permSaving()}
+                      onClick={addDirectoryTrust}
+                    >
+                      {t('project.permissions.dirSave')}
+                    </button>
+                  </div>
+                </div>
+              </Show>
+
+              <Show when={cmdFormOpen()}>
+                <div
+                  class="flex flex-col gap-2 rounded-md p-2"
+                  style={{ background: 'rgba(var(--text-base-rgb),0.03)' }}
+                >
+                  <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)]">
+                    {t('project.permissions.cmdPrefix')}
+                  </label>
+                  <input
+                    class={trustInputClass}
+                    value={cmdPrefix()}
+                    onInput={(e) => setCmdPrefix(e.currentTarget.value)}
+                    placeholder="npm"
+                  />
+                  <div class="text-[10px]" style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}>
+                    {t('project.permissions.cmdHint')}
+                  </div>
+                  <div class="flex justify-end gap-2">
+                    <button class={btnSecondarySm} onClick={() => setCmdFormOpen(false)}>
+                      {t('common.cancel')}
+                    </button>
+                    <button
+                      class={btnSecondarySm}
+                      disabled={permSaving()}
+                      onClick={addCommandTrust}
+                    >
+                      {t('project.permissions.cmdSave')}
+                    </button>
+                  </div>
+                </div>
+              </Show>
+
+              <Show
+                when={trustGroups().length > 0}
+                fallback={
+                  <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}>
+                    {t('project.permissions.trustEmpty')}
+                  </div>
+                }
+              >
+                <div class="flex flex-col gap-1.5">
+                  <For each={trustGroups()}>
+                    {(group) => (
+                      <div
+                        class="flex items-center gap-2 rounded-md px-2 py-1.5"
+                        style={{ background: 'rgba(var(--text-base-rgb),0.04)' }}
+                      >
+                        <Icon
+                          name={group.kind === 'dir' ? 'folder' : 'terminal'}
+                          size={13}
+                          class="shrink-0 text-pri"
+                        />
+                        <div class="flex-1 min-w-0">
+                          <div
+                            class="text-[12px] truncate"
+                            style={{ color: 'rgba(var(--text-base-rgb),0.8)' }}
+                          >
+                            {group.label}
+                          </div>
+                          <div
+                            class="text-[10px]"
+                            style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                          >
+                            {group.kind === 'dir'
+                              ? t('project.permissions.dirGroupMeta', {
+                                  count: String(group.tools.size),
+                                  modes: modesLabel(group.modes),
+                                })
+                              : t('project.permissions.cmdGroupMeta', {
+                                  modes: modesLabel(group.modes),
+                                })}
+                          </div>
+                        </div>
+                        <button class={btnDangerOutline} onClick={() => removeTrustGroup(group)}>
+                          {t('common.delete')}
+                        </button>
+                      </div>
+                    )}
+                  </For>
+                </div>
+              </Show>
+
+              <Show when={otherRules().length > 0}>
+                <div class="flex flex-col gap-1">
+                  <div class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)]">
+                    {t('project.permissions.otherRules')}
+                  </div>
+                  <For each={otherRules()}>
+                    {(rule) => (
+                      <div
+                        class="flex items-center gap-2 rounded-md px-2 py-1.5"
+                        style={{ background: 'rgba(var(--text-base-rgb),0.03)' }}
+                      >
+                        <span
+                          class="text-[10px] px-1.5 py-0.5 rounded shrink-0 bg-[rgba(var(--text-base-rgb),0.06)]"
+                          classList={{
+                            'text-success': rule.action === 'allow',
+                            'text-danger': rule.action === 'deny',
+                            'text-[rgba(var(--text-base-rgb),0.55)]': rule.action === 'ask',
+                          }}
+                        >
+                          {rule.action}
+                        </span>
+                        <div
+                          class="flex-1 min-w-0 text-[11px] truncate"
+                          style={{ color: 'rgba(var(--text-base-rgb),0.7)' }}
+                        >
+                          {rule.toolPattern}
+                          {rule.serverId ? ` · ${rule.serverId}` : ''}
+                          {rule.pathPattern ? ` · ${rule.pathPattern}` : ''}
+                          {rule.commandPrefix ? ` · ${rule.commandPrefix}` : ''}
+                        </div>
+                        <span
+                          class="text-[10px] shrink-0"
+                          style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
+                        >
+                          {modesLabel(rule.modes)}
+                        </span>
+                        <button class={btnDangerOutline} onClick={() => removeRule(rule)}>
+                          {t('common.delete')}
+                        </button>
+                      </div>
+                    )}
+                  </For>
+                </div>
+              </Show>
+
+              <Show when={permSaving()}>
+                <div class="text-[10px]" style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}>
+                  {t('common.loading')}
+                </div>
+              </Show>
+              <Show when={permError()}>
+                <div class="text-[11px] text-danger">{permError()}</div>
+              </Show>
+            </div>
+          </div>
+
           <div class="flex justify-end gap-3">
             <button onClick={handleClose} class={btnSecondary}>
               {t('common.close')}

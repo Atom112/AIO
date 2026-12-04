@@ -256,6 +256,8 @@ pub fn run() {
             commands::project::list_project_files,
             commands::project::get_project_permissions_status,
             commands::project::confirm_project_permissions,
+            commands::project::get_project_permissions_config,
+            commands::project::save_project_permissions_config,
             commands::git::get_git_branch,
             commands::git::list_git_branches,
             commands::git::switch_git_branch,

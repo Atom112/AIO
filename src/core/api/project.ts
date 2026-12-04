@@ -36,6 +36,10 @@ export interface PermissionRule {
   action: PermissionAction;
   pathPattern?: string;
   commandPrefix?: string;
+  /** Session-only marker (never persisted by the settings editor). */
+  session?: boolean;
+  /** Approval-derived marker; command-prefix rules with this flag reject chain operators. */
+  auto?: boolean;
   priority: number;
 }
 
@@ -58,6 +62,22 @@ export const getProjectPermissionsStatus = (projectId: string) =>
 /** Confirm the project's `.aio/permissions.json` (records the rules fingerprint out-of-repo; repo edits revoke). */
 export const confirmProjectPermissions = (projectId: string) =>
   invoke<PermissionRule[]>('confirm_project_permissions', { projectId });
+
+/** Editable view of the project's persisted custom permission rules. */
+export interface ProjectPermissionsConfig {
+  hasFile: boolean;
+  confirmed: boolean;
+  updatedAt: string;
+  rules: PermissionRule[];
+}
+
+/** Read every persisted custom permission rule (including confirmed Allow rules). */
+export const getProjectPermissionsConfig = (projectId: string) =>
+  invoke<ProjectPermissionsConfig>('get_project_permissions_config', { projectId });
+
+/** Replace the project's custom permission rules; the backend re-confirms the fingerprint. */
+export const saveProjectPermissionsConfig = (projectId: string, rules: PermissionRule[]) =>
+  invoke<ProjectPermissionsConfig>('save_project_permissions_config', { projectId, rules });
 
 /** Validate and canonicalize a project path (returns validity + canonical path). */
 export const validateProjectPath = (path: string) =>

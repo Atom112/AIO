@@ -10,7 +10,10 @@ use serde::Serialize;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
-use crate::core::permission::{PermissionAction, PermissionRule};
+use crate::core::permission::{
+    load_permissions, load_permissions_ungated, save_permissions, PermissionAction, PermissionRule,
+    PermissionsFile,
+};
 use crate::ierr;
 
 const AIO_DIR: &str = ".aio";
@@ -611,6 +614,188 @@ pub fn confirm_project_permissions(
 ) -> Result<Vec<PermissionRule>, String> {
     let project_path = resolve_project_path_project(&app, &project_id)?;
     crate::core::permission::confirm_permissions_rules(&project_path)
+}
+
+/// Full editable view of the project's custom permission rules.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectPermissionsConfig {
+    /// `.aio/permissions.json` exists on disk.
+    pub has_file: bool,
+    /// The rules fingerprint is host-confirmed (Allow rules active).
+    pub confirmed: bool,
+    /// File `updatedAt` timestamp (empty when the file is absent).
+    pub updated_at: String,
+    /// Every persisted custom rule, including confirmed Allow rules.
+    pub rules: Vec<PermissionRule>,
+}
+
+/// Build the editable permission view for a project root.
+fn permissions_config_for(project_path: &str) -> ProjectPermissionsConfig {
+    let ungated = load_permissions_ungated(Some(project_path));
+    let gated = load_permissions(Some(project_path));
+    let allow_count = |file: &PermissionsFile| {
+        file.rules
+            .iter()
+            .filter(|rule| rule.action == PermissionAction::Allow)
+            .count()
+    };
+    ProjectPermissionsConfig {
+        has_file: std::path::Path::new(project_path)
+            .join(".aio")
+            .join("permissions.json")
+            .exists(),
+        // The gate strips unconfirmed Allow rules; equal counts mean everything
+        // currently in the file is active.
+        confirmed: allow_count(&ungated) == allow_count(&gated),
+        updated_at: ungated.updated_at.clone(),
+        rules: ungated.rules,
+    }
+}
+
+/// Read the project's custom permission rules for the settings editor.
+///
+/// # Parameters
+/// - `project_id` — project ID (resolved to its filesystem root)
+#[tauri::command]
+pub async fn get_project_permissions_config(
+    app: AppHandle,
+    project_id: String,
+) -> Result<ProjectPermissionsConfig, String> {
+    let project_path = resolve_project_path_project(&app, &project_id)?;
+    tokio::task::spawn_blocking(move || Ok(permissions_config_for(&project_path)))
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+/// Normalize rules authored in the settings UI before persisting them.
+///
+/// - drops empty tool patterns and duplicate IDs; generates IDs when missing;
+/// - trims optional path/server/command fields and clamps priority;
+/// - never persists session rules;
+/// - command-prefix rules keep the SEC-02 chain-operator guard (auto marker) so a
+///   trusted first token cannot auto-allow `cmd && …`.
+fn sanitize_custom_rules(rules: Vec<PermissionRule>) -> Vec<PermissionRule> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for (index, mut rule) in rules.into_iter().enumerate() {
+        rule.tool_pattern = rule.tool_pattern.trim().to_string();
+        if rule.tool_pattern.is_empty() {
+            continue;
+        }
+        rule.id = rule.id.trim().to_string();
+        if rule.id.is_empty() {
+            rule.id = format!("custom-{}-{index}", crate::utils::time::now_unix_secs());
+        }
+        if !seen.insert(rule.id.clone()) {
+            continue;
+        }
+        rule.server_id = rule
+            .server_id
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+        rule.path_pattern = rule
+            .path_pattern
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+        rule.command_prefix = rule
+            .command_prefix
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty());
+        rule.session = false;
+        // UI-authored command rules must stay chain-operator free; directory/tool
+        // rules have no command semantics, so the flag is irrelevant there.
+        rule.auto = rule.command_prefix.is_some();
+        rule.priority = rule.priority.clamp(-1000, 1000);
+        out.push(rule);
+    }
+    out
+}
+
+/// Persist the rules edited in the settings UI and return the now-active view.
+///
+/// Host-authored write: `save_permissions` records the rules fingerprint in the
+/// out-of-repo trust store, so the saved Allow rules take effect immediately.
+///
+/// # Parameters
+/// - `project_id` — project ID (resolved to its filesystem root)
+/// - `rules` — full replacement rule list from the editor
+#[tauri::command]
+pub async fn save_project_permissions_config(
+    app: AppHandle,
+    project_id: String,
+    rules: Vec<PermissionRule>,
+) -> Result<ProjectPermissionsConfig, String> {
+    let project_path = resolve_project_path_project(&app, &project_id)?;
+    tokio::task::spawn_blocking(move || {
+        let file = PermissionsFile {
+            version: 1,
+            updated_at: crate::utils::time::now_iso(),
+            rules: sanitize_custom_rules(rules),
+        };
+        save_permissions(&project_path, &file)?;
+        Ok(permissions_config_for(&project_path))
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[cfg(test)]
+mod permission_rules_tests {
+    use super::sanitize_custom_rules;
+    use crate::core::models::AgentMode;
+    use crate::core::permission::{PermissionAction, PermissionRule};
+
+    fn rule(id: &str, tool: &str) -> PermissionRule {
+        PermissionRule {
+            id: id.into(),
+            tool_pattern: tool.into(),
+            server_id: None,
+            modes: vec![AgentMode::Auto],
+            action: PermissionAction::Allow,
+            path_pattern: None,
+            command_prefix: None,
+            session: true,
+            auto: false,
+            priority: 10,
+        }
+    }
+
+    #[test]
+    fn sanitizes_ui_rules() {
+        let mut command = rule("cmd", " execute_command ");
+        command.command_prefix = Some("  git  ".into());
+        command.session = true;
+        let mut dir = rule("dir", "read_file");
+        dir.path_pattern = Some("  src/**  ".into());
+        dir.priority = 99_999;
+        let mut empty = rule("empty", "   ");
+        empty.tool_pattern = "  ".into();
+        let mut duplicate = rule("dir", "write_file");
+        duplicate.path_pattern = Some("src/**".into());
+
+        let out = sanitize_custom_rules(vec![command, dir, empty, duplicate]);
+        assert_eq!(out.len(), 2, "empty and duplicate rules are dropped");
+        assert_eq!(out[0].tool_pattern, "execute_command");
+        assert_eq!(out[0].command_prefix.as_deref(), Some("git"));
+        assert!(out[0].auto, "command rules keep chain-operator safety");
+        assert!(!out[0].session, "session rules are never persisted");
+        assert_eq!(out[1].path_pattern.as_deref(), Some("src/**"));
+        assert_eq!(out[1].priority, 1000, "priority is clamped");
+        assert!(!out[1].auto);
+    }
+
+    #[test]
+    fn generates_missing_ids_and_clears_empty_optionals() {
+        let mut rule = rule("", "write_file");
+        rule.server_id = Some("   ".into());
+        rule.path_pattern = Some("".into());
+        let out = sanitize_custom_rules(vec![rule]);
+        assert_eq!(out.len(), 1);
+        assert!(!out[0].id.is_empty());
+        assert!(out[0].server_id.is_none());
+        assert!(out[0].path_pattern.is_none());
+    }
 }
 
 #[cfg(test)]

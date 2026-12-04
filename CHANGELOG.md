@@ -51,6 +51,13 @@
 - 页眉高度由约 44px 收紧到 32px，面包屑与分享按钮在页眉内垂直居中（上下留白一致），左右位置不变；分享按钮缩为 28px
 - 测试/验证：`buildTopicChain` 单测 4 过（根链 / 嵌套分支 / 草稿 / 环形保护）；真实界面 CDP（三层面包屑、点击祖先后面包屑切换且 5 个标签全部保留、页眉 32px、面包屑上下留白 9.5/9.5、分享按钮 2/2）、`tsc --noEmit`、eslint、`check:i18n`（1362 keys）、`check:gates`、`prettier --check`、`vite build`
 
+### 项目设置：完全权限信任点图形化配置
+
+- 项目设置标签页新增「信任点（完全权限）」：一键添加信任目录（只读 / 读写文件工具，支持 `*` 与 `**`）与信任命令（按首个词匹配），规则写入 `.aio/permissions.json`，只作用于「完全权限」模式（「本机全权」不受权限门控，不生成规则）
+- 目录信任按文件工具生成 Allow 规则并聚合成一行展示（目录 + 工具数 + 模式），命令信任保持无链式操作符的 SEC-02 防护；同时列出全部持久化规则（含历史「始终允许」派生规则）并支持删除
+- 新增 `get_project_permissions_config` / `save_project_permissions_config`（blocking pool）：保存时清理 session/空字段/重复 ID、裁剪优先级并重新记录规则指纹，Allow 规则立即生效
+- 验证：真实界面 CDP（信任目录 `src/**` 生成 4 条 read_file/list_directory/search_content/glob 规则、`modes=["auto"]` 并聚合显示；信任命令 `npm` 生成 execute_command 规则且 `auto=true`；删除后恢复原 5 条规则；原有规则全程保留）、rust 单测 2 过（sanitize）、`tsc --noEmit`、eslint、`check:i18n`（1379 keys）、`check:gates`、`prettier --check`、`vite build`
+
 ### 启动动画（splash screen）
 
 - **启动时先显示无边框置顶小窗**：完全透明背景（窗口与 WebView 基色均透明，logo/文字带阴影直接浮于桌面，与主窗口玻璃质感一致）、内联三层 A logo（与新任务栏图标同源）、标题与加载呼吸点动画，主窗口创建后保持隐藏，避免冷启动时的白屏/空窗

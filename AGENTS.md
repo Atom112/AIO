@@ -308,6 +308,7 @@ This repository welcomes AI agents and much of the work is already agent-produce
 - **Read before asserting**: read the source and docs before drawing conclusions about uncertain behavior/interfaces; when citing a rule, name the source file and section — never paraphrase from memory.
 - **Minimal diffs**: do only what the task requires — no drive-by refactors, no mass formatting of unrelated files, no unrelated dependency bumps; record adjacent problems as issues instead of fixing them in passing.
 - **PRs mandatory**: agent output always goes through the PR flow (template, CI, review) and is never pushed directly to `dev` / `master`; commit messages follow Conventional Commits; never impersonate human work or invent review status.
+- **Commit after every turn**: when a turn modifies files, create a local commit for that turn's changes before ending it — scoped to the files the turn touched, with unrelated concurrent edits left uncommitted in the worktree — so every turn can be rolled back and audited. Commits stay local; pushing and the PR flow are unchanged.
 - **Secret hygiene**: never commit keys/tokens/personal data; sanitize logs and screenshots; use fabricated content for examples and conversations (the repo once had real data slip into a screenshot, and re-shooting is expensive).
 - **Report blockers**: when stuck, rejected by the environment, or facing a conflict between the request and the standards, stop and report with evidence — never silently work around it or lower the completion bar.
 

@@ -5,7 +5,7 @@
  * tab. Clicking a tab never reorders the strip; the active tab shares the page
  * background and merges into the content through concave fillets (index.css).
  */
-import { Component, For, Show, createEffect, createSignal } from 'solid-js';
+import { Component, For, Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
 import { useLocation, useNavigate } from '@solidjs/router';
 import Icon from '../../../shared/components/Icon';
 import { t } from '../../../core/i18n';
@@ -215,11 +215,164 @@ const ChatTabs: Component = () => {
     else navigate('/chat');
   };
 
+  // ---- Sliding active-tab indicator ----
+  // The border/surface lives in one absolutely positioned element instead of on
+  // each tab, so switching tabs can animate left/width from the old tab to the
+  // new one. The tab content is raised above it (index.css); hover surfaces stay
+  // below it.
+  interface TabIndicatorState {
+    left: number;
+    width: number;
+    visible: boolean;
+    ready: boolean;
+  }
+  const [indicator, setIndicator] = createSignal<TabIndicatorState>({
+    left: 0,
+    width: 0,
+    visible: false,
+    ready: false,
+  });
+  const [indicatorInstant, setIndicatorInstant] = createSignal(false);
+  let rootRef: HTMLDivElement | undefined;
+  let scrollerRef: HTMLDivElement | undefined;
+  let activeResize: ResizeObserver | undefined;
+  let activeResizeFresh = false;
+  let observedActive: HTMLElement | null = null;
+  let indicatorRaf = 0;
+  let instantRaf = 0;
+
+  const scheduleIndicator = (instant = false) => {
+    if (instant) {
+      // Scroll/resize/width changes must track the tab immediately; only a tab
+      // switch should animate left/width. Keep the no-transition class until
+      // after the reposition has painted.
+      setIndicatorInstant(true);
+    } else {
+      setIndicatorInstant(false);
+    }
+    cancelAnimationFrame(indicatorRaf);
+    indicatorRaf = requestAnimationFrame(() => {
+      updateIndicator();
+      if (instant) {
+        cancelAnimationFrame(instantRaf);
+        instantRaf = requestAnimationFrame(() => setIndicatorInstant(false));
+      }
+    });
+  };
+
+  const observeActive = (el: HTMLElement | null) => {
+    if (el === observedActive) return;
+    activeResize?.disconnect();
+    observedActive = el;
+    activeResizeFresh = false;
+    if (el && typeof ResizeObserver !== 'undefined') {
+      activeResizeFresh = true;
+      activeResize = new ResizeObserver(() => {
+        // Deliveries start with an initial observation; that one belongs to the
+        // switch itself and must not cancel its slide.
+        if (activeResizeFresh) {
+          activeResizeFresh = false;
+          return;
+        }
+        scheduleIndicator();
+      });
+      activeResize.observe(el);
+    }
+  };
+
+  const updateIndicator = () => {
+    const root = rootRef;
+    if (!root) return;
+    const active = root.querySelector<HTMLElement>('.chat-tab-active');
+    if (!active) {
+      setIndicator((prev) => ({ ...prev, visible: false }));
+      observeActive(null);
+      return;
+    }
+    observeActive(active);
+    const rootRect = root.getBoundingClientRect();
+    const tabRect = active.getBoundingClientRect();
+    const scroller = active.closest('.tab-strip-scroll');
+    let visible = true;
+    if (scroller) {
+      // A partially scrolled active tab must not paint the indicator over the
+      // settings tabs; hide it until the tab is fully inside its scrollport.
+      const scrollerRect = scroller.getBoundingClientRect();
+      visible =
+        tabRect.left >= scrollerRect.left - 0.5 && tabRect.right <= scrollerRect.right + 0.5;
+    }
+    setIndicator((prev) => ({
+      left: tabRect.left - rootRect.left,
+      width: tabRect.width,
+      visible,
+      ready: prev.ready,
+    }));
+  };
+
+  createEffect(() => {
+    // Depend on every signal that selects the active tab; measure after Solid
+    // has applied the new active class.
+    void currentAssistantId();
+    void currentTopicId();
+    void settingsTabActive();
+    void projectSettingsTabActive();
+    void toolSettingsTabActive();
+    void recentTopicTabs();
+    void settingsTabOpen();
+    void projectSettingsTab();
+    void toolSettingsTab();
+    void location.pathname;
+    scheduleIndicator();
+  });
+
+  onMount(() => {
+    const onViewportChange = () => scheduleIndicator(true);
+    window.addEventListener('resize', onViewportChange);
+    const scroller = scrollerRef;
+    scroller?.addEventListener('scroll', onViewportChange, { passive: true });
+    const rootObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => scheduleIndicator()) : null;
+    if (rootRef) rootObserver?.observe(rootRef);
+    if (scroller) rootObserver?.observe(scroller);
+    updateIndicator();
+    requestAnimationFrame(() => {
+      updateIndicator();
+      setIndicator((prev) => ({ ...prev, ready: true }));
+    });
+    onCleanup(() => {
+      window.removeEventListener('resize', onViewportChange);
+      scroller?.removeEventListener('scroll', onViewportChange);
+      rootObserver?.disconnect();
+      activeResize?.disconnect();
+      cancelAnimationFrame(indicatorRaf);
+      cancelAnimationFrame(instantRaf);
+    });
+  });
+
   return (
-    <div class="flex items-end gap-1 min-w-0 max-w-full [app-region:no-drag]">
+    <div
+      ref={rootRef}
+      class="relative flex items-end gap-1 min-w-0 max-w-full [app-region:no-drag]"
+    >
+      <div
+        class="chat-tab-indicator"
+        classList={{
+          'chat-tab-indicator-ready': indicator().ready,
+          'chat-tab-indicator-instant': indicatorInstant(),
+        }}
+        style={{
+          left: `${indicator().left}px`,
+          width: `${indicator().width}px`,
+          opacity: indicator().visible ? 1 : 0,
+        }}
+        aria-hidden="true"
+      />
       {/* pl-4 + the shell's pl-0.5 (18px total) makes the first tab's 8px
           fillet meet the page's 10px top-left corner. */}
-      <div class="tab-strip-scroll flex items-end gap-1 pl-4 pr-2 min-w-0 overflow-x-auto">
+      <div
+        ref={scrollerRef}
+        class="tab-strip-scroll flex items-end gap-1 pl-4 pr-2 min-w-0 overflow-x-auto"
+      >
         <For each={recentTopicTabs()}>
           {(tab, index) => (
             <Show when={tabInfo(tab)}>
@@ -247,7 +400,7 @@ const ChatTabs: Component = () => {
                   <Show when={showDropAfter(index())}>
                     <span class="absolute right-0 top-1 bottom-1 w-[2px] rounded bg-pri" />
                   </Show>
-                  <span class="truncate flex-1 chat-tab-label">{info().title}</span>
+                  <span class="truncate flex-1">{info().title}</span>
                   {/* Always keep one conversation tab: closing the only one would
                       leave the page content without a tab to represent it. */}
                   <Show when={recentTopicTabs().length > 1}>
@@ -292,7 +445,7 @@ const ChatTabs: Component = () => {
           }}
         >
           <Icon src="/icons/app-logo/settings-gear.svg" class="w-3.5 h-3.5 shrink-0" />
-          <span class="chat-tab-label">{t('nav.settings')}</span>
+          <span>{t('nav.settings')}</span>
           <button
             type="button"
             class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
@@ -332,7 +485,7 @@ const ChatTabs: Component = () => {
           }}
         >
           <Icon src="/icons/app-logo/settings-gear.svg" class="w-3.5 h-3.5 shrink-0" />
-          <span class="truncate chat-tab-label">
+          <span class="truncate">
             {projectSettingsInfo()
               ? `${projectSettingsInfo()!.name}-${t('project.settings')}`
               : t('project.settings')}
@@ -378,7 +531,7 @@ const ChatTabs: Component = () => {
           }}
         >
           <Icon src="/icons/app-logo/settings-gear.svg" class="w-3.5 h-3.5 shrink-0" />
-          <span class="truncate chat-tab-label">
+          <span class="truncate">
             {toolSettingsInfo()
               ? `${toolSettingsInfo()!.name}-${t('nav.settings')}`
               : t('nav.settings')}

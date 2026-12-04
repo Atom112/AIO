@@ -1378,31 +1378,27 @@ input[type='number']::-webkit-inner-spin-button {
   --tabs-solid: color-mix(in srgb, rgb(var(--text-base-rgb)) 3.5%, var(--app-bg));
 }
 
-/* Page/tab switches: the label eases in so the strip does not snap when the
-   active page changes; colour changes elsewhere in the strip also fade. */
+/* Tab switches animate the shared indicator's left/width; text colour fades. */
 .chat-tab {
   transition: color 160ms ease;
 }
 
-.chat-tab-active .chat-tab-label {
-  animation: chat-tab-label-in 180ms ease-out;
+/* Keep labels, close buttons and icons above the sliding indicator; the tab's
+   own hover surface and fillets stay below it. */
+.chat-tab > *:not(.absolute) {
+  position: relative;
+  z-index: 3;
 }
 
-@keyframes chat-tab-label-in {
-  from {
-    opacity: 0.35;
-    transform: translateX(-3px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-.chat-tab-active {
-  /* The active tab and the page paint above hover previews so a hovered
-     neighbour's translucent fillets can never tint their shared edges. */
+/* Sliding active surface: one element carries the border/fill so switching tabs
+   animates it from the old tab to the new one. It paints above hover previews
+   and the page; tab content is raised above it. */
+.chat-tab-indicator {
+  position: absolute;
+  top: 0;
+  height: 34px;
   z-index: 2;
+  pointer-events: none;
   /* Side borders stop 8px above the bottom where the concave fillets take
      over; drawing them full height makes a vertical stub cut through the curve.
      The solid fill covers the page's top border under the tab. */
@@ -1412,11 +1408,21 @@ input[type='number']::-webkit-inner-spin-button {
     linear-gradient(var(--tabs-border), var(--tabs-border)) right top / 1px calc(100% - 8px)
       no-repeat,
     var(--tabs-solid);
-  /* Connected tab: rounded top corners; the bottom edge is flush with the page. */
   border-radius: 8px 8px 0 0;
   box-shadow:
     inset 0 1px 0 var(--tabs-border),
     0 1px 0 var(--tabs-solid);
+}
+
+.chat-tab-indicator-ready {
+  transition:
+    left 200ms cubic-bezier(0.4, 0, 0.2, 1),
+    width 200ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 120ms ease;
+}
+
+.chat-tab-indicator-instant {
+  transition: none;
 }
 
 /* Page surface outline: full border including the rounded top edge; the active
@@ -1436,8 +1442,8 @@ input[type='number']::-webkit-inner-spin-button {
    Each 8px square is the page colour; the quarter disk at its far top corner is
    masked OUT, leaving the thin crescent that joins the divider and the tab side
    with matching tangents (no kink at either end). */
-.chat-tab-active::before,
-.chat-tab-active::after {
+.chat-tab-indicator::before,
+.chat-tab-indicator::after {
   content: '';
   position: absolute;
   bottom: -1px;
@@ -1449,7 +1455,7 @@ input[type='number']::-webkit-inner-spin-button {
 /* Curved border + solid fill in one crescent: the mask cuts the quarter disk,
    the ring paints the 1px outline along the arc, and the solid part covers the
    page's top border beneath the fillet. */
-.chat-tab-active::before {
+.chat-tab-indicator::before {
   right: 100%;
   background: radial-gradient(
     circle at 0 0,
@@ -1461,7 +1467,7 @@ input[type='number']::-webkit-inner-spin-button {
   mask-image: radial-gradient(circle at 0 0, transparent 0 7px, #000 7px);
 }
 
-.chat-tab-active::after {
+.chat-tab-indicator::after {
   left: 100%;
   background: radial-gradient(
     circle at 100% 0,
@@ -1511,15 +1517,10 @@ input[type='number']::-webkit-inner-spin-button {
   background: var(--tabs-page-bg);
 }
 
-/* Tab strip: horizontal scrolling without a visible scrollbar (VSCode-like).
-   The 1px bottom padding + negative margin gives the active tab's cover line and
-   the fillets room to overlap the page's top border; without it the scrollport
-   clips them and the border cuts the conversation tabs off from the page. */
+/* Tab strip: horizontal scrolling without a visible scrollbar (VSCode-like). */
 .tab-strip-scroll {
   scrollbar-width: none;
   -ms-overflow-style: none;
-  padding-bottom: 1px;
-  margin-bottom: -1px;
 }
 .tab-strip-scroll::-webkit-scrollbar {
   display: none;

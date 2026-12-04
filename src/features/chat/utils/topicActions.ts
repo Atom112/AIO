@@ -16,12 +16,17 @@ import {
   ensureProjectAssistant,
   initMcpServers,
   saveSingleAssistantToBackend,
+  setActiveProviderSettingsTabId,
+  setActiveSubagentView,
   setCurrentAssistantId,
   setCurrentProjectId,
   setCurrentTopicId,
   setDatas,
   setPendingApprovals,
   setPendingQuestions,
+  setProjectSettingsTabActive,
+  setSettingsTabActive,
+  setToolSettingsTabActive,
   type Topic,
 } from '../../../core/store/store';
 
@@ -78,6 +83,36 @@ export const switchToProject = async (projectId: string) => {
     setCurrentTopicId(asst?.topics?.length ? asst.topics[0].id : null);
   } catch (e) {
     console.error('Failed to switch project:', e);
+  }
+};
+
+/**
+ * Switch to a specific topic (optionally inside a project) without closing tabs.
+ * `projectId` null means the plain-chat assistant context.
+ */
+export const switchToTopic = async (
+  assistantId: string,
+  projectId: string | null,
+  topicId: string,
+): Promise<void> => {
+  setSettingsTabActive(false);
+  setProjectSettingsTabActive(false);
+  setToolSettingsTabActive(false);
+  setActiveProviderSettingsTabId(null);
+  setActiveSubagentView(null);
+  try {
+    if (projectId) {
+      setCurrentProjectId(projectId);
+      const asstId = await ensureProjectAssistant(projectId);
+      setCurrentAssistantId(asstId);
+      initMcpServers(projectId);
+    } else {
+      setCurrentProjectId(null);
+      setCurrentAssistantId(assistantId);
+    }
+    setCurrentTopicId(topicId);
+  } catch (e) {
+    console.error('Failed to switch topic:', e);
   }
 };
 

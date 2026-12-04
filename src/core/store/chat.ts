@@ -35,7 +35,7 @@ import {
 } from './models';
 import { currentProjectId, projects } from './project';
 import { isDarkMode } from './ui-prefs';
-import { applyPalette, selectedPalette } from './theme-palettes';
+import { applyPalette, applyCodeTheme, selectedPalette } from './theme-palettes';
 import { selectAutoStartIds } from '../utils/mcp';
 export interface DatasState {
   /** All assistants, including their topics and message trees */
@@ -501,6 +501,10 @@ createEffect(() => {
   // Set a flag to globally disable transitions so a scheme switch is instant.
   document.documentElement.setAttribute('data-theme-changing', '');
   applyPalette(palette, document.documentElement);
+  // Keep both schemes' code-block syntax themes on the root: a block can switch
+  // between light and dark independently of the app theme (sun/moon button).
+  applyCodeTheme(selectedPalette('light'), 'light', document.documentElement);
+  applyCodeTheme(selectedPalette('dark'), 'dark', document.documentElement);
   try {
     localStorage.setItem('dark-mode', String(mode === 'dark'));
   } catch {

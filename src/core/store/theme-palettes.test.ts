@@ -37,6 +37,25 @@ describe('palette data', () => {
         ]) {
           expect(value).toMatch(/^#[0-9a-f]{6}$/);
         }
+        expect(Object.keys(palette.syntax).sort()).toEqual(
+          [
+            'background',
+            'comment',
+            'foreground',
+            'function',
+            'keyword',
+            'number',
+            'operator',
+            'punctuation',
+            'string',
+            'tag',
+            'type',
+            'variable',
+          ].sort(),
+        );
+        for (const value of Object.values(palette.syntax)) {
+          expect(value).toMatch(/^#[0-9a-f]{6}$/);
+        }
       }
     }
   });

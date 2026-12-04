@@ -101,6 +101,8 @@ import {
   toolSettingsTab,
   toolSettingsTabActive,
   setToolSettingsTabActive,
+  activeProviderSettingsTabId,
+  setActiveProviderSettingsTabId,
   persistenceError,
   setPersistenceError,
 } from '../../core/store/store';
@@ -177,6 +179,8 @@ const createAssistant = (name?: string, id?: string): Assistant => ({
  */
 // Settings is a tab of the chat shell; load it lazily so chat startup stays light.
 const SettingsPageLazy = lazy(() => import('../settings/SettingsPage'));
+// Provider details open as their own tab; keep the provider form out of the chat chunk.
+const ProviderDetailLazy = lazy(() => import('../settings/ProviderDetailPage'));
 
 const ChatPage: Component = () => {
   const settingsActive = () => settingsTabActive();
@@ -215,16 +219,18 @@ const ChatPage: Component = () => {
     if (!isLeftCollapsed() && leftPanelWidth() < 15) setLeftPanelWidth(18);
   });
 
-  // Selecting another assistant/topic is a navigation away from the project-settings
-  // tab; the tab remains in the strip, but its panel stops overlaying the chat.
-  // `on` keeps this effect from subscribing to the active flag itself (which would
-  // immediately deactivate the panel when the user opens it).
+  // Selecting another assistant/topic is a navigation away from the project /
+  // tool / provider settings tabs; the tabs remain in the strip, but their panel
+  // stops overlaying the chat. `on` keeps this effect from subscribing to the
+  // active flags themselves (which would immediately deactivate a panel the user
+  // just opened).
   createEffect(
     on(
       [currentAssistantId, currentTopicId],
       () => {
         setProjectSettingsTabActive(false);
         setToolSettingsTabActive(false);
+        setActiveProviderSettingsTabId(null);
       },
       { defer: true },
     ),
@@ -1015,10 +1021,12 @@ const ChatPage: Component = () => {
         setEditingTopicId={setEditingTopicId}
         onAddTopic={() => {
           setSettingsTabActive(false);
+          setActiveProviderSettingsTabId(null);
           startNewTopicDraft();
         }}
         onExportTopic={(topicId) => {
           setSettingsTabActive(false);
+          setActiveProviderSettingsTabId(null);
           enterSelectionMode(topicId);
         }}
       />
@@ -1039,87 +1047,104 @@ const ChatPage: Component = () => {
           style={{ background: 'var(--tabs-page-bg)' }}
         >
           <Show
-            when={toolSettingsTabActive() && toolSettingsTab()}
+            when={activeProviderSettingsTabId()}
             fallback={
               <Show
-                when={projectSettingsTabActive() && projectSettingsTab()}
+                when={toolSettingsTabActive() && toolSettingsTab()}
                 fallback={
                   <Show
-                    when={!settingsActive()}
+                    when={projectSettingsTabActive() && projectSettingsTab()}
                     fallback={
-                      <Suspense
+                      <Show
+                        when={!settingsActive()}
                         fallback={
-                          <div class="p-4 text-sm text-[rgba(var(--text-base-rgb),0.4)]">
-                            {t('common.loading')}
-                          </div>
+                          <Suspense
+                            fallback={
+                              <div class="p-4 text-sm text-[rgba(var(--text-base-rgb),0.4)]">
+                                {t('common.loading')}
+                              </div>
+                            }
+                          >
+                            <SettingsPageLazy />
+                          </Suspense>
                         }
                       >
-                        <SettingsPageLazy />
-                      </Suspense>
+                        {/* Subagent standalone conversation view: replaces the whole chat column (incl. status bar and input); the back button top-left returns to the main conversation */}
+                        <Show
+                          when={!activeSubagentView()}
+                          fallback={<SubagentConversationView topic={activeTopic()} />}
+                        >
+                          <ChatInterface
+                            activeTopic={activeTopic()}
+                            isDraft={draftTopic()?.id === currentTopicId()}
+                            isThinking={isThinking()}
+                            isProcessing={isProcessing()}
+                            isDragging={isDragging()}
+                            typingIndex={typingIndex()}
+                            inputMessage={inputMessage()}
+                            setInputMessage={setInputMessage}
+                            pendingFiles={pendingFiles()}
+                            setPendingFiles={setPendingFiles}
+                            handleSendMessage={handleSendMessage}
+                            handleStopGeneration={handleStopGeneration}
+                            handleFileUpload={handleFileUpload}
+                            pendingApprovals={pendingApprovals()}
+                            checkpointAvailable={!!activeCheckpoint()}
+                            onResumeCheckpoint={() => void handleResumeTurn()}
+                            onResolveApproval={(id) =>
+                              setPendingApprovals((prev) => prev.filter((a) => a.approvalId !== id))
+                            }
+                            pendingQuestions={pendingQuestions()}
+                            onResolveQuestion={(id) =>
+                              setPendingQuestions((prev) => prev.filter((q) => q.requestId !== id))
+                            }
+                            canShare={!!activeTopic() && draftTopic()?.id !== currentTopicId()}
+                            onOpenShare={() => enterSelectionMode(null)}
+                            isSelectingMessages={isSelectingMessages()}
+                            selectedMessageIds={selectedMessageIds()}
+                            onToggleMessage={handleToggleMessage}
+                            onSelectAll={handleSelectAll}
+                            onCancelSelection={handleCancelSelection}
+                            onConfirmSelection={handleConfirmSelection}
+                            onBranchFromMessage={branchFromMessage}
+                            btwOverlays={btwOverlays()}
+                            onDismissBtw={dismissBtwOverlay}
+                            onApproveCollabPrompt={(request) => void approveGuestPrompt(request)}
+                            onDenyCollabPrompt={(request) => void rejectGuestPrompt(request)}
+                            onCollabApprovalDecision={publishApprovalDecision}
+                          />
+                        </Show>
+                      </Show>
                     }
                   >
-                    {/* Subagent standalone conversation view: replaces the whole chat column (incl. status bar and input); the back button top-left returns to the main conversation */}
-                    <Show
-                      when={!activeSubagentView()}
-                      fallback={<SubagentConversationView topic={activeTopic()} />}
-                    >
-                      <ChatInterface
-                        activeTopic={activeTopic()}
-                        isDraft={draftTopic()?.id === currentTopicId()}
-                        isThinking={isThinking()}
-                        isProcessing={isProcessing()}
-                        isDragging={isDragging()}
-                        typingIndex={typingIndex()}
-                        inputMessage={inputMessage()}
-                        setInputMessage={setInputMessage}
-                        pendingFiles={pendingFiles()}
-                        setPendingFiles={setPendingFiles}
-                        handleSendMessage={handleSendMessage}
-                        handleStopGeneration={handleStopGeneration}
-                        handleFileUpload={handleFileUpload}
-                        pendingApprovals={pendingApprovals()}
-                        checkpointAvailable={!!activeCheckpoint()}
-                        onResumeCheckpoint={() => void handleResumeTurn()}
-                        onResolveApproval={(id) =>
-                          setPendingApprovals((prev) => prev.filter((a) => a.approvalId !== id))
-                        }
-                        pendingQuestions={pendingQuestions()}
-                        onResolveQuestion={(id) =>
-                          setPendingQuestions((prev) => prev.filter((q) => q.requestId !== id))
-                        }
-                        canShare={!!activeTopic() && draftTopic()?.id !== currentTopicId()}
-                        onOpenShare={() => enterSelectionMode(null)}
-                        isSelectingMessages={isSelectingMessages()}
-                        selectedMessageIds={selectedMessageIds()}
-                        onToggleMessage={handleToggleMessage}
-                        onSelectAll={handleSelectAll}
-                        onCancelSelection={handleCancelSelection}
-                        onConfirmSelection={handleConfirmSelection}
-                        onBranchFromMessage={branchFromMessage}
-                        btwOverlays={btwOverlays()}
-                        onDismissBtw={dismissBtwOverlay}
-                        onApproveCollabPrompt={(request) => void approveGuestPrompt(request)}
-                        onDenyCollabPrompt={(request) => void rejectGuestPrompt(request)}
-                        onCollabApprovalDecision={publishApprovalDecision}
+                    {(tab) => (
+                      <ProjectSettingsPanel
+                        assistantId={tab().assistantId}
+                        projectId={tab().projectId}
+                        onClose={() => closeProjectSettingsTab()}
                       />
-                    </Show>
+                    )}
                   </Show>
                 }
               >
                 {(tab) => (
-                  <ProjectSettingsPanel
-                    assistantId={tab().assistantId}
-                    projectId={tab().projectId}
-                    onClose={() => closeProjectSettingsTab()}
-                  />
+                  <div class="h-full overflow-y-auto">
+                    <HarnessToolConfigPage toolId={tab().toolId} />
+                  </div>
                 )}
               </Show>
             }
           >
-            {(tab) => (
-              <div class="h-full overflow-y-auto">
-                <HarnessToolConfigPage toolId={tab().toolId} />
-              </div>
+            {(providerId) => (
+              <Suspense
+                fallback={
+                  <div class="p-4 text-sm text-[rgba(var(--text-base-rgb),0.4)]">
+                    {t('common.loading')}
+                  </div>
+                }
+              >
+                <ProviderDetailLazy providerId={providerId()} />
+              </Suspense>
             )}
           </Show>
         </div>

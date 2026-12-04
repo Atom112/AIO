@@ -81,6 +81,7 @@ const McpServerList: Component = () => {
   const [query, setQuery] = createSignal('');
   const [loading, setLoading] = createSignal(false);
   const [refreshing, setRefreshing] = createSignal(false);
+  const [notice, setNotice] = createSignal<string | null>(null);
   const [editingConfig, setEditingConfig] = createSignal<McpServerConfig | null>(null);
   const [installing, setInstalling] = createSignal<McpCatalogServer | null>(null);
   const [selectedDeliveryId, setSelectedDeliveryId] = createSignal('');
@@ -107,7 +108,7 @@ const McpServerList: Component = () => {
   // The market now works on the FULL registry table (backend downloads every
   // page once and disk-caches it 6h): typing filters locally with zero network
   // round-trips; the refresh button is the only path that re-downloads.
-  const loadCatalog = async (forceRefresh = false) => {
+  const loadCatalog = async (forceRefresh = false): Promise<boolean> => {
     // Only show the blocking spinner when there is nothing to render yet;
     // with cached data the refresh happens silently in the background.
     if (catalog().length === 0) setLoading(true);
@@ -121,8 +122,10 @@ const McpServerList: Component = () => {
         updatedAt: Date.now(),
         servers: all.slice(0, 30),
       });
+      return true;
     } catch (e) {
       setError(reportError('error.load', e));
+      return false;
     } finally {
       setLoading(false);
     }
@@ -191,8 +194,23 @@ const McpServerList: Component = () => {
 
   const refresh = async () => {
     setRefreshing(true);
-    await loadCatalog(true);
+    setNotice(null);
+    if (view() === 'downloaded') {
+      try {
+        await loadLocal();
+      } catch (e) {
+        setError(reportError('error.load', e));
+      } finally {
+        setRefreshing(false);
+      }
+      return;
+    }
+    const ok = await loadCatalog(true);
     setRefreshing(false);
+    if (ok) {
+      setNotice(t('mcp.refreshSuccess', { count: formatNumber(catalog().length) }));
+      setTimeout(() => setNotice(null), 3000);
+    }
   };
 
   const handleStart = async (id: string) => {
@@ -349,7 +367,7 @@ const McpServerList: Component = () => {
             {t('mcp.downloaded', { count: formatNumber(sortedServers().length) })}
           </button>
         </div>
-        <div class="flex gap-2">
+        <div class="flex items-center gap-2">
           <div class="relative">
             <Icon
               name="search"
@@ -363,26 +381,34 @@ const McpServerList: Component = () => {
               placeholder={t('mcp.search')}
             />
           </div>
-          <span class="text-xs self-center" style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}>
-            {t('mcp.results', {
-              count: formatNumber(resultCount()),
-            })}
-          </span>
-          <Show when={view() === 'market'}>
-            <button
-              type="button"
-              class={btnBadgeBar}
-              disabled={refreshing()}
-              onClick={() => void refresh()}
-            >
-              <Show when={refreshing()} fallback={<Icon name="refresh" size={11} />}>
-                <Icon name="spinner" size={11} class="animate-spin" />
-              </Show>
-              {refreshing() ? t('common.loading') : t('mcp.refresh')}
-            </button>
-          </Show>
+          <button
+            type="button"
+            class={btnBadgeBar}
+            disabled={refreshing()}
+            onClick={() => void refresh()}
+          >
+            <Show when={refreshing()} fallback={<Icon name="refresh" size={11} />}>
+              <Icon name="spinner" size={11} class="animate-spin" />
+            </Show>
+            {refreshing() ? t('common.loading') : t('common.refresh')}
+          </button>
         </div>
       </div>
+
+      {/* Market status: exact result count + transient refresh feedback */}
+      <Show when={view() === 'market' || notice()}>
+        <div
+          class="flex items-center gap-3 text-[10px] -mt-2"
+          style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
+        >
+          <Show when={view() === 'market'}>
+            <span>{t('mcp.results', { count: formatNumber(resultCount()) })}</span>
+          </Show>
+          <Show when={notice()}>
+            <span class="text-success">{notice()}</span>
+          </Show>
+        </div>
+      </Show>
 
       <Show when={error()}>
         <div

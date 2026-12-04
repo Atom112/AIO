@@ -44,17 +44,15 @@ import { createJsonCache } from '../../../core/utils/cache';
 import { t } from '../../../core/i18n';
 import type { MarketSkill, SkillConfig, DiscoveredNpxSkill } from '../../../core/types/skill';
 
-type MarketSort = 'all' | 'trending' | 'hot';
 type ViewMode = 'market' | 'downloaded' | 'npx';
 type ScopeMode = 'global' | 'project';
 
-const MARKET_CACHE_KEY = 'aio-skill-market-cache-v1';
+const MARKET_CACHE_KEY = 'aio-skill-market-cache-v2';
 const MARKET_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
 interface SkillMarketCache {
   updatedAt: number;
-  markets: Partial<Record<MarketSort, MarketSkill[]>>;
-  marketUpdatedAt: Partial<Record<MarketSort, number>>;
+  market: MarketSkill[];
 }
 
 // 阶段4（设置样板收敛）: localStorage JSON cache via the shared factory
@@ -62,9 +60,7 @@ interface SkillMarketCache {
 const marketCache = createJsonCache<SkillMarketCache>(MARKET_CACHE_KEY, (raw) => {
   if (!raw || typeof raw !== 'object') return null;
   const cache = raw as Partial<SkillMarketCache>;
-  if (!cache.updatedAt || !cache.markets) return null;
-  // Schema-evolution backfill: pre-bucket caches stored one global timestamp.
-  cache.marketUpdatedAt ??= { all: cache.updatedAt };
+  if (!cache.updatedAt || !Array.isArray(cache.market)) return null;
   return cache as SkillMarketCache;
 });
 
@@ -83,16 +79,13 @@ const SkillList: Component = () => {
   const [view, setView] = createSignal<ViewMode>('market');
   const [scope, setScope] = createSignal<ScopeMode>(currentProjectId() ? 'project' : 'global');
   const projectId = () => (scope() === 'project' ? currentProjectId() : null);
-  const [marketSkills, setMarketSkills] = createSignal<MarketSkill[]>(
-    initialCache?.markets.all ?? [],
-  );
-  const [sort, setSort] = createSignal<MarketSort>('all');
+  const [marketSkills, setMarketSkills] = createSignal<MarketSkill[]>(initialCache?.market ?? []);
   const [query, setQuery] = createSignal('');
-  const [loading, setLoading] = createSignal(!initialCache?.markets.all);
+  const [loading, setLoading] = createSignal(!initialCache?.market.length);
   const [refreshing, setRefreshing] = createSignal(false);
   const [refreshResult, setRefreshResult] = createSignal<{ ok: boolean; msg: string } | null>(null);
   const [lastRefreshedAt, setLastRefreshedAt] = createSignal<Date | null>(
-    initialCache ? new Date(initialCache.marketUpdatedAt.all ?? initialCache.updatedAt) : null,
+    initialCache ? new Date(initialCache.updatedAt) : null,
   );
   const [downloadingId, setDownloadingId] = createSignal<string | null>(null);
   const [editing, setEditing] = createSignal<SkillConfig | null>(null);
@@ -160,59 +153,24 @@ const SkillList: Component = () => {
     }
   };
 
-  const loadMarket = async (nextSort = sort(), forceRefresh = false) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const cache = marketCache.read();
-      if (!forceRefresh) {
-        const cachedList = cache?.markets[nextSort];
-        const cachedAt = cache?.marketUpdatedAt[nextSort] ?? 0;
-        const cacheIsFresh = marketCache.isFresh(cachedAt, MARKET_CACHE_TTL_MS);
-        if (cachedList && cacheIsFresh) {
-          setMarketSkills(cachedList);
-          setLastRefreshedAt(new Date(cachedAt));
-          return;
-        }
-      }
-      const list = await listSkillMarket({
-        sort: nextSort,
-        forceRefresh,
-      });
-      setMarketSkills(list);
-      const updatedAt = Date.now();
-      marketCache.write({
-        updatedAt,
-        markets: { ...(cache?.markets ?? {}), [nextSort]: list },
-        marketUpdatedAt: { ...(cache?.marketUpdatedAt ?? {}), [nextSort]: updatedAt },
-      });
-      setLastRefreshedAt(new Date(updatedAt));
-    } catch (e) {
-      setError(t('skill.loadShFailed', { error: String(e) }));
-    } finally {
-      setLoading(false);
-    }
+  /** Reload the local (installed) skill list for the active scope. */
+  const loadLocalSkills = async () => {
+    const list = await listSkills(projectId());
+    setSkills(Object.fromEntries(list.map((skill) => [skill.id, skill])));
   };
 
   onMount(async () => {
     const cacheIsFresh =
-      initialCache &&
-      marketCache.isFresh(initialCache.marketUpdatedAt.all ?? 0, MARKET_CACHE_TTL_MS) &&
-      marketCache.isFresh(initialCache.updatedAt, MARKET_CACHE_TTL_MS);
-    setLoading(!initialCache?.markets.all);
+      initialCache && marketCache.isFresh(initialCache.updatedAt, MARKET_CACHE_TTL_MS);
+    setLoading(!initialCache?.market.length);
     try {
-      const localList = await listSkills(projectId());
-      setSkills(Object.fromEntries(localList.map((skill) => [skill.id, skill])));
+      await loadLocalSkills();
       if (cacheIsFresh) return;
 
       const marketList = await listSkillMarket({ sort: 'all', forceRefresh: false });
       setMarketSkills(marketList);
       const updatedAt = Date.now();
-      marketCache.write({
-        updatedAt,
-        markets: { ...(initialCache?.markets ?? {}), all: marketList },
-        marketUpdatedAt: { ...(initialCache?.marketUpdatedAt ?? {}), all: updatedAt },
-      });
+      marketCache.write({ updatedAt, market: marketList });
       setLastRefreshedAt(new Date(updatedAt));
     } catch (e) {
       setError(t('skill.loadMarketFailed', { error: String(e) }));
@@ -225,10 +183,9 @@ const SkillList: Component = () => {
   createEffect(
     on(
       projectId,
-      async (pid) => {
+      async () => {
         try {
-          const list = await listSkills(pid);
-          setSkills(Object.fromEntries(list.map((skill) => [skill.id, skill])));
+          await loadLocalSkills();
         } catch (e) {
           console.warn('Failed to switch skill scope:', e);
         }
@@ -237,7 +194,7 @@ const SkillList: Component = () => {
     ),
   );
 
-  // Market search: the sort pages only ship the top slice of skills.sh, so a
+  // Market search: the browse endpoint only ships the top slice of skills.sh, so a
   // non-empty query ALSO hits the remote search API (debounced) — results cover
   // the full catalog, not just the downloaded page.
   const [searchResults, setSearchResults] = createSignal<MarketSkill[] | null>(null);
@@ -306,31 +263,15 @@ const SkillList: Component = () => {
     );
   });
 
-  const selectSort = (value: MarketSort) => {
-    setSort(value);
-    // Leaving search mode: a sort tab click returns to the browse slice
-    setSearchResults(null);
-    setQuery('');
-    void loadMarket(value);
-  };
-
   const refreshMarket = async () => {
     setRefreshing(true);
     setError(null);
     setRefreshResult(null);
     try {
-      const marketList = await listSkillMarket({
-        sort: sort(),
-        forceRefresh: true,
-      });
+      const marketList = await listSkillMarket({ sort: 'all', forceRefresh: true });
       setMarketSkills(marketList);
       const updatedAt = Date.now();
-      const cache = marketCache.read();
-      marketCache.write({
-        updatedAt,
-        markets: { ...(cache?.markets ?? {}), [sort()]: marketList },
-        marketUpdatedAt: { ...(cache?.marketUpdatedAt ?? {}), [sort()]: updatedAt },
-      });
+      marketCache.write({ updatedAt, market: marketList });
       setLastRefreshedAt(new Date(updatedAt));
       setRefreshResult({ ok: true, msg: t('skill.updateCount', { count: marketList.length }) });
     } catch {
@@ -339,6 +280,26 @@ const SkillList: Component = () => {
       setRefreshing(false);
       setTimeout(() => setRefreshResult(null), 3000);
     }
+  };
+
+  /** Header refresh: market catalog, installed list, or npx scan depending on the tab. */
+  const refreshCurrent = async () => {
+    if (view() === 'npx') {
+      await discoverNpx();
+      return;
+    }
+    if (view() === 'downloaded') {
+      setRefreshing(true);
+      try {
+        await loadLocalSkills();
+      } catch (e) {
+        setError(t('skill.loadFailed', { error: String(e) }));
+      } finally {
+        setRefreshing(false);
+      }
+      return;
+    }
+    await refreshMarket();
   };
 
   const download = async (skill: MarketSkill) => {
@@ -459,82 +420,58 @@ const SkillList: Component = () => {
             </div>
           )}
         </div>
-        <div class="relative">
-          <Icon
-            name="search"
-            size={13}
-            class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[rgba(var(--text-base-rgb),0.4)] pointer-events-none"
-          />
-          <input
-            class="w-[280px] max-w-full bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.3)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none pl-8 pr-3 py-2 text-sm"
-            value={query()}
-            onInput={(e) => onQueryInput(e.currentTarget.value)}
-            placeholder={t('skill.searchPlaceholder')}
-          />
-          <Show when={searching()}>
+        <div class="flex items-center gap-2">
+          <div class="relative">
             <Icon
-              name="spinner"
+              name="search"
               size={13}
-              class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[rgba(var(--text-base-rgb),0.4)] animate-spin pointer-events-none"
+              class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[rgba(var(--text-base-rgb),0.4)] pointer-events-none"
             />
-          </Show>
-        </div>
-      </div>
-
-      <Show when={view() === 'market'}>
-        <div
-          class="animate-row-in flex items-center gap-3 flex-wrap"
-          style={{ 'animation-delay': '60ms' }}
-        >
-          <div
-            class="flex items-center gap-1 p-1 rounded-lg"
-            style={{ background: 'rgba(var(--text-base-rgb),0.04)' }}
-          >
-            <For
-              each={
-                [
-                  ['all', t('skill.tabHot')],
-                  ['trending', t('skill.tabTrend')],
-                  ['hot', 'Hot'],
-                ] as const
-              }
-            >
-              {([value, label]) => (
-                <button
-                  class={btnTabXs}
-                  classList={{ [tabActive]: sort() === value }}
-                  onClick={() => selectSort(value)}
-                >
-                  {label}
-                </button>
-              )}
-            </For>
+            <input
+              class="w-[280px] max-w-full bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.3)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none pl-8 pr-3 py-2 text-sm"
+              value={query()}
+              onInput={(e) => onQueryInput(e.currentTarget.value)}
+              placeholder={t('skill.searchPlaceholder')}
+            />
+            <Show when={searching()}>
+              <Icon
+                name="spinner"
+                size={13}
+                class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[rgba(var(--text-base-rgb),0.4)] animate-spin pointer-events-none"
+              />
+            </Show>
           </div>
           <button
             type="button"
-            class={btnBadgeBar + ' ml-auto'}
-            disabled={refreshing()}
-            onClick={() => void refreshMarket()}
+            class={btnBadgeBar}
+            disabled={refreshing() || npxLoading()}
+            onClick={() => void refreshCurrent()}
           >
-            <Show when={refreshing()} fallback={<Icon name="refresh" size={11} />}>
+            <Show when={refreshing() || npxLoading()} fallback={<Icon name="refresh" size={11} />}>
               <Icon name="spinner" size={11} class="animate-spin" />
             </Show>
-            {refreshing() ? t('skill.refreshing') : t('skill.refresh')}
+            {refreshing() || npxLoading() ? t('common.loading') : t('common.refresh')}
           </button>
+        </div>
+      </div>
+
+      {/* Market status: last refresh time + success/failure feedback */}
+      <Show when={view() === 'market' && (lastRefreshedAt() || refreshResult())}>
+        <div
+          class="flex items-center gap-3 text-[10px] -mt-2"
+          style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
+        >
+          <Show when={lastRefreshedAt()}>
+            <span>{t('skill.updatedAt', { time: lastRefreshedAt()!.toLocaleTimeString() })}</span>
+          </Show>
           <Show when={refreshResult()}>
             <span
-              class="text-[10px]"
               classList={{
                 'text-green-300': refreshResult()!.ok,
                 'text-red-300': !refreshResult()!.ok,
               }}
             >
               {refreshResult()!.msg}
-            </span>
-          </Show>
-          <Show when={lastRefreshedAt()}>
-            <span class="text-[10px]" style={{ color: 'rgba(var(--text-base-rgb),0.3)' }}>
-              {t('skill.updatedAt', { time: lastRefreshedAt()!.toLocaleTimeString() })}
             </span>
           </Show>
         </div>
@@ -588,12 +525,6 @@ const SkillList: Component = () => {
                     }}
                   >
                     <div class="flex items-start gap-3">
-                      <div
-                        class="w-8 text-center font-mono text-sm pt-0.5"
-                        style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
-                      >
-                        #{index() + 1}
-                      </div>
                       <div class="flex-1 min-w-0">
                         <div class="font-semibold truncate">{skill.name}</div>
                         <button
@@ -707,12 +638,6 @@ const SkillList: Component = () => {
         {/* npx discovery tab */}
         <Show when={view() === 'npx'}>
           <div class="animate-row-in flex flex-col gap-3" style={{ 'animation-delay': '30ms' }}>
-            <div class="flex items-center justify-between">
-              <button class={btnSecondarySm} onClick={() => discoverNpx()} disabled={npxLoading()}>
-                {npxLoading() ? t('skill.scanning') : t('skill.rescan')}
-              </button>
-            </div>
-
             <Show
               when={!npxLoading()}
               fallback={

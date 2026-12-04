@@ -9,12 +9,12 @@ import { Component, For, Show, createEffect, createSignal, onCleanup, onMount } 
 import { useLocation, useNavigate } from '@solidjs/router';
 import Icon from '../../../shared/components/Icon';
 import { t } from '../../../core/i18n';
+import { getLocalEngineProvider } from '../../../core/utils/models';
+import { switchToTopic } from '../utils/topicActions';
 import {
   currentAssistantId,
   currentTopicId,
   datas,
-  ensureProjectAssistant,
-  initMcpServers,
   projects,
   recentTopicTabs,
   recordRecentTopic,
@@ -26,16 +26,20 @@ import {
   toolSettingsTabActive,
   setToolSettingsTabActive,
   closeToolSettingsTab,
+  providerSettingsTabs,
+  activeProviderSettingsTabId,
+  setActiveProviderSettingsTabId,
+  closeProviderSettingsTab,
+  openProviderSettingsTab,
   harnessTools,
+  modelsCatalog,
+  providerConfigs,
   removeRecentTopicTab,
   moveRecentTopicTab,
   settingsTabOpen,
   settingsTabActive,
   setSettingsTabOpen,
   setSettingsTabActive,
-  setCurrentAssistantId,
-  setCurrentProjectId,
-  setCurrentTopicId,
   setRecentTopicTabs,
   type RecentTopicTab,
 } from '../../../core/store/store';
@@ -94,6 +98,7 @@ const ChatTabs: Component = () => {
     !settingsTabActive() &&
     !projectSettingsTabActive() &&
     !toolSettingsTabActive() &&
+    !activeProviderSettingsTabId() &&
     location.pathname === '/chat' &&
     currentAssistantId() === tab.assistantId &&
     currentTopicId() === tab.topicId;
@@ -112,25 +117,8 @@ const ChatTabs: Component = () => {
 
   /** Restore a conversation: switch project/assistant context, then activate the topic. */
   const openTopicTab = async (tab: RecentTopicTab) => {
-    setSettingsTabActive(false);
-    setProjectSettingsTabActive(false);
-    setToolSettingsTabActive(false);
     if (location.pathname !== '/chat') navigate('/chat');
-    if (tab.projectId) {
-      setCurrentProjectId(tab.projectId);
-      try {
-        const asstId = await ensureProjectAssistant(tab.projectId);
-        setCurrentAssistantId(asstId);
-        void initMcpServers(tab.projectId);
-        setCurrentTopicId(tab.topicId);
-      } catch {
-        /* project was removed: the prune effect drops the tab on the next store update */
-      }
-      return;
-    }
-    setCurrentProjectId(null);
-    setCurrentAssistantId(tab.assistantId);
-    setCurrentTopicId(tab.topicId);
+    await switchToTopic(tab.assistantId, tab.projectId ?? null, tab.topicId);
   };
 
   const closeSettingsTab = (e: MouseEvent) => {
@@ -210,6 +198,35 @@ const ChatTabs: Component = () => {
     const wasActive = isToolSettingsActive();
     closeToolSettingsTab();
     if (!wasActive) return;
+    const last = recentTopicTabs()[recentTopicTabs().length - 1];
+    if (last) void openTopicTab(last);
+    else navigate('/chat');
+  };
+
+  /** Live provider name for a provider-settings tab label. */
+  const providerSettingsLabel = (providerId: string) =>
+    providerConfigs()[providerId]?.displayName ??
+    modelsCatalog()?.providers.find((provider) => provider.id === providerId)?.name ??
+    getLocalEngineProvider(providerId)?.name ??
+    providerId;
+
+  const closeProviderTab = (e: MouseEvent, providerId: string, index: number) => {
+    e.stopPropagation();
+    const wasActive = activeProviderSettingsTabId() === providerId;
+    const openTabs = providerSettingsTabs();
+    closeProviderSettingsTab(providerId);
+    if (!wasActive) return;
+    // Closing the active tab selects the neighbouring provider tab; with none
+    // left, return to the provider list (settings tab) or the last topic.
+    const neighbour = openTabs[index + 1] ?? openTabs[index - 1];
+    if (neighbour) {
+      openProviderSettingsTab(neighbour.providerId);
+      return;
+    }
+    if (settingsTabOpen()) {
+      setSettingsTabActive(true);
+      return;
+    }
     const last = recentTopicTabs()[recentTopicTabs().length - 1];
     if (last) void openTopicTab(last);
     else navigate('/chat');
@@ -317,6 +334,8 @@ const ChatTabs: Component = () => {
     void settingsTabActive();
     void projectSettingsTabActive();
     void toolSettingsTabActive();
+    void providerSettingsTabs();
+    void activeProviderSettingsTabId();
     void recentTopicTabs();
     void settingsTabOpen();
     void projectSettingsTab();
@@ -442,6 +461,7 @@ const ChatTabs: Component = () => {
             setSettingsTabActive(true);
             setProjectSettingsTabActive(false);
             setToolSettingsTabActive(false);
+            setActiveProviderSettingsTabId(null);
           }}
         >
           <Icon src="/icons/app-logo/settings-gear.svg" class="w-3.5 h-3.5 shrink-0" />
@@ -482,6 +502,7 @@ const ChatTabs: Component = () => {
             setSettingsTabActive(false);
             setProjectSettingsTabActive(true);
             setToolSettingsTabActive(false);
+            setActiveProviderSettingsTabId(null);
           }}
         >
           <Icon src="/icons/app-logo/settings-gear.svg" class="w-3.5 h-3.5 shrink-0" />
@@ -528,6 +549,7 @@ const ChatTabs: Component = () => {
             setSettingsTabActive(false);
             setProjectSettingsTabActive(false);
             setToolSettingsTabActive(true);
+            setActiveProviderSettingsTabId(null);
           }}
         >
           <Icon src="/icons/app-logo/settings-gear.svg" class="w-3.5 h-3.5 shrink-0" />
@@ -552,6 +574,53 @@ const ChatTabs: Component = () => {
           </button>
         </div>
       </Show>
+
+      {/* Provider settings tabs: one per provider, opened from the provider list. */}
+      <For each={providerSettingsTabs()}>
+        {(tab, index) => (
+          <div
+            class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] max-w-[260px] pl-3.5 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
+              index() === 0 &&
+              recentTopicTabs().length > 0 &&
+              !settingsTabOpen() &&
+              !projectSettingsTab() &&
+              !toolSettingsTab()
+                ? '-ml-2'
+                : ''
+            } ${
+              activeProviderSettingsTabId() === tab.providerId
+                ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
+                : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
+            }`}
+            title={`${providerSettingsLabel(tab.providerId)}-${t('nav.settings')}`}
+            onClick={() => {
+              setSettingsTabActive(false);
+              setProjectSettingsTabActive(false);
+              setToolSettingsTabActive(false);
+              openProviderSettingsTab(tab.providerId);
+            }}
+          >
+            <Icon src="/icons/app-logo/settings-gear.svg" class="w-3.5 h-3.5 shrink-0" />
+            <span class="truncate">
+              {providerSettingsLabel(tab.providerId)}-{t('nav.settings')}
+            </span>
+            <button
+              type="button"
+              class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
+                activeProviderSettingsTabId() === tab.providerId
+                  ? 'opacity-70 hover:opacity-100'
+                  : 'opacity-0 group-hover:opacity-100'
+              }`}
+              title={t('common.close')}
+              aria-label={t('common.close')}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => closeProviderTab(e, tab.providerId, index())}
+            >
+              <Icon name="x" size={11} />
+            </button>
+          </div>
+        )}
+      </For>
     </div>
   );
 };

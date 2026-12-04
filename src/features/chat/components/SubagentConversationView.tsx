@@ -34,30 +34,16 @@ import {
   type Topic,
 } from '../../../core/store/store';
 import { stopSubagent } from '../../../core/api/chat';
-import { btnGhost, btnIcon } from '../../../shared/components/buttonStyles';
-import { getSubagentProfileStyle } from '../../../core/utils/subagentProfileStyle';
+import { btnIcon } from '../../../shared/components/buttonStyles';
+import TopicBreadcrumb from './TopicBreadcrumb';
+import {
+  getSubagentProfileStyle,
+  subagentProfileLabel,
+} from '../../../core/utils/subagentProfileStyle';
 
 // ---- Profile configuration (shared by the compact card and the pull-up menu) ----
 // The style registry itself lives in core/utils/subagentProfileStyle.ts (shared with
-// the settings page rows); this module keeps the i18n label + duration formatters.
-
-/** profile id -> display name (i18n) */
-export function subagentProfileLabel(profileId?: string): string {
-  switch (profileId) {
-    case 'explorer':
-      return t('agent.profile.explorer');
-    case 'coder':
-      return t('agent.profile.coder');
-    case 'general':
-      return t('agent.profile.general');
-    case 'requirements':
-      return t('agent.profile.requirements');
-    case 'vision':
-      return t('agent.profile.vision');
-    default:
-      return t('agent.profile.subagent');
-  }
-}
+// the settings page rows); this module keeps the duration formatter.
 
 /** milliseconds -> duration text */
 export function formatSubagentDuration(ms: number): string {
@@ -116,7 +102,6 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
   });
 
   const profileStyle = () => getSubagentProfileStyle(step()?.subagentProfile);
-  const displayName = () => step()?.subagentName || subagentProfileLabel(step()?.subagentProfile);
   const taskText = () => step()?.subagentTask || '';
   const resultText = () => step()?.subagentResult || '';
   const isRunning = () => step()?.status === 'running';
@@ -311,65 +296,47 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
 
   return (
     <div class="flex flex-col flex-grow items-stretch rounded-[12px] box-border overflow-hidden p-[15px] pb-5 relative h-full">
-      {/* Header: back button top-left + subagent identity + stop */}
+      {/* Header: breadcrumb (project > topic > branch > subagent) + profile/status */}
       <div
         class="flex items-center gap-2 px-3 h-10 shrink-0 border-b"
         style={{ 'border-color': 'var(--border-dim)' }}
       >
-        <button
-          type="button"
-          class={btnGhost + ' px-2 py-1 rounded-md text-xs shrink-0'}
-          onClick={() => setActiveSubagentView(null)}
+        <TopicBreadcrumb topic={props.topic} class="flex-1" />
+
+        <span
+          class="flex items-center justify-center w-5 h-5 rounded shrink-0"
+          style={{
+            background: profileStyle().bgColor,
+            border: `1px solid ${profileStyle().borderColor}`,
+            color: profileStyle().color,
+          }}
         >
-          <Icon name="arrow-left" size={13} />
-          <span class="ml-1">{t('agent.subagent.back')}</span>
-        </button>
-
-        <span class="w-px h-4 shrink-0" style={{ background: 'rgba(var(--text-base-rgb),0.07)' }} />
-
-        <div class="flex items-center gap-2 min-w-0 flex-1">
+          <Icon name={profileStyle().icon} size={12} classList={{ 'animate-spin': isRunning() }} />
+        </span>
+        <span
+          class="text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0"
+          style={{
+            color: profileStyle().color,
+            background: 'rgba(var(--text-base-rgb),0.05)',
+            border: `1px solid ${profileStyle().borderColor}`,
+          }}
+        >
+          {subagentProfileLabel(step()?.subagentProfile)}
+        </span>
+        <Show when={step()}>
+          <span class="font-mono text-[10px] text-[rgba(var(--text-base-rgb),0.25)] shrink-0">
+            {formatSubagentDuration(elapsedMs())}
+          </span>
+        </Show>
+        <Show when={isRunning()}>
           <span
-            class="flex items-center justify-center w-5 h-5 rounded shrink-0"
-            style={{
-              background: profileStyle().bgColor,
-              border: `1px solid ${profileStyle().borderColor}`,
-              color: profileStyle().color,
-            }}
-          >
-            <Icon
-              name={profileStyle().icon}
-              size={12}
-              classList={{ 'animate-spin': isRunning() }}
-            />
-          </span>
-          <span class="text-[13px] font-semibold text-[rgba(var(--text-base-rgb),0.85)] truncate shrink-0">
-            {displayName()}
-          </span>
-          <span
-            class="text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0"
-            style={{
-              color: profileStyle().color,
-              background: 'rgba(var(--text-base-rgb),0.05)',
-              border: `1px solid ${profileStyle().borderColor}`,
-            }}
-          >
-            {subagentProfileLabel(step()?.subagentProfile)}
-          </span>
-          <Show when={step()}>
-            <span class="font-mono text-[10px] text-[rgba(var(--text-base-rgb),0.25)] shrink-0">
-              {formatSubagentDuration(elapsedMs())}
-            </span>
-          </Show>
-          <Show when={isRunning()}>
-            <span
-              class="w-1.5 h-1.5 rounded-full animate-pulse shrink-0"
-              style={{ background: profileStyle().color }}
-            />
-          </Show>
-          <Show when={isError()}>
-            <Icon name="x" size={11} class="text-red-400/70 shrink-0" />
-          </Show>
-        </div>
+            class="w-1.5 h-1.5 rounded-full animate-pulse shrink-0"
+            style={{ background: profileStyle().color }}
+          />
+        </Show>
+        <Show when={isError()}>
+          <Icon name="x" size={11} class="text-red-400/70 shrink-0" />
+        </Show>
 
         <Show when={isRunning() && step()?.subagentId}>
           <button

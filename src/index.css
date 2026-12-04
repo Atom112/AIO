@@ -809,6 +809,145 @@ body {
     background: rgba(var(--primary-rgb), 0.14);
   }
 
+  /* ── Code blocks: per-scheme syntax themes ──
+     Each palette ships its own code background/foreground/token colours in
+     theme-palettes.json. Blocks default to the app mode; the header sun/moon
+     button overrides one block via .code-theme-light / .code-theme-dark. */
+  .code-block {
+    --cb-bg: var(--code-light-bg);
+    --cb-fg: var(--code-light-fg);
+    --cb-comment: var(--code-light-comment);
+    --cb-keyword: var(--code-light-keyword);
+    --cb-string: var(--code-light-string);
+    --cb-number: var(--code-light-number);
+    --cb-function: var(--code-light-function);
+    --cb-type: var(--code-light-type);
+    --cb-variable: var(--code-light-variable);
+    --cb-operator: var(--code-light-operator);
+    --cb-punctuation: var(--code-light-punctuation);
+    --cb-tag: var(--code-light-tag);
+    background: var(--cb-bg);
+    border: 1px solid color-mix(in srgb, var(--cb-fg) 10%, transparent);
+    color: var(--cb-fg);
+  }
+
+  [data-theme='dark'] .code-block:not(.code-theme-light),
+  .code-block.code-theme-dark {
+    --cb-bg: var(--code-dark-bg);
+    --cb-fg: var(--code-dark-fg);
+    --cb-comment: var(--code-dark-comment);
+    --cb-keyword: var(--code-dark-keyword);
+    --cb-string: var(--code-dark-string);
+    --cb-number: var(--code-dark-number);
+    --cb-function: var(--code-dark-function);
+    --cb-type: var(--code-dark-type);
+    --cb-variable: var(--code-dark-variable);
+    --cb-operator: var(--code-dark-operator);
+    --cb-punctuation: var(--code-dark-punctuation);
+    --cb-tag: var(--code-dark-tag);
+  }
+
+  .code-block-header {
+    background: color-mix(in srgb, var(--cb-fg) 4%, var(--cb-bg));
+    border-bottom: 1px solid color-mix(in srgb, var(--cb-fg) 10%, transparent);
+    color: color-mix(in srgb, var(--cb-fg) 55%, transparent);
+  }
+
+  .code-block .copy-code-button {
+    color: color-mix(in srgb, var(--cb-fg) 60%, transparent);
+    background: color-mix(in srgb, var(--cb-fg) 6%, transparent);
+    border: 1px solid color-mix(in srgb, var(--cb-fg) 10%, transparent);
+  }
+
+  .code-block .copy-code-button:hover {
+    color: color-mix(in srgb, var(--cb-fg) 92%, transparent);
+    background: color-mix(in srgb, var(--cb-fg) 12%, transparent);
+  }
+
+  .code-theme-toggle {
+    color: color-mix(in srgb, var(--cb-fg) 55%, transparent);
+  }
+
+  .code-theme-toggle:hover {
+    color: color-mix(in srgb, var(--cb-fg) 92%, transparent);
+    background: color-mix(in srgb, var(--cb-fg) 10%, transparent);
+  }
+
+  /* Sun = this block is dark (click switches it to light); moon = the opposite. */
+  .code-block .code-theme-sun {
+    display: none;
+  }
+  .code-block .code-theme-moon {
+    display: block;
+  }
+  [data-theme='dark'] .code-block:not(.code-theme-light) .code-theme-sun,
+  .code-block.code-theme-dark .code-theme-sun {
+    display: block;
+  }
+  [data-theme='dark'] .code-block:not(.code-theme-light) .code-theme-moon,
+  .code-block.code-theme-dark .code-theme-moon {
+    display: none;
+  }
+
+  /* Token colours: our rules replace the removed github-dark stylesheet. */
+  .code-block .hljs-comment,
+  .code-block .hljs-quote {
+    color: var(--cb-comment);
+    font-style: italic;
+  }
+  .code-block .hljs-keyword,
+  .code-block .hljs-selector-tag,
+  .code-block .hljs-literal,
+  .code-block .hljs-doctag {
+    color: var(--cb-keyword);
+  }
+  .code-block .hljs-string,
+  .code-block .hljs-regexp,
+  .code-block .hljs-addition {
+    color: var(--cb-string);
+  }
+  .code-block .hljs-number,
+  .code-block .hljs-symbol,
+  .code-block .hljs-bullet {
+    color: var(--cb-number);
+  }
+  .code-block .hljs-title,
+  .code-block .hljs-section {
+    color: var(--cb-function);
+  }
+  .code-block .hljs-title.class_,
+  .code-block .hljs-type,
+  .code-block .hljs-built_in {
+    color: var(--cb-type);
+  }
+  .code-block .hljs-variable,
+  .code-block .hljs-template-variable,
+  .code-block .hljs-property {
+    color: var(--cb-variable);
+  }
+  .code-block .hljs-attr,
+  .code-block .hljs-attribute,
+  .code-block .hljs-selector-attr,
+  .code-block .hljs-selector-class,
+  .code-block .hljs-selector-id {
+    color: var(--cb-function);
+  }
+  .code-block .hljs-operator {
+    color: var(--cb-operator);
+  }
+  .code-block .hljs-punctuation {
+    color: var(--cb-punctuation);
+  }
+  .code-block .hljs-meta,
+  .code-block .hljs-meta .hljs-keyword {
+    color: var(--cb-keyword);
+  }
+  .code-block .hljs-tag,
+  .code-block .hljs-name,
+  .code-block .hljs-deletion {
+    color: var(--cb-tag);
+  }
+
   .code-body pre {
     @apply m-0 p-4 rounded-none;
     background: transparent !important;
@@ -816,6 +955,7 @@ body {
 
   .code-body pre code {
     @apply text-[13px] leading-relaxed;
+    color: var(--cb-fg);
     font-family:
       'JetBrains Mono', 'Fira Code', 'SF Mono', ui-monospace, SFMono-Regular, Menlo, Monaco,
       Consolas, monospace;
@@ -1428,13 +1568,12 @@ input[type='number']::-webkit-inner-spin-button {
 /* Page surface outline: full border including the rounded top edge; the active
    tab covers the top segment beneath itself (visible at the left/right). The
    page sits above hover previews so a neighbour's tint never bleeds onto it.
-   No left border: the sidebar is the page's left boundary, and a line there
-   would read as the removed sidebar/main divider. */
+   The outline closes on the left as well, so the main surface reads as a
+   bordered page rather than blending into the sidebar. */
 .chat-tab-page {
   position: relative;
   z-index: 1;
   border: 1px solid var(--tabs-border);
-  border-left: 0;
 }
 
 /* Bottom inner (concave) corners, traced exactly as:
@@ -1524,4 +1663,38 @@ input[type='number']::-webkit-inner-spin-button {
 }
 .tab-strip-scroll::-webkit-scrollbar {
   display: none;
+}
+
+/* Global tooltip (TooltipHost): replaces native title bubbles. Colors follow the
+   active palette (--primary-rgb / --on-primary); the initial off-screen position
+   hides it until the host measures and places it. */
+.app-tooltip {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  z-index: 5000;
+  max-width: 340px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: rgb(var(--primary-rgb));
+  color: var(--on-primary);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: app-tooltip-in 110ms ease-out both;
+}
+
+@keyframes app-tooltip-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(3px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
 }

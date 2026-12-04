@@ -65,6 +65,7 @@ export const openProjectSettingsTab = (assistantId: string, projectId: string): 
   setProjectSettingsTabActive(true);
   setSettingsTabActive(false);
   setToolSettingsTabActive(false);
+  setActiveProviderSettingsTabId(null);
 };
 
 /** Close the project-settings tab. */
@@ -86,12 +87,48 @@ export const openToolSettingsTab = (toolId: string): void => {
   setToolSettingsTabActive(true);
   setSettingsTabActive(false);
   setProjectSettingsTabActive(false);
+  setActiveProviderSettingsTabId(null);
 };
 
 /** Close the CLI-tool settings tab. */
 export const closeToolSettingsTab = (): void => {
   setToolSettingsTab(null);
   setToolSettingsTabActive(false);
+};
+
+/** Open provider-settings tabs, in the order they were first opened. */
+export interface ProviderSettingsTab {
+  providerId: string;
+}
+export const [providerSettingsTabs, setProviderSettingsTabs] = createSignal<ProviderSettingsTab[]>(
+  [],
+);
+/** Provider id whose tab is the visible view (null = no provider tab active). */
+export const [activeProviderSettingsTabId, setActiveProviderSettingsTabId] = createSignal<
+  string | null
+>(null);
+
+/**
+ * Open a provider's settings as a tab and make it the visible view. Re-opening
+ * the provider that is already open just activates its tab (no duplicate). The
+ * settings tab stays open underneath so closing the provider tab returns to the
+ * provider list.
+ */
+export const openProviderSettingsTab = (providerId: string): void => {
+  setProviderSettingsTabs((prev) =>
+    prev.some((tab) => tab.providerId === providerId) ? prev : [...prev, { providerId }],
+  );
+  setActiveProviderSettingsTabId(providerId);
+  setSettingsTabOpen(true);
+  setSettingsTabActive(false);
+  setProjectSettingsTabActive(false);
+  setToolSettingsTabActive(false);
+};
+
+/** Close one provider-settings tab; clearing the active view is the caller's job. */
+export const closeProviderSettingsTab = (providerId: string): void => {
+  setProviderSettingsTabs((prev) => prev.filter((tab) => tab.providerId !== providerId));
+  if (activeProviderSettingsTabId() === providerId) setActiveProviderSettingsTabId(null);
 };
 
 /** One-shot jump target consumed by the mounted settings view (section anchor). */
@@ -106,6 +143,7 @@ export const openSettingsTab = (target?: { section?: string }): void => {
   setSettingsTabActive(true);
   setProjectSettingsTabActive(false);
   setToolSettingsTabActive(false);
+  setActiveProviderSettingsTabId(null);
 };
 
 // Write-through: every tab mutation (record/evict/prune) persists immediately.

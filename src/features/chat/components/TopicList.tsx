@@ -602,6 +602,8 @@ const TopicList: Component<TopicListProps> = (props) => {
                               width: isChild ? '20px' : '24px',
                               height: isChild ? '20px' : '24px',
                             }}
+                            title={t('common.more')}
+                            aria-label={t('common.more')}
                             onClick={(e) => openTopicMenu(e as MouseEvent, topic.id)}
                           >
                             <Icon

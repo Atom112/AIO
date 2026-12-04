@@ -27,7 +27,7 @@ import { setActiveSubagentView } from '../../../core/store/store';
 import Icon, { type IconName } from '../../../shared/components/Icon';
 import ToolCallBubble from './ToolCallBubble';
 import Markdown from '../../../shared/components/Markdown';
-import { subagentProfileLabel } from './SubagentConversationView';
+import { subagentProfileLabel } from '../../../core/utils/subagentProfileStyle';
 import { hydrateMessagePayload } from '../../../core/store/cloud';
 import { getSubagentProfileStyle } from '../../../core/utils/subagentProfileStyle';
 import { stopSubagent } from '../../../core/api/chat';

@@ -48,6 +48,8 @@ import {
   findLeadingSlashCommand,
 } from '../../../core/shortcuts';
 import SlashCommandMenu from '../../../shared/components/SlashCommandMenu';
+import FileMentionMenu from './FileMentionMenu';
+import TopicBreadcrumb from './TopicBreadcrumb';
 import SlashHighlightedTextarea from '../../../shared/components/SlashHighlightedTextarea';
 import Icon from '../../../shared/components/Icon';
 import { formatNumber, t } from '../../../core/i18n';
@@ -512,27 +514,20 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
       <Show
         when={props.isSelectingMessages}
         fallback={
-          <div class="flex items-center justify-between px-1 pb-3 shrink-0">
-            <span
-              class="text-sm font-medium truncate"
-              style={{ color: 'rgba(var(--text-base-rgb),0.7)' }}
-            >
-              {props.isDraft
-                ? (currentProject()?.name ?? '')
-                : ((currentProject()?.name || props.activeTopic?.name) ?? '')}
-            </span>
-            <div class="flex items-center">
+          <div class="flex h-8 items-center justify-between gap-3 px-1 shrink-0">
+            <TopicBreadcrumb topic={props.activeTopic} class="flex-1" />
+            <div class="flex items-center shrink-0">
               <CollabRoomStrip topic={() => props.activeTopic} />
               <Show when={props.canShare && props.activeTopic}>
                 <button
-                  class="group inline-flex items-center justify-center bg-transparent rounded-lg cursor-pointer w-8 h-8 hover:w-[68px] transition-all duration-200 hover:px-2 hover:bg-[rgba(var(--text-base-rgb),0.06)]"
+                  class="group inline-flex items-center justify-center bg-transparent rounded-lg cursor-pointer w-7 h-7 hover:w-[64px] transition-all duration-200 hover:px-2 hover:bg-[rgba(var(--text-base-rgb),0.06)]"
                   style={{
                     border: '1px solid var(--border-dim)',
                     color: 'rgba(var(--text-base-rgb),0.45)',
                   }}
                   onClick={() => props.onOpenShare()}
                 >
-                  <Icon src="/icons/app-logo/share.svg" class="w-[15px] h-[15px] shrink-0" />
+                  <Icon src="/icons/app-logo/share.svg" class="w-[14px] h-[14px] shrink-0" />
                   <span class="overflow-hidden whitespace-nowrap text-[11px] max-w-0 opacity-0 transition-all duration-200 group-hover:max-w-[80px] group-hover:opacity-100 group-hover:ml-1">
                     {t('common.share')}
                   </span>

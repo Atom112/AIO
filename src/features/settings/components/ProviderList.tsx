@@ -30,16 +30,19 @@ import {
   setProviderConfigs,
   modelsCatalog,
   modelsCatalogGeneratedAt,
+  reloadCatalogIntoStore,
+  providerShowAll,
+  persistProviderShowAll,
 } from '../../../core/store/store';
 import {
   updateModelsCatalog,
   formatRelativeTime,
   searchProviders,
-  loadModelsCatalog,
   LOCAL_ENGINE_PROVIDERS,
   isLocalEngineProvider,
   type LocalEngineProvider,
 } from '../../../core/utils/models';
+import { featuredProviderRank, isFeaturedProvider } from '../../../core/utils/providerFeatured';
 import { getProviderLogo } from '../../../core/utils/modelLogo';
 import type { ProviderConfig, ProviderMeta } from '../../../core/utils/models';
 import { formatNumber, reportError, t } from '../../../core/i18n';
@@ -56,14 +59,14 @@ const CatalogStats: Component = () => {
     try {
       const r = await updateModelsCatalog();
       if (r.success) {
-        await loadModelsCatalog();
+        await reloadCatalogIntoStore();
         setResult({
           ok: true,
           msg: t('provider.syncSuccess', { count: formatNumber(r.modelCount) }),
         });
       } else {
         console.error('[catalog] sync failed:', r.error);
-        setResult({ ok: false, msg: t('common.failed') });
+        setResult({ ok: false, msg: r.error ?? t('common.failed') });
       }
     } catch {
       setResult({ ok: false, msg: t('error.connection') });
@@ -121,7 +124,7 @@ const ProviderList: Component<ProviderListProps> = (props) => {
   const [catalogReady, setCatalogReady] = createSignal(false);
 
   onMount(async () => {
-    if (!modelsCatalog()) await loadModelsCatalog();
+    if (!modelsCatalog()) await reloadCatalogIntoStore();
     setCatalogReady(true);
   });
 
@@ -132,14 +135,32 @@ const ProviderList: Component<ProviderListProps> = (props) => {
     );
   });
 
-  /** Searched catalog providers (local engine suppliers excluded; rendered separately) */
+  /** Every catalog provider (local engine suppliers excluded; rendered separately) */
+  const catalogProviders = createMemo(() => {
+    const c = modelsCatalog();
+    if (!c) return [] as ProviderMeta[];
+    return c.providers.filter((p) => !isLocalEngineProvider(p.id));
+  });
+
+  /** Catalog providers matching the search box (search always covers the full catalog) */
   const filteredCatalog = createMemo(() => {
     const c = modelsCatalog();
     if (!c) return [] as ProviderMeta[];
-    return searchProviders(c, search()).filter((p) => !isLocalEngineProvider(p.id));
+    const matched = searchProviders(c, search()).filter((p) => !isLocalEngineProvider(p.id));
+    // A search must never be limited by the featured collapse; without one, the
+    // list defaults to featured providers plus anything the user already configured.
+    if (search().trim() || providerShowAll()) return matched;
+    const cfgs = providerConfigs();
+    return matched.filter((p) => isFeaturedProvider(p.id) || !!cfgs[p.id]);
   });
 
-  /** Searched catalog providers, alphabetically sorted, enabled first */
+  /** Providers the collapsed view hides (not featured and not configured yet). */
+  const hiddenCatalogCount = createMemo(() => {
+    const cfgs = providerConfigs();
+    return catalogProviders().filter((p) => !isFeaturedProvider(p.id) && !cfgs[p.id]).length;
+  });
+
+  /** Searched catalog providers, enabled first, then curated featured order */
   const sortedCatalog = createMemo(() => {
     const providers = filteredCatalog();
     const cfgs = providerConfigs();
@@ -148,9 +169,12 @@ const ProviderList: Component<ProviderListProps> = (props) => {
     for (const p of providers) {
       (cfgs[p.id]?.enabled ? enabled : disabled).push(p);
     }
-    const byName = (a: ProviderMeta, b: ProviderMeta) => a.name.localeCompare(b.name);
-    enabled.sort(byName);
-    disabled.sort(byName);
+    const byFeaturedThenName = (a: ProviderMeta, b: ProviderMeta) => {
+      const rank = featuredProviderRank(a.id) - featuredProviderRank(b.id);
+      return rank !== 0 ? rank : a.name.localeCompare(b.name);
+    };
+    enabled.sort(byFeaturedThenName);
+    disabled.sort(byFeaturedThenName);
     return { enabled, disabled };
   });
 
@@ -473,6 +497,23 @@ const ProviderList: Component<ProviderListProps> = (props) => {
               )}
             </For>
           </div>
+        </Show>
+        <Show when={!search().trim() && hiddenCatalogCount() > 0}>
+          <button
+            type="button"
+            class="mt-3 w-full flex items-center justify-center gap-1.5 py-2 rounded-lg bg-transparent text-xs text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgba(var(--text-base-rgb),0.8)] hover:bg-[rgba(var(--overlay-rgb),0.06)] transition-colors duration-200 cursor-pointer"
+            onClick={() => persistProviderShowAll(!providerShowAll())}
+          >
+            <span>
+              {providerShowAll() ? t('provider.collapseProviders') : t('provider.expandProviders')}
+            </span>
+            <Icon
+              name="triangle-down"
+              size={10}
+              class="transition-transform duration-200"
+              classList={{ 'rotate-180': providerShowAll() }}
+            />
+          </button>
         </Show>
       </Show>
 

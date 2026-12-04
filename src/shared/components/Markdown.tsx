@@ -4,7 +4,6 @@ import DOMPurify from 'dompurify';
 import { convertFileSrc } from '@tauri-apps/api/core';
 import { createMemo, Component, Index, Show, createEffect, onCleanup } from 'solid-js';
 import hljs from 'highlight.js';
-import 'highlight.js/styles/github-dark.css';
 import ThinkBlock from './ThinkBlock';
 import { t } from '../../core/i18n';
 import { isDarkMode } from '../../core/store/store';
@@ -304,12 +303,16 @@ renderer.code = (token: Tokens.Code) => {
   const renderedCode = originalCodeRenderer(token);
 
   return `
-        <div class="group relative code-block my-5 rounded-xl overflow-clip bg-[rgba(var(--overlay-rgb),0.04)] border border-[rgba(var(--border-rgb),0.06)]">
-            <div class="flex items-center h-6 px-4 select-none bg-[rgba(var(--overlay-rgb),0.03)] border-b border-[rgba(var(--border-rgb),0.05)] rounded-b-xl">
-                <span class="inline-flex items-center gap-1.5 text-xs font-mono tracking-wide text-[rgba(var(--text-base-rgb),0.35)] lowercase">${getLangIcon(lang)}${lang}</span>
+        <div class="group relative code-block my-5 rounded-xl overflow-clip">
+            <div class="flex items-center h-6 px-4 select-none code-block-header rounded-b-xl">
+                <span class="inline-flex items-center gap-1.5 text-xs font-mono tracking-wide lowercase">${getLangIcon(lang)}${lang}</span>
+                <button type="button" class="code-theme-toggle ml-auto flex items-center justify-center w-5 h-5 rounded-md bg-transparent border-none cursor-pointer transition-colors duration-150" title="${t('chat.markdown.toggleCodeTheme')}" aria-label="${t('chat.markdown.toggleCodeTheme')}">
+                    <svg class="code-theme-sun w-3.5 h-3.5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+                    <svg class="code-theme-moon w-3.5 h-3.5" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+                </button>
             </div>
             <div class="sticky top-3 z-10 h-0">
-                <button class="copy-code-button absolute right-3 top-1.5 flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs cursor-pointer transition-all duration-200 text-[rgba(var(--text-base-rgb),0.4)] bg-[rgba(var(--overlay-rgb),0.04)] backdrop-blur-sm border border-[rgba(var(--border-rgb),0.06)] opacity-0 group-hover:opacity-100 hover:text-[rgba(var(--text-base-rgb),0.8)] hover:bg-[rgba(0,0,0,0.35)] hover:border-[rgba(var(--border-rgb),0.12)] active:scale-[0.96]" title="${t('chat.markdown.copyCode')}" aria-label="${t('chat.markdown.copyCode')}">
+                <button class="copy-code-button absolute right-3 top-1.5 flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs cursor-pointer transition-all duration-200 backdrop-blur-sm opacity-0 group-hover:opacity-100 active:scale-[0.96]" title="${t('chat.markdown.copyCode')}" aria-label="${t('chat.markdown.copyCode')}">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-3.5 h-3.5">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 01-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 011.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 00-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 01-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 00-3.375-3.375h-1.5a1.125 1.125 0 01-1.125-1.125v-1.5a3.375 3.375 0 00-3.375-3.375H9.75" />
                     </svg>
@@ -540,6 +543,27 @@ const Markdown: Component<MarkdownProps> = (props) => {
   });
 
   /**
+   * Per-block syntax theme toggle (sun/moon in the code header). Blocks follow
+   * the app theme by default; the explicit class pins one block to the other
+   * scheme's palette until it is toggled again.
+   */
+  const handleCodeThemeToggle = (e: MouseEvent) => {
+    const toggle = (e.target as Element | null)?.closest?.('.code-theme-toggle');
+    if (!toggle) return;
+    const block = toggle.closest('.code-block') as HTMLElement | null;
+    if (!block) return;
+    const appMode =
+      document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    const current = block.classList.contains('code-theme-light')
+      ? 'light'
+      : block.classList.contains('code-theme-dark')
+        ? 'dark'
+        : appMode;
+    block.classList.remove('code-theme-light', 'code-theme-dark');
+    block.classList.add(current === 'dark' ? 'code-theme-light' : 'code-theme-dark');
+  };
+
+  /**
    * Handle code-block copy
    * @param {MouseEvent} e - click event
    */
@@ -602,6 +626,7 @@ const Markdown: Component<MarkdownProps> = (props) => {
       ref={rootRef}
       class="markdown-body"
       onClick={(e) => {
+        handleCodeThemeToggle(e);
         handleLinkClick(e);
         handleCopy(e);
       }}

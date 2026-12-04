@@ -139,3 +139,22 @@ export const saveDownloadSourcePref = (s: DownloadSourcePref): void => {
     /* ignore */
   }
 };
+
+/** Whether the provider list shows the full catalog instead of the curated featured set. */
+const PROVIDER_SHOW_ALL_KEY = 'aio-provider-show-all';
+const loadProviderShowAll = (): boolean => {
+  try {
+    return localStorage.getItem(PROVIDER_SHOW_ALL_KEY) === 'true';
+  } catch {
+    return false;
+  }
+};
+export const [providerShowAll, setProviderShowAll] = createSignal(loadProviderShowAll());
+export const persistProviderShowAll = (showAll: boolean): void => {
+  setProviderShowAll(showAll);
+  try {
+    localStorage.setItem(PROVIDER_SHOW_ALL_KEY, String(showAll));
+  } catch {
+    /* ignore */
+  }
+};

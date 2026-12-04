@@ -7,6 +7,25 @@
  * so this file has no literal colors for the rgba ratchet to count.
  */
 import type { IconName } from '../../shared/components/Icon';
+import { t } from '../i18n';
+
+/** Profile id -> localized display name (shared by the view, menu and breadcrumb). */
+export function subagentProfileLabel(profileId?: string): string {
+  switch (profileId) {
+    case 'explorer':
+      return t('agent.profile.explorer');
+    case 'coder':
+      return t('agent.profile.coder');
+    case 'general':
+      return t('agent.profile.general');
+    case 'requirements':
+      return t('agent.profile.requirements');
+    case 'vision':
+      return t('agent.profile.vision');
+    default:
+      return t('agent.profile.subagent');
+  }
+}
 
 export interface SubagentProfileStyle {
   icon: IconName;

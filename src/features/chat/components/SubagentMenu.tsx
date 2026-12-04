@@ -13,8 +13,11 @@ import { t } from '../../../core/i18n';
 import { collectSubagents, setActiveSubagentView, type Topic } from '../../../core/store/store';
 import { btnGhost } from '../../../shared/components/buttonStyles';
 import Icon from '../../../shared/components/Icon';
-import { formatSubagentDuration, subagentProfileLabel } from './SubagentConversationView';
-import { getSubagentProfileStyle } from '../../../core/utils/subagentProfileStyle';
+import { formatSubagentDuration } from './SubagentConversationView';
+import {
+  getSubagentProfileStyle,
+  subagentProfileLabel,
+} from '../../../core/utils/subagentProfileStyle';
 
 export interface SubagentMenuProps {
   /** Active topic (the subagent collection source). */

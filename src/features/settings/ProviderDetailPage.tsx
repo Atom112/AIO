@@ -62,8 +62,6 @@ const sameFetchedModels = (a: FetchedModel[] | undefined, b: FetchedModel[]): bo
 interface ProviderDetailProps {
   /** Provider to configure. */
   providerId: string;
-  /** Closes the inline detail and returns to the settings sections. */
-  onClose: () => void;
 }
 
 const ProviderDetail: Component<ProviderDetailProps> = (props) => {
@@ -513,18 +511,14 @@ const ProviderDetail: Component<ProviderDetailProps> = (props) => {
   return (
     <div class="h-full overflow-y-auto">
       <div class="max-w-5xl mx-auto p-4 sm:p-6">
-        {/* Top: back button + title */}
-        <div class="flex items-center gap-3 mb-5 animate-row-in">
-          <button type="button" class={btnSecondarySm} onClick={() => props.onClose()}>
-            <Icon name="arrow-left" size={14} /> {t('provider.back')}
-          </button>
-          <Show when={!catalogReady()}>
+        <Show when={!catalogReady()}>
+          <div class="flex items-center gap-3 mb-5 animate-row-in">
             <span class="text-xs text-[rgba(var(--text-base-rgb),0.55)] flex items-center gap-1.5">
               <span class="w-1.5 h-1.5 rounded-full bg-pri animate-pulse" />
               {t('provider.loadingCatalog')}
             </span>
-          </Show>
-        </div>
+          </div>
+        </Show>
 
         {/* Provider header card */}
         <div

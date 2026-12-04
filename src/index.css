@@ -1406,26 +1406,37 @@ input[type='number']::-webkit-inner-spin-button {
 .chat-tab-active::after {
   content: '';
   position: absolute;
-  bottom: 0;
+  bottom: -1px;
   width: 8px;
-  height: 8px;
-  background: var(--tabs-solid);
+  height: 9px;
   pointer-events: none;
 }
 
+/* Curved border + solid fill in one crescent: the mask cuts the quarter disk,
+   the ring paints the 1px outline along the arc, and the solid part covers the
+   page's top border beneath the fillet. */
 .chat-tab-active::before {
   right: 100%;
-  /* Hide the quarter disk at the square's TOP-LEFT, keep the thin crescent near
-     the tab/page junction: the tangent is horizontal at the divider and vertical
-     at the tab side (horizontal -> CCW 90deg -> vertical). */
-  -webkit-mask-image: radial-gradient(circle at 0 0, transparent 0 7.5px, #000 8px);
-  mask-image: radial-gradient(circle at 0 0, transparent 0 7.5px, #000 8px);
+  background: radial-gradient(
+    circle at 0 0,
+    transparent 0 7px,
+    var(--tabs-border) 7px 8px,
+    var(--tabs-solid) 8px
+  );
+  -webkit-mask-image: radial-gradient(circle at 0 0, transparent 0 7px, #000 7px);
+  mask-image: radial-gradient(circle at 0 0, transparent 0 7px, #000 7px);
 }
 
 .chat-tab-active::after {
   left: 100%;
-  -webkit-mask-image: radial-gradient(circle at 100% 0, transparent 0 7.5px, #000 8px);
-  mask-image: radial-gradient(circle at 100% 0, transparent 0 7.5px, #000 8px);
+  background: radial-gradient(
+    circle at 100% 0,
+    transparent 0 7px,
+    var(--tabs-border) 7px 8px,
+    var(--tabs-solid) 8px
+  );
+  -webkit-mask-image: radial-gradient(circle at 100% 0, transparent 0 7px, #000 7px);
+  mask-image: radial-gradient(circle at 100% 0, transparent 0 7px, #000 7px);
 }
 
 /* Hover preview of an inactive tab: exact same connected surface as the active
@@ -1438,23 +1449,23 @@ input[type='number']::-webkit-inner-spin-button {
 .chat-tab-hover::after {
   content: '';
   position: absolute;
-  bottom: 0;
+  bottom: -1px;
   width: 8px;
-  height: 8px;
+  height: 9px;
   background: transparent;
   pointer-events: none;
 }
 
 .chat-tab-hover::before {
   right: 100%;
-  -webkit-mask-image: radial-gradient(circle at 0 0, transparent 0 7.5px, #000 8px);
-  mask-image: radial-gradient(circle at 0 0, transparent 0 7.5px, #000 8px);
+  -webkit-mask-image: radial-gradient(circle at 0 0, transparent 0 7px, #000 7px);
+  mask-image: radial-gradient(circle at 0 0, transparent 0 7px, #000 7px);
 }
 
 .chat-tab-hover::after {
   left: 100%;
-  -webkit-mask-image: radial-gradient(circle at 100% 0, transparent 0 7.5px, #000 8px);
-  mask-image: radial-gradient(circle at 100% 0, transparent 0 7.5px, #000 8px);
+  -webkit-mask-image: radial-gradient(circle at 100% 0, transparent 0 7px, #000 7px);
+  mask-image: radial-gradient(circle at 100% 0, transparent 0 7px, #000 7px);
 }
 
 .chat-tab-hover:hover {
@@ -1462,15 +1473,33 @@ input[type='number']::-webkit-inner-spin-button {
   box-shadow: 0 1px 0 var(--tabs-solid);
 }
 
-.chat-tab-hover:hover::before,
-.chat-tab-hover:hover::after {
-  background: var(--tabs-solid);
+.chat-tab-hover:hover::before {
+  background: radial-gradient(
+    circle at 0 0,
+    transparent 0 7px,
+    var(--tabs-border) 7px 8px,
+    var(--tabs-solid) 8px
+  );
 }
 
-/* Tab strip: horizontal scrolling without a visible scrollbar (VSCode-like). */
+.chat-tab-hover:hover::after {
+  background: radial-gradient(
+    circle at 100% 0,
+    transparent 0 7px,
+    var(--tabs-border) 7px 8px,
+    var(--tabs-solid) 8px
+  );
+}
+
+/* Tab strip: horizontal scrolling without a visible scrollbar (VSCode-like).
+   The 1px bottom padding + negative margin gives the active tab's cover line and
+   the fillets room to overlap the page's top border; without it the scrollport
+   clips them and the border cuts the conversation tabs off from the page. */
 .tab-strip-scroll {
   scrollbar-width: none;
   -ms-overflow-style: none;
+  padding-bottom: 1px;
+  margin-bottom: -1px;
 }
 .tab-strip-scroll::-webkit-scrollbar {
   display: none;

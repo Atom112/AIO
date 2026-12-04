@@ -1443,8 +1443,8 @@ input[type='number']::-webkit-inner-spin-button {
   mask-image: radial-gradient(circle at 100% 0, transparent 0 7px, #000 7px);
 }
 
-/* Hover preview of an inactive tab: exact same connected surface as the active
-   tab (top radius + bottom concave crescents), only the text colour stays muted. */
+/* Hover preview of an inactive tab: the existing soft highlight only — no
+   outline and no cover line, so the page's top border still shows beneath it. */
 .chat-tab-hover {
   border-radius: 8px 8px 0 0;
 }
@@ -1453,46 +1453,32 @@ input[type='number']::-webkit-inner-spin-button {
 .chat-tab-hover::after {
   content: '';
   position: absolute;
-  bottom: -1px;
+  bottom: 0;
   width: 8px;
-  height: 9px;
+  height: 8px;
   background: transparent;
   pointer-events: none;
 }
 
 .chat-tab-hover::before {
   right: 100%;
-  -webkit-mask-image: radial-gradient(circle at 0 0, transparent 0 7px, #000 7px);
-  mask-image: radial-gradient(circle at 0 0, transparent 0 7px, #000 7px);
+  -webkit-mask-image: radial-gradient(circle at 0 0, transparent 0 7.5px, #000 8px);
+  mask-image: radial-gradient(circle at 0 0, transparent 0 7.5px, #000 8px);
 }
 
 .chat-tab-hover::after {
   left: 100%;
-  -webkit-mask-image: radial-gradient(circle at 100% 0, transparent 0 7px, #000 7px);
-  mask-image: radial-gradient(circle at 100% 0, transparent 0 7px, #000 7px);
+  -webkit-mask-image: radial-gradient(circle at 100% 0, transparent 0 7.5px, #000 8px);
+  mask-image: radial-gradient(circle at 100% 0, transparent 0 7.5px, #000 8px);
 }
 
 .chat-tab-hover:hover {
-  background: var(--tabs-solid);
-  box-shadow: 0 1px 0 var(--tabs-solid);
+  background: var(--tabs-page-bg);
 }
 
-.chat-tab-hover:hover::before {
-  background: radial-gradient(
-    circle at 0 0,
-    transparent 0 7px,
-    var(--tabs-border) 7px 8px,
-    var(--tabs-solid) 8px
-  );
-}
-
+.chat-tab-hover:hover::before,
 .chat-tab-hover:hover::after {
-  background: radial-gradient(
-    circle at 100% 0,
-    transparent 0 7px,
-    var(--tabs-border) 7px 8px,
-    var(--tabs-solid) 8px
-  );
+  background: var(--tabs-page-bg);
 }
 
 /* Tab strip: horizontal scrolling without a visible scrollbar (VSCode-like).

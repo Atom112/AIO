@@ -1442,6 +1442,7 @@ pub(crate) async fn execute_subagent(
                                 wr.as_deref(),
                                 None,
                                 &policy,
+                                false,
                             )
                             .await
                         });
@@ -1501,6 +1502,7 @@ pub(crate) async fn execute_subagent(
                             workspace_root,
                             None,
                             approval_policy, // a subagent of a collab guest turn also forces host approval
+                            false,
                         )
                         .await
                     };

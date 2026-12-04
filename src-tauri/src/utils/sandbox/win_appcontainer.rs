@@ -40,6 +40,8 @@ const GRANT_ACCESS: i32 = 1;
 /// (the grant direction uses GRANT_ACCESS).
 const REVOKE_ACCESS: i32 = 4;
 const SUB_CONTAINERS_AND_OBJECTS_INHERIT: u32 = 3;
+/// winnt.h SE_GROUP_ENABLED: capability SIDs are inert unless enabled.
+const SE_GROUP_ENABLED: u32 = 0x0000_0004;
 const TRUSTEE_IS_SID: i32 = 0;
 const TRUSTEE_IS_UNKNOWN: i32 = 0;
 /// winnt.h: ACCESS_ALLOWED_ACE_TYPE is **0** (1 is ACCESS_DENIED_ACE_TYPE).
@@ -385,10 +387,48 @@ pub fn session_rx_grants() -> Vec<String> {
 /// SEC-14: shared per-project profile-name derivation — spawn_in_appcontainer and
 /// revoke_project_grants MUST agree or the reclaim would target the wrong profile.
 pub fn profile_name_for_root(canon_root: &str) -> String {
+    // v3: profiles created with the internetClient capability registered. The
+    // capability is only put into a process token when a command declares
+    // network access, so this does not broaden the default sandbox; it makes
+    // the declared-network path work through the host proxy (direct AppContainer
+    // egress is blocked on current Windows builds even with the capability).
     format!(
-        "AIO.Agent.{}",
+        "AIO.Agent.v3.{}",
         fnv1a_hex(canon_root.to_lowercase().as_bytes())
     )
+}
+
+/// Exempt the project's AppContainer from loopback isolation so it can reach the
+/// host proxy. Runs once per profile per app session; `CheckNetIsolation` works
+/// for a standard user (verified), and the exemption is loopback-only — the
+/// proxy still performs the real egress.
+fn ensure_loopback_exempt(profile_name: &str) {
+    static EXEMPTED: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<String>>> =
+        std::sync::LazyLock::new(|| std::sync::Mutex::new(std::collections::HashSet::new()));
+    let Ok(mut exempted) = EXEMPTED.lock() else {
+        return;
+    };
+    if exempted.contains(profile_name) {
+        return;
+    }
+    use crate::utils::exec_resolve::HiddenConsole;
+    let exe = crate::utils::exec_resolve::resolve_executable("CheckNetIsolation")
+        .map(|path| path.to_string_lossy().into_owned())
+        .unwrap_or_else(|| r"C:\Windows\System32\CheckNetIsolation.exe".to_string());
+    let status = std::process::Command::new(exe)
+        .args(["LoopbackExempt", "-a", &format!("-n={profile_name}")])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .hidden_console()
+        .status();
+    match status {
+        Ok(status) if status.success() => {
+            exempted.insert(profile_name.to_string());
+        }
+        _ => tracing::warn!(
+            "[appcontainer] loopback exemption failed for {profile_name}; network commands will not reach the host proxy"
+        ),
+    }
 }
 
 /// Get the project's AppContainer profile SID, creating the profile when needed.
@@ -398,17 +438,34 @@ fn ensure_profile_sid(profile_name: &str) -> Result<*mut c_void, String> {
     let name_w = wide(profile_name);
     let display_w = wide("AIO Agent Sandbox");
     let desc_w = wide("AIO agent command sandbox profile (per-project)");
+    // Register internetClient on the profile. The token only receives the
+    // capability when a command declares network access (see spawn), so the
+    // default sandbox stays offline; without the profile registration Windows'
+    // network isolation keeps dropping egress even though the token carries
+    // S-1-15-3-1 (verified: curl/Node time out with the capability alone).
+    let mut net_sid: *mut c_void = std::ptr::null_mut();
+    let net_w = wide(INTERNET_CLIENT_SID);
+    let mut caps: Vec<SidAndAttributes> = Vec::new();
+    if unsafe { ConvertStringSidToSidW(net_w.as_ptr(), &mut net_sid) } != 0 && !net_sid.is_null() {
+        caps.push(SidAndAttributes {
+            sid: net_sid,
+            attributes: SE_GROUP_ENABLED,
+        });
+    }
     let mut sid: *mut c_void = std::ptr::null_mut();
     let hr = unsafe {
         CreateAppContainerProfile(
             name_w.as_ptr(),
             display_w.as_ptr(),
             desc_w.as_ptr(),
-            std::ptr::null(),
-            0,
+            caps.as_ptr(),
+            caps.len() as u32,
             &mut sid,
         )
     };
+    if !net_sid.is_null() {
+        unsafe { LocalFree(net_sid) };
+    }
     tracing::debug!(
         "[appcontainer] CreateAppContainerProfile({profile_name}) hr=0x{hr:08X} sid_null={}",
         sid.is_null()
@@ -957,13 +1014,22 @@ pub fn revoke_project_grants(project_root: &str) {
 /// Build a Unicode environment block: inherit the parent environment, override TEMP/TMP to the
 /// AC-dedicated temp dir (the AppContainer token cannot write the user's %TEMP%; npm/cargo and
 /// other temp-dir-dependent tools need the redirect or they fail with Permission denied).
-fn build_env_block(ac_temp: &std::path::Path) -> Vec<u16> {
+fn build_env_block(ac_temp: &std::path::Path, proxy_url: Option<&str>) -> Vec<u16> {
     let mut block: Vec<u16> = Vec::new();
     let temp_s = ac_temp.to_string_lossy().into_owned();
+    let override_keys = [
+        "TEMP",
+        "TMP",
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "NO_PROXY",
+        "NODE_USE_ENV_PROXY",
+    ];
     for (k, v) in std::env::vars_os() {
         let key = k.to_string_lossy().to_ascii_uppercase();
-        if key == "TEMP" || key == "TMP" {
-            continue; // replaced by the override below
+        if override_keys.contains(&key.as_str()) {
+            continue; // replaced by the overrides below
         }
         block.extend(k.to_string_lossy().encode_utf16());
         block.push('=' as u16);
@@ -974,6 +1040,19 @@ fn build_env_block(ac_temp: &std::path::Path) -> Vec<u16> {
         block.extend(k.encode_utf16());
         block.push('=' as u16);
         block.extend(v.encode_utf16());
+        block.push(0);
+    }
+    if let Some(url) = proxy_url {
+        for key in ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"] {
+            block.extend(key.encode_utf16());
+            block.push('=' as u16);
+            block.extend(url.encode_utf16());
+            block.push(0);
+        }
+        block.extend("NO_PROXY=localhost,127.0.0.1,::1".encode_utf16());
+        block.push(0);
+        // Node 24+/26: make built-in fetch honor the proxy environment.
+        block.extend("NODE_USE_ENV_PROXY=1".encode_utf16());
         block.push(0);
     }
     block.push(0); // block terminator: double NUL
@@ -1020,6 +1099,7 @@ pub fn spawn_in_appcontainer(
     command_line: &str,
     working_dir: &str,
     allow_network: bool,
+    proxy_url: Option<&str>,
     extra_rx_dirs: &[String],
     best_effort_rx_dirs: &[String],
     protect_git_ro: bool,
@@ -1040,6 +1120,9 @@ pub fn spawn_in_appcontainer(
     let canon_s =
         crate::utils::file_tools::strip_windows_extended_prefix(&canon_root.to_string_lossy());
     let profile_name = profile_name_for_root(&canon_s);
+    if proxy_url.is_some() {
+        ensure_loopback_exempt(&profile_name);
+    }
     let hash = fnv1a_hex(canon_s.to_lowercase().as_bytes());
     let sid = ensure_profile_sid(&profile_name)?;
 
@@ -1144,7 +1227,7 @@ pub fn spawn_in_appcontainer(
         }
         caps.push(SidAndAttributes {
             sid: internet_sid,
-            attributes: 0,
+            attributes: SE_GROUP_ENABLED,
         });
     }
 
@@ -1216,7 +1299,7 @@ pub fn spawn_in_appcontainer(
     }
 
     // 6) environment block (TEMP/TMP redirect) + CreateProcessW (start suspended, join Job, then resume)
-    let env_block = build_env_block(&ac_temp);
+    let env_block = build_env_block(&ac_temp, proxy_url);
     let mut cmdw = command_line.encode_utf16().collect::<Vec<u16>>();
     cmdw.push(0);
     let cwd_w = wide(&canon_s);
@@ -1407,6 +1490,7 @@ mod tests {
             &format!("{cmd_path} /C {cmd}"),
             project.to_str().unwrap(),
             network,
+            None,
             &[],
             &[],
             protect_git_ro,

@@ -854,6 +854,7 @@ impl AgentTurnRunner {
                         let tok = token_inner.clone();
                         let vision_c = computer_vision.clone();
                         let policy = approval_policy.clone();
+                        let net = web_search_enabled;
                         let fut = Box::pin(async move {
                             execute_builtin_tool(
                                 &app_c2,
@@ -866,6 +867,7 @@ impl AgentTurnRunner {
                                 None,
                                 Some(&vision_c),
                                 &policy,
+                                net,
                             )
                             .await
                         });
@@ -883,6 +885,7 @@ impl AgentTurnRunner {
                             None,
                             Some(&computer_vision),
                             &approval_policy,
+                            web_search_enabled,
                         )
                         .await
                     } else {

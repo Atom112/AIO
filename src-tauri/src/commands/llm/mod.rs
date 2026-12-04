@@ -617,6 +617,7 @@ pub(crate) async fn execute_builtin_tool(
     workspace_root: Option<&str>,
     vision_ctx: Option<&vision::ComputerVisionCtx>,
     approval_policy: &permission::TurnApprovalPolicy,
+    network_allowed: bool,
 ) -> Result<ToolResult, String> {
     let project_root = file_tools::resolve_project_root(app, project_id)?;
     // Tools operate on the workspace root when the caller runs isolated (git worktree);

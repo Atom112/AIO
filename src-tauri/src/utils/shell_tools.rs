@@ -1558,10 +1558,26 @@ fn execute_command_in_appcontainer(
         }
     }
     let cmdline = format!("\"{program}\" /S /C \"{}\"", cmd_utf8_prelude(command));
+    // AppContainer 直接出网在当前 Windows 上被网络隔离拦截（即使令牌带
+    // internetClient）。联网命令改走宿主侧回环代理：沙箱访问 127.0.0.1，
+    // 由 AIO 宿主进程完成真实请求。代理仅在本次命令期间存在。
+    let proxy = if allow_network {
+        match crate::utils::sandbox::host_proxy::HostProxy::start() {
+            Ok(proxy) => Some(proxy),
+            Err(e) => {
+                return tool_err(&format!(
+                    "无法启动沙箱联网代理（fail-closed，命令未执行）: {e}"
+                ))
+            }
+        }
+    } else {
+        None
+    };
     let (mut child, job) = match crate::utils::sandbox::spawn_in_appcontainer(
         &cmdline,
         project_root,
         allow_network,
+        proxy.as_ref().map(|proxy| proxy.url()),
         toolchain_dirs,
         &best_effort_dirs,
         protect_git_ro,

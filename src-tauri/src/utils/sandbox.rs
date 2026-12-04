@@ -460,6 +460,8 @@ pub fn resume_suspended_child(pid: u32) -> Result<(), String> {
 // attribute — no capability = no network egress (network=true injects internetClient).
 // Layered on top of the Job Object (process count / lifetime limits + whole-tree cleanup). See the module header.
 #[cfg(windows)]
+pub(crate) mod host_proxy;
+#[cfg(windows)]
 pub(crate) mod win_appcontainer;
 #[cfg(windows)]
 pub use win_appcontainer::{

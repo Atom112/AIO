@@ -405,6 +405,12 @@ pub fn delete_project(app: AppHandle, id: String) -> Result<(), String> {
     let mut file = load_projects_file(&app);
     if let Some(project) = file.projects.remove(&id) {
         file.updated_at = now_timestamp();
+        // Persist FIRST: revoke_project_grants rewrites the project root's DACL,
+        // and when the project is the repo hosting `tauri dev`, the watcher sees
+        // the propagated ACL churn as source changes and kills the app mid-delete
+        // — the removal never reaches disk and the project resurrects on restart.
+        // Untracking is the user-visible contract; reclaim is best-effort cleanup.
+        save_projects_file(&app, &file)?;
         // Evict the memory store connection cache when a project is deleted (cascade directory deletion is left to the user)
         app.state::<crate::services::memory::MemoryStoreManager>()
             .remove(&project.path);
@@ -413,7 +419,7 @@ pub fn delete_project(app: AppHandle, id: String) -> Result<(), String> {
         // created them per project but never revoked on deletion, leaking forever.
         #[cfg(windows)]
         crate::utils::sandbox::revoke_project_grants(&project.path);
-        save_projects_file(&app, &file)
+        Ok(())
     } else {
         Err(ierr!("项目不存在", "Project not found"))
     }

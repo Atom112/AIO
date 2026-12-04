@@ -1,6 +1,7 @@
 name: CI
 
-# PR / dev push 验证管线 —— 与 `npm run verify` 同一套基线。
+# dev push / manual-dispatch verification pipeline — same `npm run verify` baseline.
+# PRs are not CI-gated in the pre-team (solo) phase; see CONTRIBUTING §5.
 # 前端在 ubuntu 上单跑；Rust 跑三平台矩阵——cfg 分支各自在本平台编译，
 # 跨平台 dead-code/lint 才各自暴露（Linux runner 抓不到 Windows 分支的
 # 问题，反之亦然）；Windows 的 AppContainer 沙箱测试自 0.8.3 起「先运行
@@ -8,10 +9,9 @@ name: CI
 # pin，保证 CI 与发布构建素材一致。
 
 on:
-  pull_request:
-    branches: [dev, master]
   push:
     branches: [dev]
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}

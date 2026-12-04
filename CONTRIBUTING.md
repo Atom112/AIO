@@ -96,8 +96,8 @@ Cadence: each commit at least runs relevant tests (`npx vitest run <pattern>` / 
 
 1. Branch from the latest `dev`, develop, self-verify (§4).
 2. Open a PR against `dev` following the [template](.github/PULL_REQUEST_TEMPLATE.md): what, why, verification evidence (commands + results), UI notes. Write in English; a Chinese translation may follow.
-3. CI ([ci.yml](.github/workflows/ci.yml)) must be green before review.
-4. A [CODEOWNERS](.github/CODEOWNERS) maintainer approves, then merge; delete the feature branch afterwards.
+3. Current pre-team (solo) phase: CI is not a PR gate. Run `npm run verify` locally and record the commands/results in the PR; [ci.yml](.github/workflows/ci.yml) runs on `dev` pushes for post-merge feedback (manual dispatch is available).
+4. During this phase the author may self-review and merge — no external [CODEOWNERS](.github/CODEOWNERS) approval is required. Restore the CI gate and CODEOWNERS approval when team development starts. Delete the feature branch afterwards.
 5. Plain merge commits; never force-push `dev` / `master`.
 
 Keep PRs small and focused. Split big features into independently mergeable PRs (see the "PR A/B/C/D/E" precedents in the CHANGELOG).

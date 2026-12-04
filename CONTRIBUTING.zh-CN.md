@@ -98,8 +98,8 @@ npm run verify
 
 1. 从最新 `dev` 切分支，开发并自验（§4）。
 2. 推送后向 `dev` 发 PR，按[模板](.github/PULL_REQUEST_TEMPLATE.md)填写：改动点、动机、验证证据（命令 + 结果）、UI 变化说明。PR 以英文为主，可附中文翻译。
-3. CI（[ci.yml](.github/workflows/ci.yml)）必须全绿；红了先修再请求评审。
-4. 经 [CODEOWNERS](.github/CODEOWNERS) 指定的维护者评审通过后合并；合并后删除功能分支（本地 + 远端）。
+3. 当前为团队开发前（单人）阶段：CI 不作为 PR 门槛。本地运行 `npm run verify`，并在 PR 中写明命令与结果；[ci.yml](.github/workflows/ci.yml) 在 `dev` 推送后运行（也可手动触发），用于合并后反馈。
+4. 此阶段作者可自审并合并，不需要外部 [CODEOWNERS](.github/CODEOWNERS) 审批。正式进入团队开发后恢复 CI 门禁与 CODEOWNERS 审批。合并后删除功能分支（本地 + 远端）。
 5. 合并使用普通 merge（保留分支拓扑）；合并后不得 force-push `dev` / `master`。
 
 PR 尽量小而聚焦：评审负荷控制在一次可读完的范围；大特性拆成多个可独立合并的 PR 串联推进（参考 CHANGELOG 中的「PR A/B/C/D/E」分期先例）。

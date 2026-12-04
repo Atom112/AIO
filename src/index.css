@@ -1379,15 +1379,19 @@ input[type='number']::-webkit-inner-spin-button {
 }
 
 .chat-tab-active {
-  background: var(--tabs-solid);
+  /* Side borders stop 8px above the bottom where the concave fillets take
+     over; drawing them full height makes a vertical stub cut through the curve.
+     The solid fill covers the page's top border under the tab. */
+  background:
+    linear-gradient(var(--tabs-border), var(--tabs-border)) left top / 1px calc(100% - 8px)
+      no-repeat,
+    linear-gradient(var(--tabs-border), var(--tabs-border)) right top / 1px calc(100% - 8px)
+      no-repeat,
+    var(--tabs-solid);
   /* Connected tab: rounded top corners; the bottom edge is flush with the page. */
   border-radius: 8px 8px 0 0;
-  /* Outline the top/left/right edges; the outer bottom line is the page-tint
-     itself, covering the page's top border under the tab so the surfaces join. */
   box-shadow:
     inset 0 1px 0 var(--tabs-border),
-    inset 1px 0 0 var(--tabs-border),
-    inset -1px 0 0 var(--tabs-border),
     0 1px 0 var(--tabs-solid);
 }
 

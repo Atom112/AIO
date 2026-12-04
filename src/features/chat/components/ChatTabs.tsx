@@ -217,7 +217,9 @@ const ChatTabs: Component = () => {
 
   return (
     <div class="flex items-end gap-1 min-w-0 max-w-full [app-region:no-drag]">
-      <div class="tab-strip-scroll flex items-end gap-1 px-2 min-w-0 overflow-x-auto">
+      {/* pl-4 + the shell's pl-0.5 (18px total) makes the first tab's 8px
+          fillet meet the page's 10px top-left corner. */}
+      <div class="tab-strip-scroll flex items-end gap-1 pl-4 pr-2 min-w-0 overflow-x-auto">
         <For each={recentTopicTabs()}>
           {(tab, index) => (
             <Show when={tabInfo(tab)}>

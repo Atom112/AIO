@@ -793,8 +793,9 @@ pub(crate) async fn execute_builtin_tool(
     if tool_name == tool_names::EXECUTE_COMMAND {
         let command = arguments["command"].as_str().unwrap_or("").to_string();
         let timeout = arguments["timeout"].as_u64();
-        // Network egress control: declared explicitly by the model; default false = no network inside the sandbox
-        let allow_network = arguments["network"].as_bool().unwrap_or(false);
+        // Network egress control: declared by the model OR authorized by the
+        // composer's network toggle (the user enabling it accepts the risk).
+        let allow_network = arguments["network"].as_bool().unwrap_or(false) || network_allowed;
         // Windows AppContainer: when enabled in config, run under the OS-level sandbox with
         // the configured toolchain dirs + session grants (added via expansion approvals).
         // 本机全权（danger）档：显式无沙箱——命令原生执行（该档位即用户对「无沙箱 +

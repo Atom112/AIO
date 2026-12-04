@@ -1035,7 +1035,7 @@ const ChatPage: Component = () => {
         </div>
 
         <div
-          class="flex-1 flex flex-col min-w-0 min-h-0 rounded-t-[10px]"
+          class="chat-tab-page flex-1 flex flex-col min-w-0 min-h-0 rounded-t-[10px]"
           style={{ background: 'var(--tabs-page-bg)' }}
         >
           <Show

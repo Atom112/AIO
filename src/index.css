@@ -1370,12 +1370,28 @@ input[type='number']::-webkit-inner-spin-button {
 :root {
   --tabs-bar-bg: transparent;
   --tabs-page-bg: rgba(var(--text-base-rgb), 0.035);
+  /* Faint outline for the active tab and the page; the shared top edge stays
+     borderless so the tab keeps flowing into the page. */
+  --tabs-border: rgba(var(--text-base-rgb), 0.1);
 }
 
 .chat-tab-active {
   background: var(--tabs-page-bg);
   /* Connected tab: rounded top corners; the bottom edge is flush with the page. */
   border-radius: 8px 8px 0 0;
+  /* Outline only the top/left/right edges (no bottom line across the merge). */
+  box-shadow:
+    inset 0 1px 0 var(--tabs-border),
+    inset 1px 0 0 var(--tabs-border),
+    inset -1px 0 0 var(--tabs-border);
+}
+
+/* Page surface outline: left/right/bottom only; the open top edge keeps the
+   active tab and the page as one continuous surface. */
+.chat-tab-page {
+  border-left: 1px solid var(--tabs-border);
+  border-right: 1px solid var(--tabs-border);
+  border-bottom: 1px solid var(--tabs-border);
 }
 
 /* Bottom inner (concave) corners, traced exactly as:

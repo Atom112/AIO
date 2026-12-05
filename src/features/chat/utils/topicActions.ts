@@ -102,7 +102,11 @@ export const switchToTopic = async (
   setProjectSettingsTabActive(false);
   setToolSettingsTabActive(false);
   setActiveProviderSettingsTabId(null);
-  closeAllSubagentViewTabs();
+  // Subagent tabs are topic-scoped: collapse them only when the topic really
+  // changes; navigating back into the same topic (e.g. clicking its tab while a
+  // subagent view is open) must keep the subagent tabs alive.
+  const topicChanged = topicId !== currentTopicId();
+  if (topicChanged) closeAllSubagentViewTabs();
   try {
     if (projectId) {
       setCurrentProjectId(projectId);

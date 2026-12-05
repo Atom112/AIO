@@ -46,6 +46,7 @@ import {
   collectSubagents,
   openSubagentViews,
   openSubagentViewTab,
+  setActiveSubagentView,
   type RecentTopicTab,
 } from '../../../core/store/store';
 
@@ -86,7 +87,12 @@ const ChatTabs: Component = () => {
     return { label: t('chat.subagentTabTitle', { topic: topic.name, n: idx + 1 }) };
   };
   const isSubagentTabActive = (subagentId: string) =>
-    location.pathname === '/chat' && activeSubagentView() === subagentId;
+    !settingsTabActive() &&
+    !projectSettingsTabActive() &&
+    !toolSettingsTabActive() &&
+    !activeProviderSettingsTabId() &&
+    location.pathname === '/chat' &&
+    activeSubagentView() === subagentId;
 
   // Record every conversation opened on /chat (switch, new topic, deep link).
   // Existing tabs keep their position (no VSCode-style "move to end").
@@ -119,6 +125,8 @@ const ChatTabs: Component = () => {
     !projectSettingsTabActive() &&
     !toolSettingsTabActive() &&
     !activeProviderSettingsTabId() &&
+    // A subagent view is the visible page: its own tab is active, not the topic's.
+    !activeSubagentView() &&
     location.pathname === '/chat' &&
     currentAssistantId() === tab.assistantId &&
     currentTopicId() === tab.topicId;
@@ -138,6 +146,9 @@ const ChatTabs: Component = () => {
   /** Restore a conversation: switch project/assistant context, then activate the topic. */
   const openTopicTab = async (tab: RecentTopicTab) => {
     if (location.pathname !== '/chat') navigate('/chat');
+    // Clicking a topic tab makes the main conversation the visible view; open
+    // subagent tabs stay in the strip and can be re-activated at any time.
+    setActiveSubagentView(null);
     await switchToTopic(tab.assistantId, tab.projectId ?? null, tab.topicId);
   };
 

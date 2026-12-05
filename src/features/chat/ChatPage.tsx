@@ -873,11 +873,19 @@ const ChatPage: Component = () => {
     }
   });
 
-  // close all subagent tabs when the topic switches (or the assistant switches, which implies a topic switch): subagent ids are topic-scoped, so the tabs cannot survive the switch
-  createEffect(() => {
-    currentTopicId();
-    closeAllSubagentViewTabs();
-  });
+  // Close all subagent tabs only when the topic actually CHANGES (or the
+  // assistant switches, which implies a topic switch): subagent ids are
+  // topic-scoped. `on(..., { defer: true })` skips the initial run; re-activating
+  // a subagent view or clicking back into the same topic must keep the tabs.
+  createEffect(
+    on(
+      () => currentTopicId(),
+      (_topicId, prevTopicId) => {
+        if (prevTopicId !== undefined && _topicId !== prevTopicId) closeAllSubagentViewTabs();
+      },
+      { defer: true },
+    ),
+  );
 
   // watch currentTopicId changes: if the user switches to a topic other than the one whose title
   // is being generated, abort that task's result handling

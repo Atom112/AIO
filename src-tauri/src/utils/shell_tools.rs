@@ -2804,6 +2804,10 @@ mod tests {
     fn pwsh_script_uses_out_default_tail() {
         let script = pwsh_script("Write-Output hello");
         assert!(
+            script.contains("& {"),
+            "body must be inside the scriptblock: {script}"
+        );
+        assert!(
             script.contains("| Out-Default"),
             "formatted output must render immediately via Out-Default: {script}"
         );

@@ -491,6 +491,10 @@ mod tests {
         ));
         let instr = msgs.last().unwrap()["content"].as_str().unwrap();
         assert!(
+            instr.contains("继续完成"),
+            "instruction body must be kept: {instr}"
+        );
+        assert!(
             instr.contains("正在测」"),
             "must carry the tail anchor (short content anchors on the full text, ending with '…正在测'): {instr}"
         );

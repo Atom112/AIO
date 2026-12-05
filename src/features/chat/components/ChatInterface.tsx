@@ -514,7 +514,9 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
       <Show
         when={props.isSelectingMessages}
         fallback={
-          <div class="flex h-8 items-center justify-between gap-3 px-1 shrink-0">
+          <div class="flex h-8 items-center justify-between gap-3 px-1 pb-1.5 shrink-0">
+            {/* pb biases the breadcrumb + share group upward inside the fixed h-8
+                row, keeping clearance to the content starting below it. */}
             <TopicBreadcrumb topic={props.activeTopic} class="flex-1" />
             <div class="flex items-center shrink-0">
               <CollabRoomStrip topic={() => props.activeTopic} />

@@ -97,7 +97,11 @@ const TopicBreadcrumb: Component<TopicBreadcrumbProps> = (props) => {
   return (
     <Show when={crumbs().length > 0}>
       <nav aria-label={t('chat.breadcrumbLabel')} class={`min-w-0 ${props.class ?? ''}`}>
-        <ol class="flex flex-nowrap items-center gap-1.5 min-w-0 overflow-hidden text-[13px] leading-none">
+        {/* No leading-none here: crumb labels are block+overflow-hidden (truncate),
+            and line-height:1 boxes CJK glyphs into a 13px line box, clipping their
+            bottom strokes (and latin descenders). A normal line-height keeps the
+            single-line row (flex-nowrap) while letting the ink breathe. */}
+        <ol class="flex flex-nowrap items-center gap-1.5 min-w-0 overflow-hidden text-[13px]">
           <For each={crumbs()}>
             {(crumb, index) => (
               <>

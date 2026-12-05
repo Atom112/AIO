@@ -19,6 +19,7 @@ import {
   setProjects,
   setCurrentProjectId,
   ensureProjectAssistant,
+  exitSubagentView,
   setDatas,
   deleteAssistantFile,
   initMcpServers,
@@ -242,6 +243,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
    */
   const selectProjectTopic = async (projectId: string, topicId: string) => {
     setSettingsTabActive(false);
+    exitSubagentView();
     if (activeProjectId() !== projectId) {
       await switchToProject(projectId, topicId);
       // Switching can fail (project deleted/moved); never point the active
@@ -260,6 +262,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
   /** Select a topic from the top list: always pure chat (no project context). */
   const selectChatTopic = (topicId: string) => {
     setSettingsTabActive(false);
+    exitSubagentView();
     setCurrentProjectId(null);
     setCurrentAssistantId(DIALOG_ASST_ID);
     setCurrentTopicId(topicId);

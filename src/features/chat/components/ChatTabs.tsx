@@ -44,6 +44,7 @@ import {
   activeSubagentView,
   closeSubagentViewTab,
   collectSubagents,
+  isSameSubagentTab,
   isSubagentViewActiveFor,
   pruneSubagentViewTabs,
   setActiveSubagentView,
@@ -92,21 +93,19 @@ const ChatTabs: Component = () => {
     };
   };
   // Prune tabs whose assistant/topic/subagent no longer exists (deleted data).
-  // Also drop the active view when its tab is pruned.
+  // Skips while the assistant list is still loading from the backend — an empty
+  // store at boot would prune every restored tab before the data arrives.
+  // (The active-view fallback lives in the store's prune.)
   createEffect(() => {
-    void datas.assistants.length; // reactive dependency: any assistant/topic mutation re-runs the prune
+    const assistants = datas.assistants;
+    if (assistants.length === 0) return;
     pruneSubagentViewTabs((tab) => {
-      const asst = datas.assistants.find((a) => a.id === tab.assistantId);
+      const asst = assistants.find((a) => a.id === tab.assistantId);
       const topic = asst?.topics.find((tp) => tp.id === tab.topicId);
       return (
         !!asst && !!topic && collectSubagents(topic).some((s) => s.subagentId === tab.subagentId)
       );
     });
-    const active = activeSubagentView();
-    if (active && !subagentViewTabs().some((t) => t === active)) {
-      // Active tab was just pruned: fall back to main view.
-      setActiveSubagentView(null);
-    }
   });
   const isSubagentTabActive = (tab: SubagentViewTab) => {
     if (
@@ -120,11 +119,7 @@ const ChatTabs: Component = () => {
     if (location.pathname !== '/chat') return false;
     const active = activeSubagentView();
     if (!active) return false;
-    return (
-      active.assistantId === tab.assistantId &&
-      active.topicId === tab.topicId &&
-      active.subagentId === tab.subagentId
-    );
+    return isSameSubagentTab(active, tab);
   };
   /** Activate a subagent tab: switch the topic context to the tab's own topic, then show it. */
   const openSubagentTab = async (tab: SubagentViewTab) => {

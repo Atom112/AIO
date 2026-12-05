@@ -142,6 +142,11 @@ export function pruneSubagentViewTabs(keep: (tab: SubagentViewTab) => boolean): 
     persist(next);
     return next;
   });
+  // The active tab may have been pruned: fall back to the main view.
+  const active = activeSubagentView();
+  if (active && !subagentViewTabs().some((t) => isSameSubagentTab(t, active))) {
+    setActiveSubagentView(null);
+  }
 }
 
 /** True when the active view is a subagent tab of the given topic. */
@@ -151,4 +156,20 @@ export function isSubagentViewActiveFor(
 ): boolean {
   const tab = activeSubagentView();
   return !!tab && tab.assistantId === assistantId && tab.topicId === topicId;
+}
+
+/** Key-based identity: two tab objects describe the same tab when all three ids match. */
+export function isSameSubagentTab(a: SubagentViewTab, b: SubagentViewTab): boolean {
+  return tabKey(a) === tabKey(b);
+}
+
+/**
+ * Show the main conversation of the (about-to-be-selected) topic. Every topic
+ * selection entry point (sidebar rows, project topic rows) calls this: it
+ * leaves the tab strip untouched but makes the main view the visible page —
+ * including when the clicked topic is the SAME topic (a bare setCurrentTopicId
+ * would fire no signal and keep the subagent view stuck active).
+ */
+export function exitSubagentView(): void {
+  if (activeSubagentView()) setActiveSubagentView(null);
 }

@@ -7,6 +7,7 @@ import {
   setDatas,
   currentTopicId,
   setCurrentTopicId,
+  exitSubagentView,
   saveSingleAssistantToBackend,
   requestRenameTopic,
   setPendingSearchJump,
@@ -446,6 +447,10 @@ const TopicList: Component<TopicListProps> = (props) => {
                             topic.id === currentTopicId(),
                         }}
                         onClick={() => {
+                          // Sidebar topic selection shows the main conversation
+                          // (a same-topic click fires no signal change, so the
+                          // active subagent view must be dropped explicitly).
+                          exitSubagentView();
                           if (props.onSelectTopic) props.onSelectTopic(asst().id, topic.id);
                           else setCurrentTopicId(topic.id);
                         }}

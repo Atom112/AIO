@@ -301,7 +301,7 @@ fn wide(s: &str) -> Vec<u16> {
 
 /// FNV-1a (deterministic, stable across processes): profile and temp dir names persist on the
 /// user's system, so a randomly-seeded DefaultHasher must not be used (per-launch seeds leak profiles).
-fn fnv1a_hex(bytes: &[u8]) -> String {
+pub(crate) fn fnv1a_hex(bytes: &[u8]) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for &b in bytes {
         h ^= b as u64;
@@ -386,7 +386,7 @@ pub fn session_rx_grants() -> Vec<String> {
 
 /// SEC-14: shared per-project profile-name derivation — spawn_in_appcontainer and
 /// revoke_project_grants MUST agree or the reclaim would target the wrong profile.
-pub fn profile_name_for_root(canon_root: &str) -> String {
+pub(crate) fn profile_name_for_root(canon_root: &str) -> String {
     // Stable name: changing it creates a new AppContainer SID, and the first
     // grant of that SID on the project root propagates an inheritable ACE to
     // every existing file — a metadata storm that restarts `tauri dev`.
@@ -522,7 +522,7 @@ fn dacl_sid_missing_permissions(dacl: *mut c_void, sid: *const c_void, mask: u32
 /// Mask-aware: an existing narrower ACE for the same SID (e.g. from a pre-DELETE
 /// version) is upgraded by appending the full mask — Windows ORs all allow-ACEs
 /// for a SID. Idempotent: in-process cache (keyed by path+mask) + DACL scan dedup.
-fn grant_dir_access(
+pub(crate) fn grant_dir_access(
     path: &str,
     sid: *mut c_void,
     mask: u32,
@@ -624,6 +624,158 @@ fn grant_dir_access(
     }
     if !sd.is_null() {
         unsafe { LocalFree(sd) };
+    }
+    grants_cache().lock().unwrap().insert(cache_key);
+    Ok(())
+}
+
+/// DENY-ACE write protection for the write-restricted-token sandbox (restricted
+/// tokens evaluate DENY normally in their AND-gate — unlike AppContainer's
+/// two-phase package check, where DENY is never consulted; that flavor uses
+/// [`protect_git_dir_ro`]'s REVOKE approach instead).
+///
+/// Freezes inheritance (an inherited deny is owned by the parent and must not
+/// be trusted for a child subtree), appends an explicit DENY of
+/// write/delete/child-delete for the sandbox SID, and writes the DACL back
+/// protected. Idempotent via the grants cache keyed by `cache_key_suffix`.
+pub(crate) fn deny_write_dir_access(
+    path: &str,
+    sid: *mut c_void,
+    cache_key_suffix: &str,
+) -> Result<(), String> {
+    let canon = std::path::Path::new(path)
+        .canonicalize()
+        .map_err(|e| ierr!("路径不存在 {}: {}", "Path does not exist {}: {}", path, e))?;
+    let canon_s = canon.to_string_lossy().into_owned();
+    let cache_key = format!("{cache_key_suffix}:deny:{}", canon_s);
+    {
+        let cache = grants_cache().lock().unwrap();
+        if cache.contains(&cache_key) {
+            return Ok(());
+        }
+    }
+    let path_w = wide(&canon_s);
+
+    let mut dacl: *mut c_void = std::ptr::null_mut();
+    let mut sd: *mut c_void = std::ptr::null_mut();
+    let rc = unsafe {
+        GetNamedSecurityInfoW(
+            path_w.as_ptr(),
+            SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut dacl,
+            std::ptr::null_mut(),
+            &mut sd,
+        )
+    };
+    if rc != ERROR_SUCCESS {
+        return Err(ierr!(
+            "GetNamedSecurityInfoW({}) 失败: {}",
+            "GetNamedSecurityInfoW({}) failed: {}",
+            canon_s,
+            rc
+        ));
+    }
+
+    // Freeze inheritance first (same three-step rationale as protect_git_dir_ro):
+    // inherited ACEs are parent-owned; the explicit DENY must land on a frozen
+    // DACL so it cannot be weakened by parent-level changes.
+    const PROTECTED_DACL_SECURITY_INFORMATION: u32 = 0x8000_0000;
+    let freeze_rc = unsafe {
+        SetNamedSecurityInfoW(
+            path_w.as_ptr(),
+            SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            dacl,
+            std::ptr::null_mut(),
+        )
+    };
+    if !sd.is_null() {
+        unsafe { LocalFree(sd) };
+    }
+    if freeze_rc != ERROR_SUCCESS {
+        return Err(ierr!(
+            "冻结继承({}) 失败: rc={}",
+            "Freezing inheritance({}) failed: rc={}",
+            canon_s,
+            freeze_rc
+        ));
+    }
+
+    // Re-read the frozen DACL (now all-explicit), append the DENY entry.
+    let mut dacl2: *mut c_void = std::ptr::null_mut();
+    let mut sd2: *mut c_void = std::ptr::null_mut();
+    let reread_rc = unsafe {
+        GetNamedSecurityInfoW(
+            path_w.as_ptr(),
+            SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            &mut dacl2,
+            std::ptr::null_mut(),
+            &mut sd2,
+        )
+    };
+    if reread_rc != ERROR_SUCCESS {
+        return Err(ierr!(
+            "重读冻结后 DACL({}) 失败: rc={}",
+            "Re-reading frozen DACL({}) failed: rc={}",
+            canon_s,
+            reread_rc
+        ));
+    }
+    const DENY_ACCESS: i32 = 3;
+    let deny = ExplicitAccessW {
+        grf_access_permissions: FILE_GENERIC_WRITE | DELETE | FILE_DELETE_CHILD,
+        grf_access_mode: DENY_ACCESS,
+        grf_inheritance: SUB_CONTAINERS_AND_OBJECTS_INHERIT,
+        trustee: TrusteeW {
+            p_multiple_trustee: std::ptr::null_mut(),
+            multiple_trustee_operation: 0,
+            trustee_form: TRUSTEE_IS_SID,
+            trustee_type: TRUSTEE_IS_UNKNOWN,
+            ptstr_name: sid as *mut u16,
+        },
+    };
+    let mut new_dacl: *mut c_void = std::ptr::null_mut();
+    let rc2 = unsafe { SetEntriesInAclW(1, &deny, dacl2, &mut new_dacl) };
+    if !sd2.is_null() {
+        unsafe { LocalFree(sd2) };
+    }
+    if rc2 != ERROR_SUCCESS || new_dacl.is_null() {
+        return Err(ierr!(
+            "SetEntriesInAclW(DENY {}) 失败: rc={}",
+            "SetEntriesInAclW(DENY {}) failed: rc={}",
+            canon_s,
+            rc2
+        ));
+    }
+    let rc3 = unsafe {
+        SetNamedSecurityInfoW(
+            path_w.as_ptr(),
+            SE_FILE_OBJECT,
+            DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            new_dacl,
+            std::ptr::null_mut(),
+        )
+    };
+    if !new_dacl.is_null() {
+        unsafe { LocalFree(new_dacl) };
+    }
+    if rc3 != ERROR_SUCCESS {
+        return Err(ierr!(
+            "SetNamedSecurityInfoW({}) 失败: {}",
+            "SetNamedSecurityInfoW({}) failed: {}",
+            canon_s,
+            rc3
+        ));
     }
     grants_cache().lock().unwrap().insert(cache_key);
     Ok(())

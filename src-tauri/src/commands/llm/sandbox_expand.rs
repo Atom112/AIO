@@ -184,15 +184,22 @@ pub(crate) fn merge_rx_dirs(config_dirs: &[String], session_dirs: &[String]) -> 
     out
 }
 
-/// AppContainer R+X dir list for spawning: the configured toolchain dirs plus
+/// Windows-sandbox R+X dir list for spawning: the configured toolchain dirs plus
 /// the process-lifetime session grants (from earlier expansion approvals).
 /// None when the sandbox is disabled — the caller passes it as `ac_dirs`.
+/// (AppContainer consumes the dirs; restrictedToken ignores them for READS —
+/// the real user identity already sees everything — but the list still gates
+/// the AC path when that mode is active.)
 #[cfg(windows)]
 pub(crate) fn appcontainer_dirs_with_session_grants(app: &AppHandle) -> Option<Vec<String>> {
     let cfg = crate::core::config::load_app_config(app).unwrap_or_default();
     if cfg.sandbox_windows == "appcontainer" {
         let session = crate::utils::sandbox::session_rx_grants();
         Some(merge_rx_dirs(&cfg.sandbox_windows_toolchain_dirs, &session))
+    } else if cfg.sandbox_windows == "restrictedToken" {
+        // restrictedToken: the dir list is not needed for reads (real-user identity),
+        // but spawn_in_restricted_token takes the same "sandbox is enabled" marker.
+        Some(Vec::new())
     } else {
         None
     }

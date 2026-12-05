@@ -464,6 +464,8 @@ pub(crate) mod host_proxy;
 #[cfg(windows)]
 pub(crate) mod win_appcontainer;
 #[cfg(windows)]
+pub mod win_restricted_token;
+#[cfg(windows)]
 pub use win_appcontainer::{
     add_session_rx_grant, revoke_project_grants, session_rx_grants, spawn_in_appcontainer,
     terminate, wait_with_timeout,

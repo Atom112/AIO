@@ -636,15 +636,17 @@ pub(crate) async fn execute_builtin_tool(
     // 沙箱模式本身。例外：本机全权（danger）档即用户对无沙箱的显式 opt-in（进入
     // 时有独立红色警告），守卫不适用——「沙箱不可用」正是该档位的语义。
     let sandbox_cfg = crate::core::config::load_app_config(app).unwrap_or_default();
-    let windows_sandbox_disabled = cfg!(windows) && sandbox_cfg.sandbox_windows != "appcontainer";
+    let windows_sandbox_disabled = cfg!(windows)
+        && sandbox_cfg.sandbox_windows != "appcontainer"
+        && sandbox_cfg.sandbox_windows != "restrictedToken";
     if tool_name == tool_names::EXECUTE_COMMAND
         && matches!(agent_mode, AgentMode::Auto)
         && (!crate::utils::sandbox::sandbox_available() || windows_sandbox_disabled)
         && sandbox_cfg.sandbox_required
     {
         return Err(ierr!(
-            "沙箱不可用，已拒绝执行命令（fail-closed）。请安装 bubblewrap（Linux）或确认 sandbox-exec 存在（macOS）；Windows 下需将 sandboxWindows 设为 appcontainer；或显式将 sandboxRequired 设为 false 回退无沙箱执行（不推荐）。",
-            "Sandbox unavailable; command execution refused (fail-closed). Install bubblewrap (Linux) or verify sandbox-exec exists (macOS); on Windows set sandboxWindows to appcontainer; or explicitly set sandboxRequired to false to fall back to unsandboxed execution (not recommended)."
+            "沙箱不可用，已拒绝执行命令（fail-closed）。请安装 bubblewrap（Linux）或确认 sandbox-exec 存在（macOS）；Windows 下需将 sandboxWindows 设为 appcontainer 或 restrictedToken；或显式将 sandboxRequired 设为 false 回退无沙箱执行（不推荐）。",
+            "Sandbox unavailable; command execution refused (fail-closed). Install bubblewrap (Linux) or verify sandbox-exec exists (macOS); on Windows set sandboxWindows to appcontainer or restrictedToken; or explicitly set sandboxRequired to false to fall back to unsandboxed execution (not recommended)."
         ));
     }
 

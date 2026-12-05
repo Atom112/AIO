@@ -183,8 +183,13 @@ pub struct AppConfig {
     /// (fail-closed, default true). false = fall back to unsandboxed execution (legacy behavior, not recommended).
     #[serde(default = "default_true", rename = "sandboxRequired")]
     pub sandbox_required: bool,
-    /// Windows command sandbox mode: "appcontainer" (default: OS-level file-write control + network blocked by default)
-    /// or "off" (Job Object lifetime limits only, legacy behavior).
+    /// Windows command sandbox mode:
+    /// - "appcontainer" (default): OS-level file-write control + network blocked by default;
+    ///   locks READS to the synthetic token (kills msys-git / node main-entry startup).
+    /// - "restrictedToken": Codex-style write-restricted token — reads keep the real user
+    ///   identity (git/npm/node fully usable), writes pass an AND-gate scoped to the
+    ///   project's synthetic SID. Strong toolchain compatibility, weaker read isolation.
+    /// - "off": Job Object lifetime limits only (legacy behavior).
     #[serde(default = "default_sandbox_windows", rename = "sandboxWindows")]
     pub sandbox_windows: String,
     /// Toolchain directories granted extra R+X under the Windows AppContainer (e.g. cargo/scoop install dirs;

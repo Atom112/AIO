@@ -1252,6 +1252,21 @@ pub fn execute_command(
     // network blocked by default; any failure fails closed with an error.
     #[cfg(windows)]
     if let Some(dirs) = ac_dirs {
+        // Mode dispatch: restrictedToken keeps real-user reads (toolchains work)
+        // with an AND-gate on writes; appcontainer locks reads too (default).
+        // The caller (llm mod) guarantees ac_dirs is Some only when one of the
+        // two sandbox modes is active; the mode string decides the path here.
+        let mode = crate::core::config::current_sandbox_windows_mode();
+        if mode == "restrictedToken" {
+            return execute_command_in_restricted_token(
+                command,
+                project_root,
+                timeout,
+                allow_network,
+                protect_git_ro,
+                cancel,
+            );
+        }
         // The forwarded interpreter's tree needs R+X inside the AC (its directory
         // usually has no ALL APPLICATION PACKAGES ACE, e.g. D:\Anaconda3). Granted
         // best-effort: a system location (C:\Windows py.exe) may deny the ACL write
@@ -1680,6 +1695,35 @@ fn execute_command_in_appcontainer(
         timeout,
         stdout,
         stderr,
+    )
+}
+
+/// Windows write-restricted-token sandbox executor (sandboxWindows=restrictedToken).
+///
+/// **Currently fails closed.** Empirically (Windows 11 26100, standard user):
+/// CreateRestrictedToken with LUA_TOKEN does NOT enforce the write AND-gate for
+/// child processes — the restricted list must contain the logon-session SID for
+/// the spawn CWD check to pass, and that same logon SID then satisfies the
+/// write gate on user-owned paths (the escape test wrote to %TEMP%
+/// deterministically; see win_restricted_token tests history). This matches why
+/// Codex shipped a *dedicated user* as the token principal rather than a
+/// same-user restricted token. Until AIO grows that dedicated-user
+/// architecture (one-time admin setup), this mode refuses to run anything —
+/// fail-closed, never an unenforced boundary. The spawn/token infrastructure
+/// stays for the day that architecture lands; see win_restricted_token.rs.
+#[cfg(windows)]
+fn execute_command_in_restricted_token(
+    _command: &str,
+    _project_root: &str,
+    _timeout: u64,
+    _allow_network: bool,
+    _protect_git_ro: bool,
+    _cancel: Option<tokio_util::sync::CancellationToken>,
+) -> ToolResult {
+    tool_err(
+        "受限令牌沙箱当前不可用（fail-closed）：Windows 标准用户的 CreateRestrictedToken+LUA_TOKEN \
+         组合经实测无法强制写边界（登录 SID 同时满足 spawn 与写检查，项目外写逃逸）。完整形态需要 \
+         Codex 式专用沙箱用户（一次性管理员安装）。请将 sandboxWindows 改回 appcontainer 或 off。",
     )
 }
 

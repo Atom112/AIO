@@ -1001,6 +1001,25 @@ pub(crate) async fn execute_builtin_tool(
                 ),
             );
         }
+        // Node 主入口根 realpath 拒绝的引导文案：npm/npx/`node script.js` 一族的
+        // CJS 加载器会对入口祖先路径（含卷根）做 realpath/lstat，AppContainer 拒
+        // 绝卷根 → EPERM。这一类在沙箱内不可修复（授权任何目录都到不了 C:\ 根
+        // 的 ACL），不提示的话模型会反复枚举调用姿势烧掉几十轮工具调用（实测：
+        // 测试智能体为此消耗了整个回合）。指明替代路径让模型第一次失败即绕路。
+        // 字符串级启发，仅指导不构成安全决策（与上面 .git 提示同层）。
+        #[cfg(windows)]
+        if result.is_error && sandboxed {
+            let err_text = round_artifacts::tool_result_text(&result);
+            if shell_tools::is_sandbox_root_realpath_denied(&err_text) {
+                sandbox_expand::annotate_result(
+                    &mut result,
+                    &ierr!(
+                        "[沙箱限制] Node 以脚本文件为主入口（npm/npx 及 `node 脚本.js`）时，其模块加载器需对卷根（如 C:\\）做 realpath，沙箱拒绝该访问，此调用方式在沙箱内不可用。替代：`node -e \"...\"`（无主入口，实测可用）；依赖 node_modules 三方包的构建/开发服务器（vite/webpack 等）请让用户在宿主（本机全权）模式运行",
+                        "[sandbox limit] Node with a script-file main entry (npm/npx, `node script.js`) needs to realpath the volume root (e.g. C:\\), which the sandbox denies — this invocation shape is unusable inside the sandbox. Alternative: `node -e \"...\"` (no main entry, verified working); builds/dev-servers needing node_modules packages (vite/webpack) should be run by the user in host (machine-full-trust) mode"
+                    ),
+                );
+            }
+        }
         // SEC-09: a successful command may have modified project files outside the
         // hashline protocol. Mark files changed during its window so the next agent
         // write to them is forced through the cross-writer gate (re-read first) —

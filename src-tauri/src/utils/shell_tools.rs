@@ -836,6 +836,23 @@ pub(crate) fn is_sandbox_access_denied(result_text: &str) -> bool {
     result_text.contains("Access is denied")
         || result_text.contains("拒绝访问")
         || result_text.contains("Access to the path is denied")
+        // Node-family EPERM: the CJS loader realpath/lstats the entry's ancestors
+        // (npm/npx bootstraps, `node script.js` main entries) and the AppContainer
+        // denies the volume root — surfacing as EPERM with lstat/realpath of a
+        // drive root. Without this arm the expansion/hint machinery never fires
+        // for node-based toolchains (the model then burns turns re-trying).
+        || is_sandbox_root_realpath_denied(result_text)
+}
+
+/// Node EPERM-on-drive-root signature: `EPERM: operation not permitted, lstat 'C:\'`
+/// (also realpath). The path inside the quotes must be a bare drive root — an
+/// EPERM on a project file is a different failure (write target) and must NOT
+/// match the root-loader class.
+pub(crate) fn is_sandbox_root_realpath_denied(result_text: &str) -> bool {
+    result_text.contains("EPERM: operation not permitted")
+        && result_text.lines().any(|line| {
+            (line.contains("lstat") || line.contains("realpath")) && line.contains(":\\'")
+        })
 }
 
 /// Whether a command result text says the command was NOT FOUND (as opposed to
@@ -2112,6 +2129,48 @@ mod tests {
     }
 
     // ====== console output decoding (harness round 3, hidden P0) ======
+
+    /// Root-realpath denial signature: node-family loader EPERM on a drive root
+    /// (npm/npx/`node script.js` main entries) must match; look-alike failures
+    /// on project files or ENOENT must not (they are different remediation
+    /// classes — write-target denial / missing file).
+    #[test]
+    fn sandbox_root_realpath_denied_signature() {
+        assert!(
+            is_sandbox_root_realpath_denied("EPERM: operation not permitted, lstat 'C:\\'"),
+            "npm/npx 主入口根 lstat 应命中"
+        );
+        assert!(
+            is_sandbox_root_realpath_denied(
+                "Error: EPERM: operation not permitted, realpath 'D:\\'"
+            ),
+            "realpath 变体应命中"
+        );
+        assert!(
+            is_sandbox_root_realpath_denied(
+                "node:internal/modules/cjs/loader:1149\nError: EPERM: operation not permitted, lstat 'C:\\'"
+            ),
+            "多行堆栈应命中"
+        );
+        assert!(
+            !is_sandbox_root_realpath_denied(
+                "EPERM: operation not permitted, lstat 'C:\\Users\\x\\a.txt'"
+            ),
+            "项目文件 EPERM 是写目标类，不应命中"
+        );
+        assert!(
+            !is_sandbox_root_realpath_denied("EPERM: operation not permitted, unlink 'C:\\p\\a'"),
+            "非 lstat/realpath 的 EPERM 不应命中"
+        );
+        assert!(
+            !is_sandbox_root_realpath_denied("ENOENT: no such file or directory, lstat 'Q:\\'"),
+            "ENOENT 不是拒绝类"
+        );
+        assert!(
+            is_sandbox_access_denied("EPERM: operation not permitted, lstat 'C:\\'"),
+            "根 realpath 拒绝应计入 access-denied 大类（扩权/提示机制由此触发）"
+        );
+    }
 
     /// UTF-8 output passes through untouched; invalid-UTF-8 GBK bytes decode to
     /// readable Chinese via the ANSI code page (zh-CN CP936) — the case that

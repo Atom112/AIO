@@ -231,13 +231,15 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
 
         <span
           class="flex items-center justify-center w-5 h-5 rounded shrink-0"
+          classList={{ 'agent-step-icon-running': isRunning() }}
           style={{
             background: profileStyle().bgColor,
             border: `1px solid ${profileStyle().borderColor}`,
             color: profileStyle().color,
+            '--step-icon-color': profileStyle().color,
           }}
         >
-          <Icon name={profileStyle().icon} size={12} classList={{ 'animate-spin': isRunning() }} />
+          <Icon name={profileStyle().icon} size={12} />
         </span>
         <span
           class="text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0"

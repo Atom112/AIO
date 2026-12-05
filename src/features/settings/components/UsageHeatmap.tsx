@@ -282,32 +282,27 @@ const UsageHeatmap: Component<Props> = (props) => {
         </span>
       </div>
 
-      {/* Tooltip - absolutely positioned, follows the hovered cell */}
+      {/* Tooltip - absolutely positioned, follows the hovered cell.
+          Reuses the global .app-tooltip look (TooltipHost palette); the
+          .heatmap-tooltip override re-anchors it inside this container. */}
       <Show when={tooltip()}>
         {(tip) => (
           <div
-            class="absolute z-50 pointer-events-none px-3 py-2 rounded-lg text-xs font-mono"
+            class="app-tooltip heatmap-tooltip"
             style={{
               left: `${tip().x}px`,
               top: `${tip().y}px`,
-              transform: 'translate(-50%, -100%)',
-              background: 'var(--popup-bg)',
-              border: '1px solid var(--border-dim)',
-              color: 'rgba(var(--text-base-rgb),0.85)',
-              'white-space': 'nowrap',
-              'box-shadow': '0 4px 16px rgba(0,0,0,0.4)',
+              'max-width': 'none',
             }}
           >
-            <div style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
+            <div style={{ color: 'color-mix(in srgb, var(--on-primary) 75%, transparent)' }}>
               {formatDateTime(`${tip().date}T00:00:00`, { dateStyle: 'medium' })}
             </div>
             <div>
-              <span style={{ color: 'rgba(var(--text-base-rgb),0.85)' }}>
-                {fmtTokens(tip().tokens)}
-              </span>{' '}
+              <span style={{ color: 'var(--on-primary)' }}>{fmtTokens(tip().tokens)}</span>{' '}
               {t('usage.tokens')}
             </div>
-            <div style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}>
+            <div style={{ color: 'color-mix(in srgb, var(--on-primary) 70%, transparent)' }}>
               {t('usage.requestCount', { count: formatNumber(tip().requests) })}
             </div>
           </div>

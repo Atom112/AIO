@@ -170,7 +170,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                   msg.role === 'assistant'
                     ? 'text-[rgb(var(--text-base-rgb))]'
                     : 'rounded-[10px] rounded-tr-[2px] px-[14px] py-[10px] text-[rgb(var(--text-base-rgb))] transition-[height] duration-200'
-                } ${isActiveRound() && msg.content ? 'message-streaming' : ''}`}
+                }`}
                 style={
                   msg.role === 'assistant'
                     ? {}

@@ -114,40 +114,30 @@ const SubagentMenu: Component<SubagentMenuProps> = (props) => {
                     >
                       <span
                         class="relative flex items-center justify-center w-5 h-5 rounded shrink-0"
+                        classList={{ 'agent-step-icon-running': sub.status === 'running' }}
                         style={{
                           background: ps.bgColor,
                           border: `1px solid ${ps.borderColor}`,
                           color: ps.color,
-                          animation:
-                            sub.status === 'running'
-                              ? 'subagentPulse 1.6s ease-in-out infinite'
-                              : 'none',
+                          '--step-icon-color': ps.color,
                         }}
                       >
                         <Icon name={ps.icon} size={11} />
-                        <Show when={sub.status === 'running'}>
-                          <span class="subagent-work-orbit" style={{ color: ps.color }} />
-                        </Show>
                       </span>
                       <span class="flex items-center justify-center w-3.5 h-3.5 shrink-0">
-                        <Show
-                          when={sub.status === 'running'}
-                          fallback={
-                            <Show
-                              when={sub.status === 'error'}
-                              fallback={
-                                <Icon
-                                  name="check"
-                                  size={12}
-                                  class="text-[rgba(var(--text-base-rgb),0.3)] shrink-0"
-                                />
-                              }
-                            >
-                              <Icon name="x" size={12} class="text-red-400/70 shrink-0" />
-                            </Show>
-                          }
-                        >
-                          <Icon name="spinner" size={12} class="animate-spin shrink-0" />
+                        <Show when={sub.status !== 'running'}>
+                          <Show
+                            when={sub.status === 'error'}
+                            fallback={
+                              <Icon
+                                name="check"
+                                size={12}
+                                class="text-[rgba(var(--text-base-rgb),0.3)] shrink-0"
+                              />
+                            }
+                          >
+                            <Icon name="x" size={12} class="text-red-400/70 shrink-0" />
+                          </Show>
                         </Show>
                       </span>
                       <span class="flex-1 min-w-0 text-left">

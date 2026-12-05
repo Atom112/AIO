@@ -455,21 +455,21 @@ const TopicList: Component<TopicListProps> = (props) => {
                               extra height) so the vertical rail spans the list gaps
                               and connects with the rows above and below. */}
                         {isChild && (
-                          <svg
-                            viewBox={`0 0 22 ${railH()}`}
-                            width="22"
-                            height={railH()}
-                            class="shrink-0 self-start"
-                            style={upExt ? { 'margin-top': `-${upExt}px` } : undefined}
-                            fill="none"
-                            stroke="rgba(var(--text-base-rgb),0.35)"
-                            stroke-width="1.5"
-                            stroke-linecap="round"
-                            aria-hidden="true"
-                          >
-                            <title>{t('chat.branchTopic')}</title>
-                            <path d={connectorPath()} />
-                          </svg>
+                          <span class="shrink-0 self-start" title={t('chat.branchTopic')}>
+                            <svg
+                              viewBox={`0 0 22 ${railH()}`}
+                              width="22"
+                              height={railH()}
+                              style={upExt ? { 'margin-top': `-${upExt}px` } : undefined}
+                              fill="none"
+                              stroke="rgba(var(--text-base-rgb),0.35)"
+                              stroke-width="1.5"
+                              stroke-linecap="round"
+                              aria-hidden="true"
+                            >
+                              <path d={connectorPath()} />
+                            </svg>
+                          </span>
                         )}
                         <Show
                           when={props.editingTopicId === topic.id}

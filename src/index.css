@@ -41,7 +41,6 @@
   --shadow-acrylic: 0 8px 32px rgba(0, 0, 0, 0.25);
 
   /* ── Animations ── */
-  --animate-shimmer: shimmer 2s linear infinite;
   --animate-stream-fade-in: stream-fade-in 0.3s ease-out forwards;
   --animate-fade-in: fade-in 0.2s ease-out forwards;
   --animate-message-out: message-out 0.25s ease-in forwards;
@@ -50,10 +49,7 @@
   --animate-modal-overlay-in: modalOverlayIn 0.2s ease forwards;
   --animate-message-in: message-in 0.4s ease-out forwards;
   --animate-row-in: rowIn 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-  --animate-think-icon-pulse: thinkIconPulse 2s ease-in-out infinite;
-  --animate-think-icon-spin: thinkIconSpin 2.4s linear infinite;
-  --animate-agent-process-pulse: agentProcessIconPulse 2s ease-in-out infinite;
-  --animate-agent-process-spin: agentProcessIconSpin 2.4s linear infinite;
+  --animate-shortcut-recording-pulse: shortcutRecordingPulse 1.2s ease-in-out infinite;
   --animate-expand-width: expand-width 0.35s ease-out backwards;
   --animate-step-card-pulse: stepCardPulse 2s ease-in-out infinite;
   --animate-tool-approval-in: toolApprovalIn 0.2s ease-out;
@@ -291,15 +287,6 @@
   }
 }
 
-@keyframes shimmer {
-  0% {
-    background-position: -200% 0;
-  }
-  100% {
-    background-position: 200% 0;
-  }
-}
-
 @keyframes stream-fade-in {
   0% {
     opacity: 0.6;
@@ -420,47 +407,6 @@
   }
 }
 
-/* ── Subagent work-state: a dot orbits the profile chip while running ── */
-@keyframes subagentOrbit {
-  from {
-    transform: rotate(0deg) translateX(9px) rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg) translateX(9px) rotate(-360deg);
-  }
-}
-
-@keyframes subagentPulse {
-  0%,
-  100% {
-    opacity: 1;
-    box-shadow: 0 0 0 0 rgba(var(--text-base-rgb), 0.18);
-  }
-  50% {
-    opacity: 0.75;
-    box-shadow: 0 0 0 3px rgba(var(--text-base-rgb), 0);
-  }
-}
-
-.subagent-work-orbit {
-  position: absolute;
-  inset: -3px;
-  border-radius: 50%;
-  pointer-events: none;
-}
-.subagent-work-orbit::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 3.5px;
-  height: 3.5px;
-  margin: -1.75px 0 0 -1.75px;
-  border-radius: 50%;
-  background: currentColor;
-  animation: subagentOrbit 1.6s linear infinite;
-}
-
 /* ── Row entrance ── */
 @keyframes rowIn {
   from {
@@ -490,44 +436,29 @@
   animation: fadeOnly 0.25s ease-out backwards;
 }
 
-/* ── Thinking icon ── */
-@keyframes thinkIconPulse {
+/* ── Agent Process icon ──
+   Running-step icon box: breathing halo glow. The glyph itself stays still —
+   spinning/orbiting non-circular glyphs (wrench, brain, profile icons) looked
+   wrong, so motion lives on the box shadow, not the glyph. Only blur and alpha
+   animate; spread stays 0 throughout (a non-zero spread paints a hard ring at
+   the border edge that pulses in and out, reading as a flickering border);
+   the box/chip itself carries no animated border.
+   Glow color follows --step-icon-color: the subagent role color when the
+   element provides one, else the theme primary. */
+@keyframes agentStepIconGlow {
   0%,
   100% {
-    opacity: 0.7;
+    box-shadow: 0 0 3px 0 color-mix(in srgb, var(--step-icon-color) 35%, transparent);
   }
   50% {
-    opacity: 1;
+    box-shadow: 0 0 9px 0 color-mix(in srgb, var(--step-icon-color) 70%, transparent);
   }
 }
 
-@keyframes thinkIconSpin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-/* ── Agent Process icon ── */
-@keyframes agentProcessIconPulse {
-  0%,
-  100% {
-    opacity: 0.7;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-@keyframes agentProcessIconSpin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
+.agent-step-icon-running {
+  /* Fallback for callers that do not set --step-icon-color (theme primary). */
+  --step-icon-color: rgba(var(--primary-rgb), 0.8);
+  animation: agentStepIconGlow 2s ease-in-out infinite;
 }
 
 /* ── Step card ── */
@@ -1459,32 +1390,6 @@ input[type='number']::-webkit-inner-spin-button {
 }
 
 /* ══════════════════════════════════════════════
-   Message streaming animation
-   ══════════════════════════════════════════════ */
-
-.message-streaming::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(
-    105deg,
-    transparent 40%,
-    rgba(var(--text-base-rgb), 0.03) 50%,
-    transparent 60%
-  );
-  background-size: 200% 100%;
-  animation: shimmer 2s ease-in-out infinite;
-  pointer-events: none;
-  z-index: 0;
-}
-
-.message-streaming > * {
-  position: relative;
-  z-index: 1;
-}
-
-/* ══════════════════════════════════════════════
    Slash command menu scrollbar
    ══════════════════════════════════════════════ */
 
@@ -1697,4 +1602,14 @@ input[type='number']::-webkit-inner-spin-button {
     opacity: 1;
     transform: translateX(-50%) translateY(0) scale(1);
   }
+}
+
+/* UsageHeatmap cell popup: reuses the global tooltip look but stays inside the
+   heatmap container and follows the hovered cell (not the shared host). */
+.heatmap-tooltip {
+  position: absolute;
+  left: auto;
+  top: auto;
+  transform: translate(-50%, -100%);
+  animation: none;
 }

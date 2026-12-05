@@ -175,12 +175,10 @@ function stepToolLabel(step: AgentStep): string {
 }
 
 function stepStatusIcon(step: AgentStep): IconName | null {
-  if (step.type === 'subagent')
-    return step.status === 'running' ? 'spinner' : step.status === 'error' ? 'x' : 'check';
-  if (step.type !== 'tool_call') return null;
-  if (step.status === 'running') return 'spinner';
+  if (step.status === 'running') return null; // running state is the glowing icon box
   if (step.status === 'error') return 'x';
-  return 'check';
+  if (step.type === 'subagent' || step.type === 'tool_call') return 'check';
+  return null;
 }
 
 // ---- Single step card component ----
@@ -322,23 +320,24 @@ const StepCard: Component<{
           }}
           disabled={props.step.status === 'running' && props.step.type !== 'subagent'}
         >
-          <span class="flex items-center justify-center w-4 h-4 rounded bg-[rgba(var(--overlay-rgb),0.05)] shrink-0">
-            <Icon
-              name={cfg().icon}
-              size={12}
-              class="w-3 h-3"
-              classList={{
-                // Tailwind v4 theme utility (index.css --animate-agent-process-spin +
-                // agentProcessIconSpin keyframes); the old 'is-spinning' class had no CSS
-                // definition anywhere, so the running step icon never animated.
-                'animate-agent-process-spin': props.step.status === 'running',
-              }}
-              style={
-                props.step.type === 'subagent'
-                  ? { color: getSubagentProfileStyle(props.step.subagentProfile).color }
-                  : undefined
-              }
-            />
+          <span
+            class="flex items-center justify-center w-4 h-4 rounded bg-[rgba(var(--overlay-rgb),0.05)] shrink-0"
+            classList={{
+              // Running step: the glyph stays still; the icon box has a breathing
+              // halo glow (agentStepIconGlow, blur+alpha only — no animated border).
+              // Spinning/orbiting non-circular glyphs (wrench, brain) looked wrong,
+              // so motion lives on the box, not the glyph.
+              'agent-step-icon-running': props.step.status === 'running',
+            }}
+            style={
+              props.step.type === 'subagent'
+                ? {
+                    '--step-icon-color': getSubagentProfileStyle(props.step.subagentProfile).color,
+                  }
+                : undefined
+            }
+          >
+            <Icon name={cfg().icon} size={12} class="w-3 h-3" />
           </span>
           <span class="font-medium flex-none">{stepTypeLabel(props.step.type)}</span>
           {props.step.type === 'tool_call' && (
@@ -369,11 +368,7 @@ const StepCard: Component<{
           {(props.step.type === 'tool_call' || props.step.type === 'subagent') &&
             stepStatusIcon(props.step) && (
               <span class="flex items-center justify-center shrink-0">
-                <Icon
-                  name={stepStatusIcon(props.step)!}
-                  size={10}
-                  classList={{ 'animate-spin': props.step.status === 'running' }}
-                />
+                <Icon name={stepStatusIcon(props.step)!} size={10} />
               </span>
             )}
           {durationMs() !== undefined && (

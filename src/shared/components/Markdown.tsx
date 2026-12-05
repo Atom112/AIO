@@ -2,7 +2,15 @@ import { marked, Tokens } from 'marked';
 import { markedHighlight } from 'marked-highlight';
 import DOMPurify from 'dompurify';
 import { convertFileSrc } from '@tauri-apps/api/core';
-import { createMemo, Component, Index, Show, createEffect, onCleanup } from 'solid-js';
+import {
+  createMemo,
+  createSignal,
+  Component,
+  Index,
+  Show,
+  createEffect,
+  onCleanup,
+} from 'solid-js';
 import hljs from 'highlight.js';
 import ThinkBlock from './ThinkBlock';
 import { t } from '../../core/i18n';
@@ -426,13 +434,17 @@ const parseSegments = (text: string): Segment[] => {
 const RENDER_CACHE_MAX = 64;
 const renderCache = new Map<string, string>();
 
-const renderMarkdownHtml = (raw: string): string => {
+/** Parse raw markdown to sanitized HTML. `cache=false` skips the LRU (transient
+ * streaming snapshots would evict final segments on every throttled tick). */
+const renderMarkdownHtml = (raw: string, cache = true): string => {
   if (!raw.trim()) return '';
-  const cached = renderCache.get(raw);
-  if (cached !== undefined) {
-    renderCache.delete(raw);
-    renderCache.set(raw, cached);
-    return cached;
+  if (cache) {
+    const cached = renderCache.get(raw);
+    if (cached !== undefined) {
+      renderCache.delete(raw);
+      renderCache.set(raw, cached);
+      return cached;
+    }
   }
   const parsed = marked.parse(raw) as string;
   // Rounded, horizontally scrollable frame: the table itself stays a real
@@ -488,11 +500,13 @@ const renderMarkdownHtml = (raw: string): string => {
     ],
     USE_PROFILES: { html: true, svg: true },
   });
-  if (renderCache.size >= RENDER_CACHE_MAX) {
-    const oldest = renderCache.keys().next().value;
-    if (oldest !== undefined) renderCache.delete(oldest);
+  if (cache) {
+    if (renderCache.size >= RENDER_CACHE_MAX) {
+      const oldest = renderCache.keys().next().value;
+      if (oldest !== undefined) renderCache.delete(oldest);
+    }
+    renderCache.set(raw, out);
   }
-  renderCache.set(raw, out);
   return out;
 };
 
@@ -500,11 +514,15 @@ interface MarkdownProps {
   content: string;
   /**
    * True while the parent message is still being streamed. The growing trailing
-   * markdown segment renders as escaped plain text (one full parse when the stream
-   * ends) instead of re-running marked+hljs+DOMPurify on every ~80ms flush.
+   * markdown segment re-renders on a throttled cadence (STREAMING_RENDER_MS)
+   * instead of once per ~80ms store flush, so `#`/`*` markers format live
+   * without re-running marked+hljs+DOMPurify on every token.
    */
   isStreaming?: boolean;
 }
+
+/** Throttle window for re-parsing the growing streaming tail. */
+const STREAMING_RENDER_MS = 200;
 
 /**
  * Markdown rendering component (with think blocks)
@@ -516,13 +534,43 @@ const Markdown: Component<MarkdownProps> = (props) => {
   let rootRef: HTMLDivElement | undefined;
   let mermaidTimer: number | undefined;
 
+  // Live-render the streaming tail on a throttled cadence. Batching state appends
+  // to `content` every ~80ms (FLUSH_MS); parsing at that rate is wasteful, while
+  // deferring the whole parse to stream end (the old plain-text tail) showed raw
+  // `#`/`*` markers until the turn finished. The throttle clock samples the tail
+  // content every STREAMING_RENDER_MS and re-renders only when it changed; the
+  // last sample always lands (flushTail is also called on cleanup), so the final
+  // render is never dropped even if the stream ends between ticks.
+  const [tailTick, setTailTick] = createSignal('');
+  let tailTimer: number | undefined;
+  const flushTail = () => {
+    tailTimer = undefined;
+    const segs = segments();
+    if (segs.length === 0) return;
+    const tail = segs[segs.length - 1];
+    if (tail.type === 'markdown') setTailTick(tail.content);
+  };
+  createEffect(() => {
+    if (!props.isStreaming) return;
+    void segments();
+    if (tailTimer === undefined) {
+      tailTimer = window.setTimeout(flushTail, STREAMING_RENDER_MS);
+      onCleanup(() => {
+        if (tailTimer !== undefined) {
+          window.clearTimeout(tailTimer);
+          flushTail();
+        }
+      });
+    }
+  });
+  onCleanup(() => {
+    if (tailTimer !== undefined) window.clearTimeout(tailTimer);
+  });
+
   // Streaming markdown tail: while the message streams, only the LAST segment can
   // still be growing (parseSegments appends in order; earlier segments are final).
-  // That one trailing markdown segment renders as escaped plain text — the same
-  // shape the think-block streaming path uses — so the expensive
-  // marked+hljs+DOMPurify pass runs exactly once per segment per message (when the
-  // stream ends), not once per flush. Solid text nodes are escaped. A trailing
-  // unclosed think block takes over the tail (no trailing markdown segment exists),
+  // That tail renders from the throttled snapshot; a trailing unclosed think block
+  // takes over the tail (no trailing markdown segment exists in that case).
   const isStreamingMarkdownTail = (index: number) =>
     !!props.isStreaming && index === segments().length - 1;
 
@@ -645,7 +693,8 @@ const Markdown: Component<MarkdownProps> = (props) => {
                   </>
                 }
               >
-                <div class="markdown-segment whitespace-pre-wrap break-words">{seg().content}</div>
+                {/* eslint-disable-next-line solid/no-innerhtml -- renderMarkdownHtml sanitizes content */}
+                <div class="markdown-segment" innerHTML={renderMarkdownHtml(tailTick(), false)} />
               </Show>
             }
           >

@@ -1452,6 +1452,18 @@ pub fn terminate(child: &AcChild) {
 mod tests {
     use super::*;
 
+    /// Whether a resolved git executable belongs to the msys/cygwin family
+    /// (Git-for-Windows layout: cmd/git.exe wrapper + ucrt64/mingw64 runtime).
+    /// Those builds initialize msys-2.0.dll, which enumerates volume roots for
+    /// POSIX path translation — ungrantable and fatal inside an AppContainer.
+    fn msys_family(git_exe: &str) -> bool {
+        let p = git_exe.to_ascii_lowercase();
+        p.contains("\\scoop\\")
+            || p.contains("\\ucrt64\\")
+            || p.contains("\\mingw64\\")
+            || p.contains("\\git\\")
+    }
+
     /// Run a real command in the AppContainer and collect output (local Windows integration check).
     fn run_ac(
         cmd: &str,
@@ -1625,13 +1637,45 @@ mod tests {
             );
             let profile_name = profile_name_for_root(&canon_s);
             let sid = ensure_profile_sid(&profile_name).expect("profile sid");
+            // 授权面必须复刻生产 sandbox_command_dirs 的 scoop 布局跟随：scoop 的
+            // shims\git.exe 是垫片，真链是 shims → apps\git\current\cmd\git.exe（壳）
+            // → ucrt64\libexec\git-core（exec-path）。只授 shims 目录时垫片能在 AC 内
+            // 启动，但它 CreateProcess 壳层被拒且**静默**退出（code 1、零输出——
+            // 即本测试曾经的假阳性失败形态）；生产对 shims 父级追加 apps 树授权，
+            // 这里等价复刻，另显式补 versioned 树（current 是 junction，DACL 写在
+            // junction 自身上不随遍历传播到目标）。
             let git_dir = git_exe.parent().unwrap().to_string_lossy().into_owned();
-            let grant = grant_dir_access(
-                &git_dir,
-                sid,
-                FILE_GENERIC_READ | FILE_GENERIC_EXECUTE,
-                "gitro-e2e",
-            );
+            let mut grant_dirs = vec![git_dir.clone()];
+            if std::path::Path::new(&git_dir)
+                .file_name()
+                .is_some_and(|n| n.eq_ignore_ascii_case("shims"))
+            {
+                if let Some(scoop_apps) = std::path::Path::new(&git_dir)
+                    .parent()
+                    .map(|p| p.join("apps"))
+                    .filter(|p| p.is_dir())
+                {
+                    grant_dirs.push(scoop_apps.to_string_lossy().into_owned());
+                }
+            }
+            if let Ok(real) = std::fs::canonicalize(&git_dir) {
+                let real = real.to_string_lossy().into_owned();
+                if !grant_dirs.iter().any(|d| d.eq_ignore_ascii_case(&real)) {
+                    grant_dirs.push(real);
+                }
+            }
+            let mut grant = Ok(());
+            for dir in &grant_dirs {
+                grant = grant_dir_access(
+                    dir,
+                    sid,
+                    FILE_GENERIC_READ | FILE_GENERIC_EXECUTE,
+                    "gitro-e2e",
+                );
+                if grant.is_err() {
+                    break;
+                }
+            }
             // Run the leg FIRST, then decide: the profile-SID grant is
             // best-effort (production contract「尽力 R+X 授权」), and the
             // environment may already allow the run through a pre-existing
@@ -1640,28 +1684,37 @@ mod tests {
             // tokens natively carry that SID.
             let git_cmd = format!("\"{}\" log --oneline -1", git_exe.to_string_lossy());
             let (out3, err3, code3) = run_ac_protected(&git_cmd, &project, false, true);
-            if let Err(gerr) = &grant {
-                // Skip ONLY on the true environmental blocker: grant refused
-                // AND the run came back as an ACL-silent denial (no output,
-                // no error text — the signature this test exists to detect).
-                // Reproduced outside the test: `icacls D:\Git\cmd /grant ...`
-                // → Access denied (owner Administrators, no WRITE_DAC for
-                // the medium-IL user; harness-environment-report.md item 2).
-                // A working run (pre-existing ACE) or a loud git failure both
-                // carry real signal and proceed to the hard assertion below;
-                // every other leg (deny-write, allow-read, root-write) stays
-                // hard either way.
-                if code3 != Some(0) && err3.trim().is_empty() && out3.trim().is_empty() {
-                    eprintln!(
-                        "[SKIP appcontainer_git_history_protection] 无法对 git 安装目录 \
-                         {git_dir} 写入 R+X 授权 ({gerr})，且沙箱内运行为静默拒绝 \
-                         (code={code3:?}) — 环境性限制（尽力授权被拒且运行零输出：本机 \
-                         EDR 过滤驱动对安装目录 in-AC 执行的拦截实录见环境报告第 2 项），\
-                         非产品回归；安全软件白名单放行后可复检"
-                    );
-                    let _ = std::fs::remove_dir_all(&project);
-                    return;
-                }
+            // Skip ONLY on true environmental blockers — BOTH manifested as the
+            // same ACL-silent signature (code != 0, zero output, zero stderr):
+            //
+            // 1. Grant refused AND silent: EDR/filter-driver blocks the DACL
+            //    write on install dirs (harness-environment-report.md item 2).
+            //
+            // 2. Grant LANDED but still silent: scoop/msys-family git
+            //    (Git-for-Windows ucrt64) — msys-2.0.dll's CRT init enumerates
+            //    volume/drive roots for POSIX path translation, the AC token
+            //    cannot read them (same root-denial class as node's CJS-loader
+            //    realpath of C:\), and the process aborts with exit 1 and no
+            //    output. Verified by probe: git.exe copied INTO the granted
+            //    project dir still dies silently while whoami.exe (pure Win32)
+            //    runs fine — the block is git's own init, not ACLs we control.
+            //    Volume-root ACEs are not grantable (system-owned, and granting
+            //    them would gut the sandbox), so this class is an environmental
+            //    limit, not a product regression.
+            let silent_denial =
+                code3 != Some(0) && err3.trim().is_empty() && out3.trim().is_empty();
+            if silent_denial && (grant.is_err() || msys_family(git_exe.to_string_lossy().as_ref()))
+            {
+                eprintln!(
+                    "[SKIP appcontainer_git_history_protection] 沙箱内 git 运行为静默拒绝 \
+                     (code={code3:?}, grant={:?}) — 环境性限制：授权被拒（EDR 拦 ACL 写）\
+                     或 msys 系 git 在 CRT 初始化时枚举卷根被拒后静默退出（卷根不可授权，\
+                     同 node 主入口 realpath 类限制），非产品回归；纯 Win32 git 或安全软件\
+                     白名单放行后可复检",
+                    grant.is_ok()
+                );
+                let _ = std::fs::remove_dir_all(&project);
+                return;
             }
             // 本层断言只保证「git 本体在沙箱内可执行」：成功则校验提交内容；失败
             // 必须是 git 自身的报错（stderr 有内容）而非 ACL 层的静默拒绝。EDR 对

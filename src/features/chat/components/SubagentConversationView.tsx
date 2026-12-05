@@ -71,7 +71,7 @@ interface SubagentConversationViewProps {
 }
 
 const SubagentConversationView: Component<SubagentConversationViewProps> = (props) => {
-  const step = createMemo(() => findSubagentStep(props.topic, activeSubagentView()));
+  const step = createMemo(() => findSubagentStep(props.topic, activeSubagentView()?.subagentId));
 
   // Fallback: auto-return to the main conversation when the message is deleted or topic data disappears
   createEffect(() => {

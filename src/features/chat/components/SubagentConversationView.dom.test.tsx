@@ -50,9 +50,31 @@ const baseSubStep = {
 
 /** Round-1 steps: one complete round (thinking -> tool -> narration). */
 const round1 = [
-  { id: 'a', type: 'thinking', timestamp: 1, status: 'complete', round: 1, summary: 'Let me read it.' },
-  { id: 'b', type: 'tool_call', timestamp: 2, status: 'complete', round: 1, toolName: 'read_file', summary: '1 | # Playground ...' },
-  { id: 'c', type: 'content', timestamp: 3, status: 'complete', round: 1, summary: '统计与身份回复：14 行。' },
+  {
+    id: 'a',
+    type: 'thinking',
+    timestamp: 1,
+    status: 'complete',
+    round: 1,
+    summary: 'Let me read it.',
+  },
+  {
+    id: 'b',
+    type: 'tool_call',
+    timestamp: 2,
+    status: 'complete',
+    round: 1,
+    toolName: 'read_file',
+    summary: '1 | # Playground ...',
+  },
+  {
+    id: 'c',
+    type: 'content',
+    timestamp: 3,
+    status: 'complete',
+    round: 1,
+    summary: '统计与身份回复：14 行。',
+  },
 ];
 
 const topicWith = (subSteps: unknown[], status: string): Topic =>
@@ -77,7 +99,7 @@ const mountAndOpen = async (topic: Topic): Promise<HTMLElement> => {
   document.body.appendChild(host);
   const disposers: (() => void)[] = [];
   disposers.push(render(() => SubagentConversationView({ topic }), host));
-  setActiveSubagentView('sub-9');
+  setActiveSubagentView({ assistantId: 'asst-1', topicId: topic.id!, subagentId: 'sub-9' });
   await settle();
   pendingDispose = () => disposers.forEach((d) => d());
   return host;
@@ -96,7 +118,14 @@ describe('SubagentConversationView main-topic parity', () => {
       topicWith(
         [
           ...round1,
-          { id: 'd', type: 'thinking', timestamp: 4, status: 'running', round: 2, summary: 'Round two thinking.' },
+          {
+            id: 'd',
+            type: 'thinking',
+            timestamp: 4,
+            status: 'running',
+            round: 2,
+            summary: 'Round two thinking.',
+          },
         ],
         'running',
       ),
@@ -129,7 +158,9 @@ describe('SubagentConversationView main-topic parity', () => {
   it('has NO avatar and constrains content to the main topic 820px column', async () => {
     const host = await mountAndOpen(topicWith(round1, 'complete'));
     // No avatar: the old 36px profile circles are gone
-    const avatars = [...host.querySelectorAll('div')].filter((d) => /(^|\s)w-9(\s|$)/.test(d.className));
+    const avatars = [...host.querySelectorAll('div')].filter((d) =>
+      /(^|\s)w-9(\s|$)/.test(d.className),
+    );
     expect(avatars.length).toBe(0);
     // Content column: the same max-w-[820px] cap the main topic applies
     const cols = [...host.querySelectorAll('div')].filter((d) =>

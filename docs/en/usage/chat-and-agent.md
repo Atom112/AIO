@@ -143,7 +143,7 @@ Facts are stored in `.aio/memory/memory.sqlite` and relevant facts are auto-inje
 
 AIO includes built-in roles for exploration, implementation, general tasks, architecture, diagnosis, review, documentation, testing, and requirements analysis. Each role has its own system prompt and tool allow/deny list, and cannot create further subagents.
 
-Clicking a subagent card in the timeline (or an entry in the "Subagents" pull-up menu on the status bar) opens a peer tab in the tab strip, titled "topic name-Subagent n" (n is the subagent's ordinal within the topic); clicking the same subagent again never duplicates the tab. Switching topics closes these tabs automatically.
+Clicking a subagent card in the timeline (or an entry in the "Subagents" pull-up menu on the status bar) opens a peer tab in the tab strip, titled "topic name-Subagent n" (n is the subagent's ordinal within the topic); clicking the same subagent again never duplicates the tab. Subagent tabs are fully independent: switching topics or projects never closes them — they disappear only when you close them manually or their topic/subagent data is deleted; clicking a tab switches back to its own topic and shows that subagent's conversation. Tabs survive app restarts (up to 12).
 
 The main Agent has two delegation methods:
 

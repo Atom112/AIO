@@ -23,7 +23,12 @@ import {
   untrack,
 } from 'solid-js';
 import type { AgentStep, ToolCallDisplay } from '../../../core/store/store';
-import { openSubagentViewTab } from '../../../core/store/store';
+import {
+  currentAssistantId,
+  currentTopicId,
+  datas,
+  openSubagentViewTab,
+} from '../../../core/store/store';
 import Icon, { type IconName } from '../../../shared/components/Icon';
 import ToolCallBubble from './ToolCallBubble';
 import Markdown from '../../../shared/components/Markdown';
@@ -312,8 +317,21 @@ const StepCard: Component<{
           class="flex items-center flex-1 min-w-0 gap-1.5 px-2.5 py-1.5 cursor-pointer select-none bg-transparent border-none text-[rgba(var(--text-base-rgb),0.45)] text-[11px] transition-colors duration-200 hover:text-[rgba(var(--text-base-rgb),0.7)]"
           onClick={() => {
             if (props.step.type === 'subagent' && props.subagentInteractive) {
-              // Subagent: the whole card is the entry point; clicking opens its standalone conversation view (inner steps are never expanded)
-              if (props.step.subagentId) openSubagentViewTab(props.step.subagentId);
+              // Subagent: the whole card is the entry point; clicking opens its
+              // standalone conversation view (inner steps are never expanded).
+              // The step lives in the current topic's timeline, so the tab
+              // identity resolves from the live store context.
+              const assistantId = currentAssistantId();
+              const topicId = currentTopicId();
+              if (assistantId && topicId && props.step.subagentId) {
+                const asst = datas.assistants.find((a) => a.id === assistantId);
+                openSubagentViewTab({
+                  assistantId,
+                  projectId: asst?.projectId,
+                  topicId,
+                  subagentId: props.step.subagentId,
+                });
+              }
             } else {
               props.onToggle();
             }

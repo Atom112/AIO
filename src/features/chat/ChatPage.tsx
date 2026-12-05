@@ -78,7 +78,6 @@ import {
   getLastAgentProjectId,
   initMcpServers,
   activeSubagentView,
-  closeAllSubagentViewTabs,
   // CHAT-12: stream signals now live in core/store/stream.ts (module-level singletons)
   isThinking,
   setIsThinking,
@@ -319,6 +318,19 @@ const ChatPage: Component = () => {
     const asst = currentAssistant();
     if (!asst) return null;
     return asst.topics.find((t: Topic) => t.id === currentTopicId()) || asst.topics[0] || null;
+  };
+
+  /**
+   * Topic of the active subagent tab, resolved from the store (independent of
+   * the current topic context). Clicking a subagent tab switches the context,
+   * but this keeps the view correct even while that switch is in flight.
+   * @returns Topic | null
+   */
+  const activeSubagentTopic = () => {
+    const tab = activeSubagentView();
+    if (!tab) return null;
+    const asst = datas.assistants.find((a) => a.id === tab.assistantId);
+    return asst?.topics.find((t: Topic) => t.id === tab.topicId) ?? null;
   };
 
   /** Enter the welcome/new-topic view without persisting an empty topic. */
@@ -873,19 +885,9 @@ const ChatPage: Component = () => {
     }
   });
 
-  // Close all subagent tabs only when the topic actually CHANGES (or the
-  // assistant switches, which implies a topic switch): subagent ids are
-  // topic-scoped. `on(..., { defer: true })` skips the initial run; re-activating
-  // a subagent view or clicking back into the same topic must keep the tabs.
-  createEffect(
-    on(
-      () => currentTopicId(),
-      (_topicId, prevTopicId) => {
-        if (prevTopicId !== undefined && _topicId !== prevTopicId) closeAllSubagentViewTabs();
-      },
-      { defer: true },
-    ),
-  );
+  // Subagent tabs are independent peer tabs: they persist across topic and
+  // assistant switches (pruned only when their own data disappears, in
+  // ChatTabs). No topic-switch clearing here.
 
   // watch currentTopicId changes: if the user switches to a topic other than the one whose title
   // is being generated, abort that task's result handling
@@ -1066,10 +1068,13 @@ const ChatPage: Component = () => {
                           </Suspense>
                         }
                       >
-                        {/* Subagent standalone conversation view: replaces the whole chat column (incl. status bar and input); the back button top-left returns to the main conversation */}
+                        {/* Subagent standalone conversation view: replaces the whole chat column (incl. status bar and input); the back button top-left returns to the main conversation. Rendered only while the active tab's topic is the current topic (sidebar navigation elsewhere falls back to the main view; the tab itself stays open). */}
                         <Show
-                          when={!activeSubagentView()}
-                          fallback={<SubagentConversationView topic={activeTopic()} />}
+                          when={
+                            !activeSubagentView() ||
+                            activeSubagentView()!.topicId !== currentTopicId()
+                          }
+                          fallback={<SubagentConversationView topic={activeSubagentTopic()} />}
                         >
                           <ChatInterface
                             activeTopic={activeTopic()}

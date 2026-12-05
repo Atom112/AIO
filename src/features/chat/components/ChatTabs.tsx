@@ -44,10 +44,12 @@ import {
   activeSubagentView,
   closeSubagentViewTab,
   collectSubagents,
-  openSubagentViews,
-  openSubagentViewTab,
+  isSubagentViewActiveFor,
+  pruneSubagentViewTabs,
   setActiveSubagentView,
+  subagentViewTabs,
   type RecentTopicTab,
+  type SubagentViewTab,
 } from '../../../core/store/store';
 
 const ChatTabs: Component = () => {
@@ -74,25 +76,64 @@ const ChatTabs: Component = () => {
     return { title: topic.name, project: project?.name };
   };
 
-  // ---- Subagent tabs (peer tabs of the current topic's subagent views) ----
-  // Labels derive live from the current topic: "topic name + subagent n" where
-  // n is the subagent's position in the topic's chronological subagent list.
-  const subagentTabInfo = (subagentId: string) => {
-    const asst = datas.assistants.find((a) => a.id === currentAssistantId());
-    const topic = asst?.topics.find((tp) => tp.id === currentTopicId());
-    if (!topic) return null;
+  // ---- Subagent tabs (independent peer tabs, not topic-scoped) ----
+  // A tab lives until the user closes it or its topic/subagent data disappears.
+  // Labels derive live from each tab's own topic: "topic name-Subagent n".
+  const subagentTabInfo = (tab: SubagentViewTab) => {
+    const asst = datas.assistants.find((a) => a.id === tab.assistantId);
+    const topic = asst?.topics.find((tp) => tp.id === tab.topicId);
+    if (!asst || !topic) return null;
     const subs = collectSubagents(topic);
-    const idx = subs.findIndex((s) => s.subagentId === subagentId);
+    const idx = subs.findIndex((s) => s.subagentId === tab.subagentId);
     if (idx < 0) return null;
-    return { label: t('chat.subagentTabTitle', { topic: topic.name, n: idx + 1 }) };
+    return {
+      label: t('chat.subagentTabTitle', { topic: topic.name, n: idx + 1 }),
+      project: asst.projectId ? projects().find((p) => p.id === asst.projectId)?.name : undefined,
+    };
   };
-  const isSubagentTabActive = (subagentId: string) =>
-    !settingsTabActive() &&
-    !projectSettingsTabActive() &&
-    !toolSettingsTabActive() &&
-    !activeProviderSettingsTabId() &&
-    location.pathname === '/chat' &&
-    activeSubagentView() === subagentId;
+  // Prune tabs whose assistant/topic/subagent no longer exists (deleted data).
+  // Also drop the active view when its tab is pruned.
+  createEffect(() => {
+    void datas.assistants.length; // reactive dependency: any assistant/topic mutation re-runs the prune
+    pruneSubagentViewTabs((tab) => {
+      const asst = datas.assistants.find((a) => a.id === tab.assistantId);
+      const topic = asst?.topics.find((tp) => tp.id === tab.topicId);
+      return (
+        !!asst && !!topic && collectSubagents(topic).some((s) => s.subagentId === tab.subagentId)
+      );
+    });
+    const active = activeSubagentView();
+    if (active && !subagentViewTabs().some((t) => t === active)) {
+      // Active tab was just pruned: fall back to main view.
+      setActiveSubagentView(null);
+    }
+  });
+  const isSubagentTabActive = (tab: SubagentViewTab) => {
+    if (
+      settingsTabActive() ||
+      projectSettingsTabActive() ||
+      toolSettingsTabActive() ||
+      activeProviderSettingsTabId()
+    ) {
+      return false;
+    }
+    if (location.pathname !== '/chat') return false;
+    const active = activeSubagentView();
+    if (!active) return false;
+    return (
+      active.assistantId === tab.assistantId &&
+      active.topicId === tab.topicId &&
+      active.subagentId === tab.subagentId
+    );
+  };
+  /** Activate a subagent tab: switch the topic context to the tab's own topic, then show it. */
+  const openSubagentTab = async (tab: SubagentViewTab) => {
+    if (location.pathname !== '/chat') navigate('/chat');
+    if (currentAssistantId() !== tab.assistantId || currentTopicId() !== tab.topicId) {
+      await switchToTopic(tab.assistantId, tab.projectId ?? null, tab.topicId);
+    }
+    setActiveSubagentView(tab);
+  };
 
   // Record every conversation opened on /chat (switch, new topic, deep link).
   // Existing tabs keep their position (no VSCode-style "move to end").
@@ -125,8 +166,8 @@ const ChatTabs: Component = () => {
     !projectSettingsTabActive() &&
     !toolSettingsTabActive() &&
     !activeProviderSettingsTabId() &&
-    // A subagent view is the visible page: its own tab is active, not the topic's.
-    !activeSubagentView() &&
+    // A subagent view of THIS topic is the visible page: its tab is active, not the topic's.
+    !isSubagentViewActiveFor(tab.assistantId, tab.topicId) &&
     location.pathname === '/chat' &&
     currentAssistantId() === tab.assistantId &&
     currentTopicId() === tab.topicId;
@@ -476,27 +517,30 @@ const ChatTabs: Component = () => {
         </For>
       </div>
 
-      {/* Subagent tabs: one peer tab per opened subagent view of the current
-          topic. Topic-scoped: switching topics clears them (ChatPage effect).
-          Labels re-derive live, so a running subagent's name stays correct. */}
-      <For each={openSubagentViews()}>
-        {(subagentId) => (
-          <Show when={subagentTabInfo(subagentId)}>
+      {/* Subagent tabs: independent peer tabs — one per opened subagent view,
+          not tied to the current topic. They live until closed by the user or
+          pruned when their topic/subagent data disappears. Labels re-derive
+          live, so renames apply. Clicking switches to the tab's own topic. */}
+      <For each={subagentViewTabs()}>
+        {(tab) => (
+          <Show when={subagentTabInfo(tab)}>
             {(info) => (
               <div
                 class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] min-w-[120px] max-w-[220px] pl-3 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
-                  isSubagentTabActive(subagentId)
+                  isSubagentTabActive(tab)
                     ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
                     : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
                 }`}
-                title={info().label}
-                onClick={() => openSubagentViewTab(subagentId)}
+                title={info().project ? `${info().project} · ${info().label}` : info().label}
+                onClick={() => {
+                  void openSubagentTab(tab);
+                }}
               >
                 <span class="truncate flex-1">{info().label}</span>
                 <button
                   type="button"
                   class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
-                    isSubagentTabActive(subagentId)
+                    isSubagentTabActive(tab)
                       ? 'opacity-70 hover:opacity-100'
                       : 'opacity-0 group-hover:opacity-100'
                   }`}
@@ -505,7 +549,7 @@ const ChatTabs: Component = () => {
                   onMouseDown={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation();
-                    closeSubagentViewTab(subagentId);
+                    closeSubagentViewTab(tab);
                   }}
                 >
                   <Icon name="x" size={11} />

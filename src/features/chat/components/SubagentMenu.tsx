@@ -10,7 +10,13 @@
  */
 import { For, Show, createMemo, createSignal, onCleanup, onMount, type Component } from 'solid-js';
 import { t } from '../../../core/i18n';
-import { collectSubagents, openSubagentViewTab, type Topic } from '../../../core/store/store';
+import {
+  collectSubagents,
+  currentAssistantId,
+  datas,
+  openSubagentViewTab,
+  type Topic,
+} from '../../../core/store/store';
 import { btnGhost } from '../../../shared/components/buttonStyles';
 import Icon from '../../../shared/components/Icon';
 import { formatSubagentDuration } from './SubagentConversationView';
@@ -28,6 +34,20 @@ const SubagentMenu: Component<SubagentMenuProps> = (props) => {
   const [subagentMenuOpen, setSubagentMenuOpen] = createSignal(false);
   const subagents = createMemo(() => collectSubagents(props.activeTopic()));
   const hasRunningSubagent = () => subagents().some((s) => s.status === 'running');
+
+  /** Open a subagent tab with the full (assistant, topic, subagent) identity. */
+  const openTab = (subagentId: string) => {
+    const topic = props.activeTopic();
+    const assistantId = currentAssistantId();
+    if (!topic || !assistantId) return;
+    const asst = datas.assistants.find((a) => a.id === assistantId);
+    openSubagentViewTab({
+      assistantId,
+      projectId: asst?.projectId,
+      topicId: topic.id,
+      subagentId,
+    });
+  };
 
   // Close the pull-up menu on outside click (the container class is the boundary)
   const closeMenu = (e: MouseEvent) => {
@@ -108,7 +128,7 @@ const SubagentMenu: Component<SubagentMenuProps> = (props) => {
                       class="w-full flex items-center gap-2 px-3 py-2 text-left transition-colors cursor-pointer border-none bg-transparent hover:bg-[rgba(var(--text-base-rgb),0.05)]"
                       style={{ color: 'rgba(var(--text-base-rgb),0.75)' }}
                       onClick={() => {
-                        if (sub.subagentId) openSubagentViewTab(sub.subagentId);
+                        openTab(sub.subagentId!);
                         setSubagentMenuOpen(false);
                       }}
                     >

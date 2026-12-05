@@ -13,11 +13,11 @@ import {
   currentAssistantId,
   currentTopicId,
   datas,
-  closeAllSubagentViewTabs,
   ensureProjectAssistant,
   initMcpServers,
   saveSingleAssistantToBackend,
   setActiveProviderSettingsTabId,
+  setActiveSubagentView,
   setCurrentAssistantId,
   setCurrentProjectId,
   setCurrentTopicId,
@@ -102,11 +102,9 @@ export const switchToTopic = async (
   setProjectSettingsTabActive(false);
   setToolSettingsTabActive(false);
   setActiveProviderSettingsTabId(null);
-  // Subagent tabs are topic-scoped: collapse them only when the topic really
-  // changes; navigating back into the same topic (e.g. clicking its tab while a
-  // subagent view is open) must keep the subagent tabs alive.
-  const topicChanged = topicId !== currentTopicId();
-  if (topicChanged) closeAllSubagentViewTabs();
+  // Navigating to a topic shows its main conversation; open subagent tabs stay
+  // in the strip (independent peer tabs) and can be re-activated by clicking.
+  setActiveSubagentView(null);
   try {
     if (projectId) {
       setCurrentProjectId(projectId);

@@ -14,7 +14,6 @@ import {
   currentAssistantId,
   datas,
   findSubagentStep,
-  openSubagentViewTab,
   projects,
   setActiveSubagentView,
   type Topic,
@@ -52,7 +51,9 @@ const TopicBreadcrumb: Component<TopicBreadcrumbProps> = (props) => {
   });
 
   const subagent = createMemo(() =>
-    activeSubagentView() ? findSubagentStep(props.topic, activeSubagentView()) : undefined,
+    activeSubagentView()
+      ? findSubagentStep(props.topic, activeSubagentView()?.subagentId)
+      : undefined,
   );
 
   const crumbs = createMemo<Crumb[]>(() => {
@@ -89,7 +90,8 @@ const TopicBreadcrumb: Component<TopicBreadcrumbProps> = (props) => {
         label: `${t('agent.profile.subagent')} ${
           sub.subagentName || subagentProfileLabel(sub.subagentProfile)
         }`,
-        onClick: sub.subagentId ? () => openSubagentViewTab(sub.subagentId!) : undefined,
+        // The subagent crumb is always the current page (the view renders only
+        // with a subagent active), so it carries no click handler.
       });
     }
     return out.map((c, i) => ({ ...c, current: i === out.length - 1 }));

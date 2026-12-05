@@ -1,5 +1,5 @@
 /**
- * Pending-attachment chips (阶段4 第2项拆分切片：ChatInterface <900 目标).
+ * Pending-attachment chips (extracted from ChatInterface for the sub-900-line target).
  *
  * Verbatim extraction of the pending-file preview row from ChatInterface: one chip
  * per queued attachment (image thumbnail / file icon + name + remove button).

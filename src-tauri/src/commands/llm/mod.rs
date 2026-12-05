@@ -27,7 +27,8 @@ pub(crate) mod delegate_ctx;
 pub(crate) mod handoff;
 pub(crate) mod locked_tools;
 pub(crate) mod messages;
-// 阶段4 第1项（子目标 5/5 首切片）：两循环共享的轮次产物构造（agent_loop 地基）
+// Phase 4 item 1 (sub-goal 5/5, first slice): round-artifact construction shared by
+// both loops (foundation for agent_loop)
 pub(crate) mod round_artifacts;
 pub(crate) mod sandbox_expand;
 // Shared compaction-summary directive (pi structure + DSH verbatim rules), used by
@@ -44,10 +45,11 @@ pub(crate) mod turn_runner;
 pub(crate) mod usage;
 pub(crate) mod vision;
 
-// 阶段4 第1项：14 个子模块的 glob re-export 已移除——lib.rs 经由
-// `llm::<module>::<command>` 全路径注册（同 checkpoints/tasks 的既有风格），
-// 消除“同一符号两条路径”带来的漂移面。子模块间引用本就走全路径。
-// mod.rs 自身使用的子模块符号改为下方显式 use（符号 → 真实来源模块）。
+// Phase 4 item 1: the glob re-export of the 14 submodules was removed — lib.rs
+// registers commands via the full path `llm::<module>::<command>` (the existing
+// style for checkpoints/tasks), eliminating the drift surface of "two paths to the
+// same symbol". Cross-module references already used full paths.
+// Symbols mod.rs itself uses are imported explicitly below (symbol → source module).
 use crate::core::tool_names;
 use budget::is_retryable_error;
 use checkpoints::load_checkpoint_messages;
@@ -91,7 +93,7 @@ impl AgentLimits {
 }
 
 /// Effective max tool-call rounds from the user config: `-1` (or any negative) =
-/// unlimited (完全权限 mode is inherently full-autonomy — the context budget,
+/// unlimited (full-permission mode is inherently full-autonomy — the context budget,
 /// compression and the stop button remain the backstops); `0` is invalid (the UI
 /// forbids it) and clamps to the minimum 1; `None` falls back to the caller's guard
 /// default.
@@ -205,7 +207,7 @@ pub async fn call_llm_stream(
     //    waiting at all — the old epilogue's keyed remove could then delete the NEW
     //    task's entry. Now it waits like run_agent_turn, and the removal below is
     //    identity-matched (turn_id) so an outliving old task is harmless.
-    // 阶段5: the replacement protocol lives on StreamManager (single source, tested).
+    // Phase 5: the replacement protocol lives on StreamManager (single source, tested).
     state
         .replace_generation(&task_key, std::time::Duration::from_secs(10))
         .await;
@@ -242,7 +244,7 @@ pub async fn call_llm_stream(
     let token_inner = token.clone();
     let app_handle = window.app_handle().clone();
     let model_c = model.clone();
-    // LOOP-1：本回合代次号（epilogue 身份匹配删除）
+    // LOOP-1: this turn's generation id (identity-matched removal in the epilogue)
     let stream_turn_id = uuid::Uuid::new_v4().to_string();
     let stream_turn_id_inner = stream_turn_id.clone();
 
@@ -342,7 +344,7 @@ pub async fn call_llm_stream(
         }
 
         // Remove the task from global state once it finishes (identity-matched, LOOP-1;
-        // 阶段5: protocol on StreamManager)
+        // Phase 5: protocol on StreamManager)
         state_inner.remove_own(&task_key_inner, &stream_turn_id_inner);
     });
 
@@ -406,7 +408,7 @@ pub async fn stop_llm_stream(
 ) -> Result<(), String> {
     let task_key = (assistant_id.clone(), topic_id.clone());
 
-    // 阶段5: the stop protocol lives on StreamManager (single source, tested).
+    // Phase 5: the stop protocol lives on StreamManager (single source, tested).
     match state
         .stop_with_escalation(&task_key, std::time::Duration::from_secs(2))
         .await
@@ -488,8 +490,9 @@ pub async fn list_active_streams(
 /// `workspace_root` overrides the root the tool operates on (worktree-isolated subagents
 /// pass their worktree path); permission rules and project memory stay bound to the
 /// project root resolved from `project_id`.
-/// 沙箱拒绝签名：access-denied（WinError 5 系）或转发解释器 not-found（沙箱内
-/// PATH 目录不可读导致的「程序不存在」）。扩权触发与「授权后仍被拒」兜底判定共用。
+/// Sandbox-denial signature: access-denied (WinError 5 family) or forwarded-interpreter
+/// not-found ("program does not exist" caused by unreadable PATH dirs inside the
+/// sandbox). Shared by the expansion trigger and the "still denied after grant" fallback check.
 #[cfg(windows)]
 fn sandbox_denial_signature(result: &ToolResult, command: &str) -> bool {
     let text = round_artifacts::tool_result_text(result);
@@ -499,8 +502,9 @@ fn sandbox_denial_signature(result: &ToolResult, command: &str) -> bool {
     denied || not_found
 }
 
-/// not-found 子签名（解释器/工具链不可见）。Auto 自愈中唯一允许升级为无沙箱
-/// 重试的类别——与 access-denied 类（写目标被拒等，永不升级）区分开。
+/// not-found sub-signature (interpreter/toolchain invisible). The only category Auto
+/// self-healing may escalate to an unsandboxed retry — kept distinct from the
+/// access-denied class (write-target refusal etc., never escalated).
 #[cfg(windows)]
 fn sandbox_not_found_signature(result: &ToolResult, command: &str) -> bool {
     let text = round_artifacts::tool_result_text(result);
@@ -627,14 +631,16 @@ pub(crate) async fn execute_builtin_tool(
         .unwrap_or_else(|| project_root.clone());
 
     // Fail-closed: when the sandbox is unavailable (no bwrap/sandbox-exec), the
-    // fully-autonomous mode (完全权限) refuses command execution per config.
-    // Normal/Plan/只读 modes still go through permission approval (Ask / Deny),
+    // fully-autonomous mode (Auto) refuses command execution per config.
+    // Normal/Plan/read-only modes still go through permission approval (Ask / Deny),
     // whose reason carries a sandbox-unavailable warning (see the Ask branch below).
-    // Windows 修正（安全审查 P1）：sandboxWindows="off" 时 AppContainer 未启用——
-    // sandbox_available() 在 Windows 恒为 true（Job Object 无外部依赖），若只查它，
-    // Auto + off = 零确认零沙箱静默通过，sandboxRequired 形同虚设。现在一并校验
-    // 沙箱模式本身。例外：本机全权（danger）档即用户对无沙箱的显式 opt-in（进入
-    // 时有独立红色警告），守卫不适用——「沙箱不可用」正是该档位的语义。
+    // Windows fix (security review P1): with sandboxWindows="off" the AppContainer
+    // is not enabled — sandbox_available() is always true on Windows (the Job Object
+    // has no external deps), so checking only it meant Auto + off passed silently
+    // with zero confirmation and zero sandbox, neutering sandboxRequired. The sandbox
+    // mode itself is now checked too. Exception: the host full-permission (danger)
+    // tier is the user's explicit opt-in to no sandbox (separate red warning on
+    // entry), so the guard doesn't apply — "no sandbox" is exactly that tier's meaning.
     let sandbox_cfg = crate::core::config::load_app_config(app).unwrap_or_default();
     let windows_sandbox_disabled = cfg!(windows)
         && sandbox_cfg.sandbox_windows != "appcontainer"
@@ -651,7 +657,7 @@ pub(crate) async fn execute_builtin_tool(
     }
 
     // Permission check (matches execute_tool_call; server_id keeps crate::core::ids::BUILTIN_FS_SERVER_ID for compatibility with existing rules).
-    // 只读 (Off) mode goes through the same rule engine: its builtin arm allows reads
+    // Read-only (Off) mode goes through the same rule engine: its builtin arm allows reads
     // and denies everything else (fail-closed), so no structural bypass here.
     let custom_rules = permission::load_permissions(Some(&project_root)).rules;
     let action = permission::check_permission(
@@ -664,13 +670,13 @@ pub(crate) async fn execute_builtin_tool(
 
     // SEC-01: network=true was previously auto-allowed in Auto (permission Allow) —
     // one prompt injection could exfiltrate any user-readable file silently, so
-    // network-declaring commands got a dedicated confirmation gate. Since 完全权限
+    // network-declaring commands got a dedicated confirmation gate. Since full-permission
     // (Auto) became the inherent full-autonomy tier (risk confirmed on mode entry,
     // exfiltration trade-off stated there), the gate no longer applies in Auto:
     // zero interruptions is the mode's contract. Other tiers keep the gate via their
     // own Ask actions. Deny rules still win above.
     // A user allow rule covering this exact command (persisted via the approval
-    // dialog's "始终允许" or session-scoped) also satisfies the gate — otherwise
+    // dialog's "always allow" or session-scoped) also satisfies the gate — otherwise
     // "always allow" could never stick for network-declaring commands.
     let network_auto = tool_name == tool_names::EXECUTE_COMMAND
         && !agent_mode.is_full_autonomy()
@@ -757,7 +763,8 @@ pub(crate) async fn execute_builtin_tool(
                         ));
                 }
             }
-            // 电脑操作：把动作摘要放进确认框（用户看到的是「将要发生什么」，不是工具名）
+            // Computer actions: put the action summary in the confirmation box (the user
+            // sees "what is about to happen", not a tool name)
             if tool_name == tool_names::COMPUTER_ACTION {
                 reason = ierr!(
                     "电脑操作: {}\n\n工具 '{}' 需要您的确认才能执行（将直接操作当前桌面）",
@@ -800,8 +807,10 @@ pub(crate) async fn execute_builtin_tool(
         let allow_network = arguments["network"].as_bool().unwrap_or(false) || network_allowed;
         // Windows AppContainer: when enabled in config, run under the OS-level sandbox with
         // the configured toolchain dirs + session grants (added via expansion approvals).
-        // 本机全权（danger）档：显式无沙箱——命令原生执行（该档位即用户对「无沙箱 +
-        // 零确认」的 opt-in，进入模式时有独立红色警告），全局沙箱配置在此档不生效。
+        // Host full-permission (danger) tier: explicitly unsandboxed — commands run
+        // natively (that tier is the user's opt-in to "no sandbox + zero
+        // confirmation", with its own red warning on entry); the global sandbox
+        // config does not apply in this tier.
         #[cfg(windows)]
         let ac_dirs: Option<Vec<String>> = if matches!(agent_mode, AgentMode::Danger) {
             None
@@ -812,14 +821,16 @@ pub(crate) async fn execute_builtin_tool(
         let ac_dirs: Option<Vec<String>> = None;
         #[cfg(windows)]
         let sandboxed = ac_dirs.is_some();
-        // 沙箱配置一次性读取：.git 历史保护（Codex 式，仅主项目根——worktree 隔离
-        // 工作区的 .git 是指回主仓库的指针文件，拒写会破坏 worktree 内的 shell git
-        // 流程，故隔离工作区跳过）+ 完全权限自愈的「跳出沙箱兜底」开关
+        // Read the sandbox config once: .git history protection (Codex-style, main
+        // project root only — a worktree-isolated workspace's .git is a pointer file
+        // back to the main repo; denying writes would break shell git workflows
+        // inside the worktree, so isolated workspaces are skipped) + the full-permission
+        // self-healing "escape-the-sandbox fallback" switch
         let sandbox_cfg = crate::core::config::load_app_config(app).unwrap_or_default();
         let protect_git_ro = sandbox_cfg.sandbox_protect_git && workspace_root.is_none();
         #[cfg(windows)]
         let unsandboxed_fallback = sandbox_cfg.sandbox_unsandboxed_fallback;
-        // Windows shell 选择（shellWindows 配置：powershell 默认 / cmd）
+        // Windows shell selection (shellWindows config: powershell default / cmd)
         #[cfg(windows)]
         let shell_kind = crate::utils::shell_tools::parse_windows_shell(&sandbox_cfg.shell_windows);
         let root = tools_root.clone();
@@ -870,15 +881,21 @@ pub(crate) async fn execute_builtin_tool(
         // instead of a raw error the model blind-retries against. Ask at most once
         // per operation token per 30-min window; timeout degrades to the original
         // error (pre-expansion behavior, safe for unattended runs).
-        // 完全权限（Auto）无人值守：不弹窗、不受 ask-once 窗口节流（该窗口只为
-        // 弹窗防骚扰而设，节流 Auto 的自动扩权会让后续同操作命令在 30 分钟内
-        // 裸吃拒绝），命中签名即自动补救。
-        // 安全审查收窄（PR #151）：Auto 的补救面 = 「解释器/工具链不可见」类
-        // （not-found + 有派生目录）会话授权重试；**access-denied 类（写目标被拒、
-        // .git 保护、项目外路径）永不升级为无沙箱执行**——拒绝文本来自模型可影响的
-        // 命令输出（伪造 "Access is denied" 即可骗过签名），不能作为突破边界的
-        // 决策点。唯一的无沙箱重试：not-found + 授权未落地（EDR 拦 ACL 写）+
-        // `sandboxUnsandboxedFallback` 显式开启（默认 false），且有每回合预算上限。
+        // Full-permission (Auto) unattended: no dialog, and exempt from the ask-once
+        // window throttle (that window exists only to prevent dialog spam; throttling
+        // Auto's automatic expansion would leave subsequent same-operation commands
+        // eating raw denials for 30 minutes) — on a matching signature, remediate
+        // automatically.
+        // Security-review narrowing (PR #151): Auto's remediation surface = the
+        // "interpreter/toolchain invisible" class (not-found + a derivable directory)
+        // retried with a session grant; **the access-denied class (write-target
+        // refusal, .git protection, out-of-project paths) is NEVER escalated to
+        // unsandboxed execution** — denial text comes from command output the model
+        // can influence (faking "Access is denied" would fool the signature), so it
+        // must not be a boundary-breaking decision point. The only unsandboxed retry:
+        // not-found + grant failed to land (EDR blocking the ACL write) +
+        // `sandboxUnsandboxedFallback` explicitly on (default false), with a
+        // per-turn budget cap.
         #[cfg(windows)]
         let auto_expand = matches!(agent_mode, AgentMode::Auto);
         #[cfg(windows)]
@@ -896,7 +913,7 @@ pub(crate) async fn execute_builtin_tool(
             let hint_dir = shell_tools::forward_script_interpreter(&command)
                 .1
                 .map(|p| p.to_string_lossy().into_owned());
-            // 完全权限 (Auto) is inherently full-autonomy: skip the dialog and apply
+            // Full-permission (Auto) is inherently full-autonomy: skip the dialog and apply
             // the recommended decision directly — session grant for the derived
             // directory when one is derivable. Custom Deny rules are unaffected
             // (checked before this point). Other tiers keep the remediation dialog.
@@ -919,11 +936,13 @@ pub(crate) async fn execute_builtin_tool(
                         command_for_run.clone(),
                     )
                     .await;
-                    // 授权可能写不进去（EDR 拦 ACL 写，round 10/11 实录：对
-                    // D:\Git\cmd 的 SetNamedSecurityInfoW 被 error 5 拒绝）。授权后
-                    // 仍为 not-found 类 = 目录依旧不可见 —— 唯一允许无沙箱重试的
-                    // 类别（解释器/工具链不可见），且需 `sandboxUnsandboxedFallback`
-                    // 显式开启 + 每回合预算；access-denied 类永不升级。
+                    // The grant may fail to land (EDR blocking the ACL write; rounds
+                    // 10/11 log: SetNamedSecurityInfoW on D:\Git\cmd refused with
+                    // error 5). Still not-found after the grant = the directory is
+                    // still invisible — the only class allowed an unsandboxed retry
+                    // (interpreter/toolchain invisible), and only with
+                    // `sandboxUnsandboxedFallback` explicitly on + the per-turn
+                    // budget; the access-denied class is never escalated.
                     if auto_expand
                         && retried.is_error
                         && sandbox_not_found_signature(&retried, &command_for_run)
@@ -942,8 +961,10 @@ pub(crate) async fn execute_builtin_tool(
                         );
                         escaped
                     } else {
-                        // 授权落地且命令成功 → 目录永久记入工具链配置（后续会话
-                        // 免重新授权；等价弹窗「永久记住」，Auto 风险确认已覆盖）
+                        // Grant landed and the command succeeded → the directory is
+                        // recorded permanently in the toolchain config (later sessions
+                        // skip re-granting; equivalent to the dialog's "remember
+                        // permanently", already covered by the Auto risk confirmation)
                         if auto_expand && !retried.is_error {
                             sandbox_expand::persist_toolchain_dir(app, &dir);
                         }
@@ -960,7 +981,8 @@ pub(crate) async fn execute_builtin_tool(
                     .await
                 }
                 Ok(sandbox_expand::ExpansionDecision::RunUnsandboxedOnce) => {
-                    // 仅非 Auto 弹窗路径可达（用户显式选择「跳出沙箱执行」）
+                    // Reachable only via the non-Auto dialog path (the user explicitly
+                    // chose "run outside the sandbox")
                     let mut escaped = run_command(None, command_for_run.clone()).await;
                     sandbox_expand::annotate_result(
                         &mut escaped,
@@ -987,9 +1009,11 @@ pub(crate) async fn execute_builtin_tool(
         } else {
             result
         };
-        // `.git` 历史保护拒绝的引导文案：git 自身打印 "Permission denied"，不匹配
-        // 扩权签名 → 模型会拿到一个无解释的权限错误。命中「.git + 拒绝」时补一句
-        // 可执行的指引（字符串级启发，仅指导不构成安全决策）。
+        // Guidance text for .git history-protection denials: git itself prints
+        // "Permission denied", which doesn't match the expansion signatures →
+        // the model would get an unexplained permission error. On a ".git +
+        // denied" hit, append one actionable line (string-level heuristic,
+        // guidance only — not a security decision).
         #[cfg(windows)]
         if result.is_error
             && command.contains(".git")
@@ -1003,12 +1027,15 @@ pub(crate) async fn execute_builtin_tool(
                 ),
             );
         }
-        // Node 主入口根 realpath 拒绝的引导文案：npm/npx/`node script.js` 一族的
-        // CJS 加载器会对入口祖先路径（含卷根）做 realpath/lstat，AppContainer 拒
-        // 绝卷根 → EPERM。这一类在沙箱内不可修复（授权任何目录都到不了 C:\ 根
-        // 的 ACL），不提示的话模型会反复枚举调用姿势烧掉几十轮工具调用（实测：
-        // 测试智能体为此消耗了整个回合）。指明替代路径让模型第一次失败即绕路。
-        // 字符串级启发，仅指导不构成安全决策（与上面 .git 提示同层）。
+        // Guidance text for Node main-entry root realpath denials: the CJS loader of
+        // the npm/npx/`node script.js` family realpaths/lstats the entry's ancestor
+        // paths (including the volume root); the AppContainer denies the volume root
+        // → EPERM. This class is unfixable inside the sandbox (no directory grant
+        // reaches the ACL of C:\ itself); without a hint the model burns dozens of
+        // tool rounds re-enumerating invocation shapes (observed: a test agent
+        // spent an entire turn on this). Point at the alternative path so the model
+        // reroutes on the first failure. String-level heuristic, guidance only —
+        // not a security decision (same layer as the .git hint above).
         #[cfg(windows)]
         if result.is_error && sandboxed {
             let err_text = round_artifacts::tool_result_text(&result);
@@ -1097,8 +1124,10 @@ pub(crate) async fn execute_builtin_tool(
         tool_name,
         tool_names::COMPUTER_SNAPSHOT | tool_names::COMPUTER_ACTION
     ) {
-        // 视觉路由只在「截图请求」时解析：普通电脑操作不碰目录与密钥库。
-        // 目录/密钥库都是阻塞 I/O（含 keyring），放阻塞池里取值。
+        // The vision route is resolved only for screenshot requests: plain computer
+        // actions never touch the directory or the keyring.
+        // Directory/keyring access is blocking I/O (keyring included) — resolve on
+        // the blocking pool.
         let needs_vision = tool_name == tool_names::COMPUTER_SNAPSHOT
             && arguments["screenshot"].as_bool().unwrap_or(false);
         let route = if needs_vision {
@@ -1364,9 +1393,11 @@ pub async fn run_agent_turn(
         assistant_id: assistant_id.clone(),
         topic_id,
         messages,
-        // MCP-13：模式由服务端裁决——IPC 传入的 agent_mode 可伪造（伪造 auto
-        // 即获得宽松权限面），助手记录里的持久化模式才是权威来源；记录缺失时
-        // 回退 Off（fail-closed，Off 模式工具一律不可用）。
+        // MCP-13: the mode is decided server-side — the agent_mode passed over IPC
+        // can be forged (a forged "auto" would get the relaxed permission surface);
+        // the persisted mode in the assistant record is the authoritative source.
+        // Fall back to Off when the record is missing (fail-closed: in Off mode no
+        // tools are available at all).
         agent_mode: {
             let conn = db_state.0.lock();
             crate::commands::config::load_assistant_agent_mode(&conn, &assistant_id)
@@ -1454,7 +1485,7 @@ pub(crate) async fn run_agent_turn_inner(
         &api_url,
         &crate::utils::url_validation::HttpUrlOptions::local_engine(),
     )?;
-    // 每回合重置「脱离沙箱重试」预算（Auto 自愈的安全上限，见 sandbox_expand）
+    // Reset the "unsandboxed retry" budget per turn (Auto self-healing's safety cap; see sandbox_expand)
     #[cfg(windows)]
     sandbox_expand::reset_unsandboxed_budget();
     let task_key = (assistant_id.clone(), topic_id.clone());
@@ -1464,7 +1495,7 @@ pub(crate) async fn run_agent_turn_inner(
     // could run after the new insert and wrongly delete the new task's entry, leaving the new task orphaned.
     // (LOOP-1: the remove is now identity-matched, so even a task that outlives this 10s window —
     // e.g. stuck in a 300s command — can no longer corrupt the replacement's entry.)
-    // 阶段5: the replacement protocol lives on StreamManager (single source, tested).
+    // Phase 5: the replacement protocol lives on StreamManager (single source, tested).
     stream_mgr
         .replace_generation(&task_key, std::time::Duration::from_secs(10))
         .await;
@@ -1563,7 +1594,7 @@ pub(crate) async fn run_agent_turn_inner(
 
     let token = CancellationToken::new();
     let turn_id_public = turn_id.clone();
-    // LOOP-6：panic 兜底 epilogue 所需克隆（AgentTurnRunner 会 move 走原始变量）
+    // LOOP-6: clones for the panic-backstop epilogue (AgentTurnRunner moves the originals)
     let window_g = window.clone();
     let app_c_g = app.clone();
     let assistant_id_g = assistant_id.clone();
@@ -1572,10 +1603,12 @@ pub(crate) async fn run_agent_turn_inner(
     let turn_id_g = turn_id.clone();
     let state_inner_g = stream_mgr.inner().clone();
 
-    // 阶段4 第1项（子目标 4/5）：主循环闭包 → AgentTurnRunner。
-    // 历史：此处是 22 行 let-clone 捕获列表 + ~1230 行 async move 闭包——捕获集
-    // 隐式、无结构。现在 24 个捕获变量打包为结构体（turn_runner.rs），body
-    // 原样迁入 run() 并经解构重命名回到原局部名（循环体零改动）。
+    // Phase 4 item 1 (sub-goal 4/5): main-loop closure → AgentTurnRunner.
+    // History: this used to be a 22-line let-clone capture list + a ~1230-line
+    // async move closure — an implicit, structureless capture set. The 24 captured
+    // variables are now packed into a struct (turn_runner.rs); the body moved
+    // verbatim into run() and destructuring renames restore the original local
+    // names (zero changes to the loop body).
     let runner = AgentTurnRunner {
         window: window.clone(),
         app: app.clone(),
@@ -1612,7 +1645,7 @@ pub(crate) async fn run_agent_turn_inner(
         match std::panic::AssertUnwindSafe(body_fut).catch_unwind().await {
             Ok(()) => {}
             Err(panic_payload) => {
-                // LOOP-6 兜底 epilogue（主体 panic 时到达）
+                // LOOP-6 backstop epilogue (reached when the main body panics)
                 let msg = panic_payload
                     .downcast_ref::<&str>()
                     .map(|s| s.to_string())
@@ -1644,7 +1677,7 @@ pub(crate) async fn run_agent_turn_inner(
                         images: None,
                     },
                 );
-                // 阶段5: protocol on StreamManager (identity-matched panic epilogue)
+                // Phase 5: protocol on StreamManager (identity-matched panic epilogue)
                 state_inner_g.remove_own(&task_key_g, &turn_id_g);
             }
         }

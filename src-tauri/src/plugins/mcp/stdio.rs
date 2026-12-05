@@ -139,10 +139,12 @@ impl super::McpServerPlugin for StdioPlugin {
         );
 
         // stderr → log events (frontend can subscribe to `mcp-server-stderr` for debugging)
-        // MCP-9: 行长上限 + 批量节流——一条超长 stderr 行不再无界膨胀事件载荷；
-        // 连续输出按 300ms 窗口合并为单事件（逐行 emit 在服务器刷屏时会形成
-        // 事件风暴，前端只做 DEV 调试打印，合并行不损失信息）。窗口积压达
-        // 32 行或 16KB 提前冲刷。
+        // MCP-9: line-length cap + batch throttling — one huge stderr line no
+        // longer balloons the event payload unboundedly; consecutive output
+        // merges into one event per 300ms window (per-line emits form an
+        // event storm when a server spams, and the frontend only does DEV
+        // debug printing, so merging loses nothing). The window flushes early
+        // at 32 lines or 16KB of backlog.
         const STDERR_LINE_LIMIT: usize = 2_000;
         const STDERR_COALESCE_WINDOW: Duration = Duration::from_millis(300);
         const STDERR_COALESCE_MAX_LINES: usize = 32;
@@ -227,7 +229,8 @@ impl super::McpServerPlugin for StdioPlugin {
         // The protocol requires notifications/initialized to be sent after initialize
         conn.notify("notifications/initialized", None).await?;
 
-        // 阶段4: initialize 解析并入 convert（stdio/http 单一实现，防同构漂移）
+        // Stage 4: initialize parsing moved into convert (one implementation
+        // shared by stdio/http, against isomorphic drift)
         Ok(super::convert::parse_server_info(&result))
     }
 
@@ -341,29 +344,37 @@ impl McpTransport for StdioTransportHandle {
     }
 }
 
-/// 终止 stdio 子进程**整棵进程树**（Windows 为主因）。
+/// Terminate a stdio child's **entire process tree** (Windows is the main
+/// reason).
 ///
-/// 直接子进程未必是 server 本身：exec_resolve 对 `npx`/`.cmd` shim 经 `cmd /c`
-/// 包装 spawn（SEC-06 PATHEXT 解析），只 `child.kill()` 杀掉 cmd.exe 后，
-/// npx → node 的孙进程全部成为孤儿——实测一次项目打开把同一 Svelte MCP server
-/// 拉起 3 份，每次「重启语义」的 stop 都只杀到包装层、链尾泄漏存活。
-/// Windows 用 `taskkill /T /F` 自上而下整树终止；非 Windows 直接子进程即 server
-/// （无包装层），沿用 kill。kill 后必须 wait 回收，防僵尸。
+/// The direct child is not necessarily the server itself: exec_resolve spawns
+/// `npx`/`.cmd` shims via `cmd /c` wrapping (SEC-06 PATHEXT resolution), so
+/// `child.kill()` alone kills only cmd.exe and every npx → node grandchild is
+/// orphaned — measured in the wild: one project open left three copies of the
+/// same Svelte MCP server, and every "restart semantics" stop killed only the
+/// wrapper layer while the chain tail kept running. Windows terminates the
+/// whole tree top-down with `taskkill /T /F`; on non-Windows the direct child
+/// IS the server (no wrapper layer), so plain kill stays. Always wait after
+/// kill to reap the child and prevent a zombie.
 async fn kill_child_tree(child: &mut Child) {
     #[cfg(windows)]
     if let Some(pid) = child.id() {
-        // SEC-06: AIO 自身的系统二进制 spawn 一律走 PATH-only 解析（裸名 spawn 的
-        // CreateProcess 搜索顺序先查应用目录/CWD 再查 PATH，违反本文件唯一入口约定）。
-        // 解析失败（极端 PATH 缺失）时跳过整树终止，由下方 kill 兜底直接子进程。
+        // SEC-06: every AIO spawn of a system binary goes through PATH-only
+        // resolution (a bare-name spawn's CreateProcess search order checks
+        // the app dir and CWD before PATH, violating this file's single-entry
+        // convention). If resolution fails (extreme PATH loss) the tree kill
+        // is skipped and the direct-child kill below is the fallback.
         if let Some(taskkill) = crate::utils::exec_resolve::resolve_executable("taskkill") {
             let mut cmd = Command::new(taskkill);
             cmd.args(["/PID", &pid.to_string(), "/T", "/F"]);
             cmd.hidden_console();
-            // taskkill 失败（权限/已退出）不阻塞关闭路径，下方 kill 兜底直接子进程
+            // A taskkill failure (permissions / already exited) must not block
+            // the close path; the direct-child kill below is the fallback
             let _ = cmd.output().await;
         }
     }
-    // 直接子进程兜底（taskkill 失败/非 Windows）：tokio 的 child 只有 kill，无优雅关闭
+    // Direct-child fallback (taskkill failed / non-Windows): tokio's child
+    // supports only kill, no graceful shutdown
     let _ = child.kill().await;
     let _ = child.wait().await;
 }

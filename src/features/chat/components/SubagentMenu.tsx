@@ -1,5 +1,5 @@
 /**
- * Subagent pull-up menu (阶段4 第2项拆分切片：ChatInterface <900 目标).
+ * Subagent pull-up menu (extracted from ChatInterface for the sub-900-line target).
  *
  * Verbatim extraction of the subagent menu from ChatInterface's status bar: the
  * trigger button (count + running spinner) and the dropdown listing every subagent

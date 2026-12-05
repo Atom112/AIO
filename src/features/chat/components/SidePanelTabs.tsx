@@ -1,7 +1,7 @@
 /**
  * @file SidePanelTabs.tsx
  * @description Tab row of the chat right-hand panel: opened file diffs (positional
- * labels "文件1", "文件2", ...). Topics live in the left sidebar, so the panel is
+ * labels "File 1", "File 2", ...). Topics live in the left sidebar, so the panel is
  * diff-only and renders nothing while no diff tab is open.
  */
 import { For, Show } from 'solid-js';

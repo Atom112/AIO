@@ -60,7 +60,7 @@ interface ProjectSidebarProps {
 const sidebarEmptyHint =
   'px-2.5 py-2 text-[0.75rem] select-none leading-relaxed text-[rgba(var(--text-base-rgb),0.3)]';
 
-/** Larger section heading used by 话题 / 项目 (the shared label stays compact for other sidebars). */
+/** Larger section heading used by the topics / projects panes (the shared label stays compact for other sidebars). */
 const sidebarSectionTitle =
   'flex items-center h-7 px-2.5 text-[0.9rem] font-medium text-[rgba(var(--text-base-rgb),0.5)] select-none';
 
@@ -138,7 +138,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
     });
   };
 
-  // ---- Draggable divider between the 话题 and 项目 panes ----
+  // ---- Draggable divider between the topics and projects panes ----
   const [topicsRatio, setTopicsRatio] = createSignal(0.5);
   let splitAreaRef: HTMLDivElement | undefined;
 

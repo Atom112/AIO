@@ -1,5 +1,5 @@
 /**
- * /btw side-question overlay logic (阶段4 第2项拆分切片：ChatPage <900 程序).
+ * /btw side-question overlay logic (extracted from ChatPage for the sub-900-line target).
  *
  * Owns the ephemeral overlay list + the streaming ask: a side question runs over
  * the existing conversation context (no tools, no history changes); chunks arrive

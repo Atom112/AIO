@@ -1,5 +1,5 @@
 /**
- * Failed-turn placeholder cleanup (阶段4 第2项拆分切片：useChatSend 路径的 onInvokeError 实现).
+ * Failed-turn placeholder cleanup (the onInvokeError implementation for useChatSend).
  *
  * CHAT-10: when the invoke fails AFTER the assistant placeholder was created
  * (chat mode creates it locally; agent mode creates it on llm-round-start),

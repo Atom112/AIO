@@ -1,5 +1,5 @@
 /**
- * Tests for the outgoing-message preparation (阶段4 第2项拆分切片：sendMessagePrep).
+ * Tests for the outgoing-message preparation (sendMessagePrep).
  *
  * buildOutgoingMessages assembles the full API turn: the system stack order,
  * conditional segments (agent prompt / reasoning / web / summary), the history

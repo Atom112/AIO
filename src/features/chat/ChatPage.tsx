@@ -106,7 +106,7 @@ import {
   setPersistenceError,
 } from '../../core/store/store';
 import { ToastBubble, useToast } from '../../shared/components/Toast';
-// P3（localStorage 裸调收编）：面板布局持久化经 core/store/layout 域 API
+// Panel layout persistence goes through the core/store/layout domain API, not raw localStorage.
 import {
   loadDiffPanelWidth,
   loadPanelCollapsed,
@@ -250,7 +250,6 @@ const ChatPage: Component = () => {
     }
   };
 
-  // 阶段4 第2项（拆分切片）：面板拖拽/幕帘/吸附逻辑抽至 usePanelResize 钩子
   const {
     isResizing,
     leftDragWidth,
@@ -378,20 +377,16 @@ const ChatPage: Component = () => {
     }),
   );
 
-  // 阶段4 第2项（拆分切片）：/btw 侧问浮层逻辑抽至 useBtwQuestion 钩子
-  // （置于 currentAssistant/activeTopic 声明之后：依赖其响应式访问器）
   const { btwOverlays, openBtwQuestion, dismissBtwOverlay } = useBtwQuestion({
     selectedModel,
     currentAssistant,
     activeTopic,
   });
 
-  // 阶段4 第2项（拆分切片）：附件暂存逻辑抽至 useAttachments 钩子
   const { handleFileUpload } = useAttachments({
     setPendingFiles,
     setIsProcessing,
   });
-  // 阶段4 第2项（拆分切片）：共享的 run_agent_turn 载荷组装 + thinking 生命周期
   const { startAgentTurn } = useChatSend({
     selectedModel,
     currentAssistantId,
@@ -404,15 +399,12 @@ const ChatPage: Component = () => {
   });
 
   /** Topic shown in the share modal: prefer the ID set from the topic context menu, otherwise the active topic */
-  // 阶段4 第2项（<900 目标切片）：slash 处理器抽至 utils/slashHandlers（组件级依赖经此传递）
   const slashDeps = {
     currentAssistant,
     activeTopic,
     startAgentTurn,
   };
 
-  // 阶段4 第2项（<900 目标切片）：选择模式家族 → useMessageSelection；
-  // checkpoint 恢复入口 → useCheckpointResume（信号与效果随钩子走）
   const {
     isSelectingMessages,
     selectedMessageIds,
@@ -706,8 +698,6 @@ const ChatPage: Component = () => {
         // resolve per-profile model overrides (only needed in agent mode)
         const resolvedOverrides = resolveProfileOverrides();
 
-        // 阶段4 第2项（拆分切片）：共享载荷经 useChatSend 原语；CHAT-10 占位
-        // 气泡清理经 onInvokeError（实现抽至 utils/failedTurnCleanup，含 6 单测）
         await startAgentTurn({
           messages: messagesForAI,
           agentMode,

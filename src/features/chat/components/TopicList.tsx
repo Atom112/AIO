@@ -62,7 +62,7 @@ const buildTopicTree = (topics: Topic[]): { roots: Topic[]; children: Map<string
   return { roots, children };
 };
 
-// P3（localStorage 裸调收编）：折叠状态持久化经 core/store/layout 域 API
+// Fold-state persistence goes through the core/store/layout domain API (no raw localStorage)
 const loadFoldState = loadTopicFoldState;
 const saveFoldState = saveTopicFoldState;
 

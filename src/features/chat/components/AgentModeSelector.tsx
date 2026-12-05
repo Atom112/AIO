@@ -2,7 +2,7 @@
  * Agent mode quick selector
  *
  * Sits between the model selector and the reasoning button in the chat input; opens a pull-up menu to choose the working mode.
- * Modes: 只读 (read-only), 工作区内修改 (workspace edits), 完全权限 (full autonomy inherent), 计划 (plan first).
+ * Modes: read-only, workspace edits, full autonomy inherent, plan first.
  * Switching to an Agent mode auto-restores the last working directory; if none exists, a "choose directory" button lets the user pick or create one.
  */
 import { Component, For, Show, createSignal, onCleanup, onMount } from 'solid-js';
@@ -96,7 +96,7 @@ const AgentModeSelector: Component = () => {
   const [showAutoWarning, setShowAutoWarning] = createSignal(false);
   let containerRef: HTMLDivElement | undefined;
   let autoModeConfirmed = false; // remembered for the session; after one confirmation the dialog no longer shows
-  let dangerModeConfirmed = false; // 本机全权档的独立会话内一次确认（警示更强）
+  let dangerModeConfirmed = false; // separate session-once confirmation for the host-unrestricted mode (stronger warning)
   const [pendingMode, setPendingMode] = createSignal<AgentMode>('auto'); // mode currently awaiting confirmation
 
   const asst = () => datas.assistants.find((a) => a.id === currentAssistantId()) as any;
@@ -115,7 +115,7 @@ const AgentModeSelector: Component = () => {
   onMount(() => document.addEventListener('mousedown', onDocClick));
   onCleanup(() => document.removeEventListener('mousedown', onDocClick));
   const choose = async (mode: AgentMode) => {
-    // Switching to 完全权限 (auto) or 本机全权 (danger = sandbox disabled entirely)
+    // Switching to auto (full autonomy) or danger (sandbox disabled entirely)
     // shows the mode-specific risk dialog first (session-once per mode)
     const needsConfirm =
       (mode === 'auto' && !autoModeConfirmed) || (mode === 'danger' && !dangerModeConfirmed);

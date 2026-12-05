@@ -1,6 +1,6 @@
 //! Agent skill/artifact read tool specs and execution (read_skill / read_artifact).
 
-// 阶段4 第1项（消 glob）：显式 use 取代原父模块 glob。
+// Stage-4 item 1 (glob removal): explicit use replaces the former parent-module glob.
 use crate::core::models::{SkillConfig, ToolFunctionSpec, ToolResult, ToolSpec};
 use crate::utils::file_tools;
 use crate::utils::truncate::truncate_chars_head_tail;
@@ -55,7 +55,7 @@ pub(crate) fn execute_skill_read(skills: &[SkillConfig], name: &str) -> Result<T
 }
 
 /// ToolSpec of the read_artifact tool: reads history archives stored locally during compression (snapcompact-style).
-/// When summary generation fails or early details are needed, the model calls this tool with the id from a [历史归档 #id] placeholder.
+/// When summary generation fails or early details are needed, the model calls this tool with the id from a [history archive #id] placeholder.
 pub(crate) fn artifact_read_tool_spec() -> ToolSpec {
     ToolSpec {
         kind: "function".into(),

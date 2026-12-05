@@ -1,7 +1,8 @@
 //! Subagent orchestration: delegate_task(s), execute_subagent and their helpers.
 
-// 阶段4 第1项（消 glob）：原 `use crate::commands::llm::*;` 同时吸入 mod.rs 的
-// 14 个子模块 glob 与其工具 use 头——替换为下述显式 use（符号 → 真实来源）。
+// Phase 4 item 1 (glob removal): the old `use crate::commands::llm::*;` pulled in
+// both mod.rs's 14-submodule glob and its tool use-header — replaced by the
+// explicit uses below (symbol → real source).
 use crate::commands::llm::handoff::build_subagent_progress_summary;
 use crate::commands::llm::tool_dispatch::{
     classify_outcome, is_parallel_safe, merge_mcp_tools, FsServerPolicy, ToolFailureBreaker,
@@ -19,7 +20,7 @@ use crate::utils::shell_tools;
 use crate::utils::truncate::truncate_chars_head;
 use crate::utils::truncate::{truncate_chars_head_tail, truncate_tool_result};
 use crate::utils::web_tools;
-// mod.rs 本体符号（主循环公共引擎入口）：经 super:: 显式引入
+// mod.rs's own symbols (shared main-loop engine entry points): imported explicitly via super::
 use super::execute_builtin_tool;
 use super::streaming::stream_one_round;
 use super::{execute_tool_with_retry, is_git_repo};
@@ -95,7 +96,8 @@ pub(crate) fn build_subagent_messages(
     msgs
 }
 
-// 阶段4 第1项（公共 agent_loop 地基）：文本提取与主循环共享单一实现
+// Phase 4 item 1 (shared agent_loop foundation): text extraction shares a single
+// implementation with the main loop
 use super::round_artifacts::tool_result_text;
 /// Builds the subagent's restricted tool list (filtered by profile).
 ///
@@ -202,8 +204,9 @@ pub(crate) fn build_subagent_tools(
 /// Handles the delegate_task tool call (invoked from the main agent loop).
 ///
 /// Parses arguments, checks permissions, resolves the profile, then delegates to execute_subagent.
-/// 阶段4 第1项（子目标 3/5）：继承执行上下文经 `DelegateContext` 打包传入——
-/// 签名从 17 参收敛为 (ctx, arguments)；每加一个上下文字段只改一个结构体。
+/// Phase 4 item 1 (sub-goal 3/5): the inherited execution context is passed packed
+/// as a `DelegateContext` — the signature converged from 17 parameters to
+/// (ctx, arguments); each new context field only touches one struct.
 #[allow(
     clippy::too_many_arguments,
     reason = "agent delegation keeps inherited execution context explicit"
@@ -212,7 +215,7 @@ pub(crate) async fn handle_delegate_task(
     ctx: &super::delegate_ctx::DelegateContext,
     arguments: &serde_json::Value,
 ) -> Result<ToolResult, String> {
-    // 本地绑定：函数体其余部分按原变量名零改动继续工作
+    // Local bindings: the rest of the body keeps working with the original variable names, unchanged
     let window = &ctx.window;
     let app = &ctx.app;
     let client = &ctx.client;
@@ -821,7 +824,7 @@ pub(crate) async fn execute_single_delegate(
 /// Parses the tasks array and optional context, checks permissions once for the whole
 /// batch, then runs all subagents in parallel with FuturesUnordered.
 /// Returns an aggregated report of all subtask results.
-/// 阶段4 第1项（子目标 3/5）：同 handle_delegate_task——上下文打包传入。
+/// Phase 4 item 1 (sub-goal 3/5): same as handle_delegate_task — context passed packed.
 #[allow(
     clippy::too_many_arguments,
     reason = "parallel delegation keeps inherited execution context explicit"
@@ -1245,8 +1248,9 @@ pub(crate) async fn execute_subagent(
     // Read-only tool concurrency toggle (shares the same config item as the main loop)
     let parallel_enabled = app_cfg.parallel_tool_execution;
 
-    // 阶段4 第1项（agent_loop 切片4）：共享压缩守卫上下文（预算门控 + 溢出恢复）。
-    // 子代理压缩归属于主会话（assistant_id/topic_id 传父级 ID），tag="subagent"。
+    // Phase 4 item 1 (agent_loop slice 4): shared compression-guard context (budget
+    // gating + overflow recovery). Subagent compression belongs to the main session
+    // (assistant_id/topic_id carry the parent IDs), tag="subagent".
     let compress_ctx = super::round_artifacts::CompressCtx {
         window,
         client,
@@ -1599,7 +1603,7 @@ pub(crate) async fn execute_subagent(
                 )
                 .await;
                 if sub_est > limits.context_budget && sub_msgs.len() > 4 {
-                    // 阶段4 第1项（agent_loop 切片4）：压缩调用经共享 CompressCtx
+                    // Phase 4 item 1 (agent_loop slice 4): the compression call goes through the shared CompressCtx
                     let _ = compress_ctx.compress(&mut sub_msgs).await;
                 }
             }
@@ -1668,13 +1672,14 @@ pub(crate) async fn execute_subagent(
     })
 }
 
-// ===== 后台子智能体双通道：结果登记（pull 缓存 + push 通知队列） =====
+// ===== Background subagents, dual channel: result registration (pull cache + push notice queue) =====
 
 use crate::core::state::{
     SubagentCompletions, SubagentNotice, SubagentOutcomeEntry, SubagentRunStatus,
 };
 
-/// 启动 fire-and-forget 子智能体时登记 Running 状态（供 get_subagent_result 立即查询）。
+/// Register the Running state when a fire-and-forget subagent starts (so
+/// get_subagent_result can query it immediately).
 pub(crate) fn register_running_subagent(
     app: &AppHandle,
     subagent_id: &str,
@@ -1692,9 +1697,12 @@ pub(crate) fn register_running_subagent(
     );
 }
 
-/// fire-and-forget 闭包统一收尾：写终态 + push 通知入队 + 唤醒等待者。
-/// 终态唯一写入点（stop_subagent 仅取消令牌，由本函数收尾，避免双写竞态）。
-/// locale 决定通知文本语言（显式传入，与 drain 同源，不依赖全局信号）。
+/// Unified epilogue for fire-and-forget closures: write the terminal state +
+/// enqueue the push notice + wake waiters.
+/// The single write point for terminal states (stop_subagent only cancels the
+/// token; this function does the bookkeeping, avoiding a double-write race).
+/// locale decides the notice text language (passed explicitly, same source as
+/// drain — no global signal dependency).
 #[allow(
     clippy::too_many_arguments,
     reason = "outcome recording mirrors handle_delegate_task's execution context"
@@ -1722,7 +1730,7 @@ pub(crate) fn record_subagent_outcome(
     );
 }
 
-/// [`record_subagent_outcome`] 的纯核心（不依赖 Tauri state，便于单测）。
+/// The pure core of [`record_subagent_outcome`] (no Tauri state dependency, unit-testable).
 #[allow(
     clippy::too_many_arguments,
     reason = "outcome recording mirrors handle_delegate_task's execution context"
@@ -1806,8 +1814,9 @@ pub(crate) fn record_subagent_outcome_at(
     c.notify.notify_waiters();
 }
 
-/// drain 待注入通知（consume-once）并合并渲染为单条 system 消息内容。
-/// 每段结果截 2000 字符、单条总截 6000 字符，防通知风暴扰动上下文。
+/// Drain pending notices (consume-once) and merge-render them into one system message body.
+/// Each result section is capped at 2000 chars, the whole message at 6000 — guards
+/// the context against notice storms.
 pub(crate) fn drain_pending_subagent_notices(
     app: &AppHandle,
     assistant_id: &str,
@@ -1818,7 +1827,7 @@ pub(crate) fn drain_pending_subagent_notices(
     drain_notices_at(&completions, assistant_id, topic_id, locale)
 }
 
-/// [`drain_pending_subagent_notices`] 的纯核心（不依赖 Tauri state，便于单测）。
+/// The pure core of [`drain_pending_subagent_notices`] (no Tauri state dependency, unit-testable).
 pub(crate) fn drain_notices_at(
     c: &SubagentCompletions,
     assistant_id: &str,
@@ -1868,7 +1877,7 @@ pub(crate) fn drain_notices_at(
     Some(truncate_chars_head_tail(&out, 6000))
 }
 
-/// 渲染单条 outcome 为工具返回文本（get_subagent_result 侧）。
+/// Render one outcome as tool-return text (get_subagent_result side).
 fn render_outcome_text(entry: &SubagentOutcomeEntry, locale: &str) -> String {
     let is_en = locale == "en-US";
     let status_line = match &entry.status {
@@ -1921,13 +1930,14 @@ fn render_outcome_text(entry: &SubagentOutcomeEntry, locale: &str) -> String {
     )
 }
 
-/// 执行 get_subagent_result：查询/等待后台子智能体的状态与结果。
+/// Execute get_subagent_result: query/wait for a background subagent's status and result.
 ///
-/// - 未找到 ID → 报错并列出当前已知 ID（最多 10 个，帮助模型纠正）；
-/// - 终态 → 返回完整结果文本；
-/// - Running 且 wait=false → 立即返回运行中状态；
-/// - Running 且 wait=true → 阻塞等待（Notify 唤醒 + 200ms 兜底轮询 + 截止时间），
-///   超时返回运行中状态（非错误，可再次调用）；父令牌取消 → Err("cancelled")。
+/// - Unknown ID → error listing the currently known IDs (max 10, to help the model correct itself);
+/// - Terminal state → the full result text;
+/// - Running with wait=false → immediate "running" status;
+/// - Running with wait=true → block (Notify wakeups + 200ms fallback polling + a
+///   deadline); on timeout return the running status (not an error — the call can
+///   be retried); parent-token cancellation → Err("cancelled").
 pub(crate) async fn execute_get_subagent_result(
     app: &AppHandle,
     arguments: &serde_json::Value,
@@ -1973,7 +1983,7 @@ pub(crate) async fn execute_get_subagent_result(
         if token.is_cancelled() {
             return Err("cancelled".into());
         }
-        // 终态 → 完整结果；Running 且 !wait → 立即返回运行中状态
+        // Terminal state → full result; Running with !wait → immediate running status
         if let Some(entry) = completions.outcomes.get(&sid) {
             let finished = !matches!(entry.status, SubagentRunStatus::Running);
             if finished || !wait {
@@ -2040,7 +2050,7 @@ mod tests {
     #[test]
     fn background_outcome_records_and_notifies() {
         let c = SubagentCompletions::new();
-        // Done：终态 + 通知入队
+        // Done: terminal state + notice enqueued
         record_subagent_outcome_at(
             &c,
             "asst",
@@ -2062,7 +2072,7 @@ mod tests {
             1
         );
 
-        // Failed：终态 + 通知入队
+        // Failed: terminal state + notice enqueued
         record_subagent_outcome_at(
             &c,
             "asst",
@@ -2077,7 +2087,7 @@ mod tests {
             matches!(&c.outcomes.get("s2").unwrap().status, SubagentRunStatus::Failed(e) if e == "API 错误")
         );
 
-        // Cancelled：终态 + 通知入队
+        // Cancelled: terminal state + notice enqueued
         record_subagent_outcome_at(
             &c,
             "asst",
@@ -2107,15 +2117,16 @@ mod tests {
             "zh-CN",
             &ok_tool_result("结果 A"),
         );
-        // 首次 drain：合并通知含结果与收集指引；不同 key 互不干扰
+        // First drain: the merged notice contains the result and collection
+        // guidance; different keys don't interfere
         let first = drain_notices_at(&c, "asst", "topic", "zh-CN").unwrap();
         assert!(first.contains("后台子智能体通知"));
         assert!(first.contains("结果 A"));
         assert!(first.contains(tool_names::GET_SUBAGENT_RESULT));
         assert!(drain_notices_at(&c, "other", "topic", "zh-CN").is_none());
-        // 二次 drain：consume-once，不再返回
+        // Second drain: consume-once, nothing more returned
         assert!(drain_notices_at(&c, "asst", "topic", "zh-CN").is_none());
-        // outcomes 缓存不受 drain 影响（pull 通道仍可查）
+        // The outcomes cache is unaffected by draining (the pull channel stays queryable)
         assert!(c.outcomes.get("s1").is_some());
     }
 

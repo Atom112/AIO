@@ -52,7 +52,7 @@ interface ProjectSettingsPanelProps {
 /** File tools covered by a trusted directory (read-only vs read/write). */
 const TRUST_READ_TOOLS = ['read_file', 'list_directory', 'search_content', 'glob'];
 const TRUST_WRITE_TOOLS = ['write_file', 'replace_in_file', 'delete_file', 'make_directory'];
-/** Trust rules apply to 完全权限 only — 本机全权 intentionally bypasses permission gating. */
+/** Trust rules apply to the auto mode only — danger mode intentionally bypasses permission gating. */
 const TRUST_MODES = ['auto'];
 /** Session cache for the one-time PATH scan (settings autocomplete). */
 let systemCommandsCache: string[] | null = null;
@@ -93,15 +93,16 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
       void memoryGetStatus(props.projectId)
         .then(setMemoryStatus)
         .catch(() => setMemoryStatus(null));
-      // Skills 池同步刷新：商店下载 / npx 导入发生在设置页（另一个 store 写入方），
-      // 打开面板时重读，避免依赖各处都记得 setSkills 的隐式约定（陈旧 store 曾导致
-      // 「商店已下载、项目设置面板却显示未配置」）
+      // Refresh the skills pool on open: store downloads / npx imports happen in
+      // settings (another store writer), so re-read here instead of relying on
+      // every writer remembering setSkills (a stale store once showed
+      // "downloaded in store, unconfigured in this panel").
       void initSkills(props.projectId);
-      // 仓库自带的权限规则：面板打开时刷新确认状态
+      // Repo-provided permission rules: refresh confirmation status on open
       void getProjectPermissionsStatus(props.projectId)
         .then(setPermStatus)
         .catch(() => setPermStatus(null));
-      // 可编辑的自定义规则（信任目录 / 命令）
+      // Editable custom rules (trusted directories / commands)
       void getProjectPermissionsConfig(props.projectId)
         .then(setPermConfig)
         .catch(() => setPermConfig(null));

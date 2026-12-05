@@ -235,7 +235,7 @@ const PATHS: Record<IconName, () => JSX.Element> = {
     </>
   ),
   // Restore/resume glyph (Lucide rotate-ccw): counter-clockwise arrow — used by the
-  // checkpoint-resume button ("从断点继续").
+  // checkpoint-resume button ("resume from checkpoint").
   'rotate-ccw': () => (
     <>
       <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />

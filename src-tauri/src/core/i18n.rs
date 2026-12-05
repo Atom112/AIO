@@ -59,8 +59,8 @@ pub(crate) fn pick(zh: &str, en: &str) -> String {
 ///
 /// Examples:
 /// ```ignore
-/// return Err(ierr!("项目名称不能为空", "Project name must not be empty"));
-/// .map_err(|e| ierr!("读取配置失败: {e}", "Failed to read config: {e}", e))?;
+/// return Err(ierr!("zh-CN: project name must not be empty", "Project name must not be empty"));
+/// .map_err(|e| ierr!("zh-CN: failed to read config: {e}", "Failed to read config: {e}", e))?;
 /// ```
 #[macro_export]
 macro_rules! ierr {

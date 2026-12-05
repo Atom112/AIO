@@ -120,7 +120,7 @@ const ModelRow: Component<{
           </div>
         </Show>
       </div>
-      {/* 阶段4（设置样板收敛）: the glow switch is the shared component (was a hand-copied inline variant) */}
+      {/* The glow switch is the shared component (was a hand-copied inline variant; settings boilerplate convergence) */}
       <Switch
         variant="glow"
         checked={props.enabled}

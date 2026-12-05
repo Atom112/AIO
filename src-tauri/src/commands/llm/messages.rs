@@ -1,6 +1,6 @@
 //! Message domain: Message-to-API-JSON conversion plus topic-message append/delete commands.
 
-// 阶段4 第1项（消 glob）：显式 use 取代原父模块 glob。
+// Stage-4 item 1 (glob removal): explicit use replaces the former parent-module glob.
 use crate::commands::attachment::sync_message_attachments;
 use crate::commands::cloud;
 use crate::core::models::Message;

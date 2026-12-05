@@ -27,7 +27,7 @@ export function buildAgentSystemPrompt(
   customInstructions?: string,
 ): string | null {
   if (mode === 'off') {
-    // 只读 (off) tier: read-only agent with a project — brief contract prompt
+    // Read-only (off) tier: read-only agent with a project — brief contract prompt
     if (locale() === 'en-US') {
       return [
         '[Agent Mode] You are operating as an AIO Agent in READ-ONLY mode.',

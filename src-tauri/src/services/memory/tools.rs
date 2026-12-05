@@ -366,7 +366,7 @@ async fn execute_remember(
     // Round 8: key-overwrite pre-check (only for the insert path — arbitration
     // already resolved above). upsert_fact keeps the existing id and archives the
     // old content to fact_versions; the result must SAY so instead of a uniform
-    // "已记住" (a silent in-place overwrite was indistinguishable from a insert).
+    // "remembered" (a silent in-place overwrite was indistinguishable from an insert).
     let preexisting_key_id: Option<String> = match (&resolved_id, &key) {
         (None, Some(k)) => store.find_active_id_by_key(k)?,
         _ => None,
@@ -576,10 +576,11 @@ async fn execute_update(
         .and_then(|v| v.as_str())
         .map(|s| s.to_string())
         .unwrap_or_else(|| existing.category.clone());
-    // MEM-01: keyless 事实（自动提取的事实全部如此）必须**原地**更新——
-    // upsert_fact(key: None) 必走 INSERT，每次"更新"都复制一条新事实、旧事实
-    // 仍 active，工具还报告"已更新"（对齐 commands::memory::memory_update 的
-    // keyless 分支语义）
+    // MEM-01: keyless facts (all auto-extracted facts are keyless) must be
+    // updated **in place** — upsert_fact(key: None) must take the INSERT
+    // path, where every "update" copies a new fact while the old one stays
+    // active and the tool still reports "updated" (aligned with the keyless
+    // branch semantics of commands::memory::memory_update).
     let saved = if existing.key.is_some() {
         let fact = NewFact {
             key: existing.key.clone(),

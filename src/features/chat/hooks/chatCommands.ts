@@ -43,7 +43,7 @@ export interface ChatCommandDeps {
   // Mode & search
   reasoningLevel: () => 'off' | 'low' | 'medium' | 'high';
   webSearchEnabled: () => boolean;
-  // P3（localStorage 收编）：setter 经 ui-prefs 的 persist*（信号+写盘一体），钩子不再取用
+  // Setters go through ui-prefs' persist* helpers (signal + persist combined); the hook no longer consumes them
   // Data access
   datas: DatasState;
   setDatas: typeof storeSetDatas;
@@ -75,7 +75,6 @@ export function registerChatCommands(deps: ChatCommandDeps): string[] {
     isThinking,
     handleStopGeneration,
     reasoningLevel,
-    // P3（localStorage 收编）：setter 不再取用——persist* 已在 ui-prefs 内同时置信号与写盘
     webSearchEnabled,
     datas,
     setDatas,

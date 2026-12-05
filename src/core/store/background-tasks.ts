@@ -42,7 +42,7 @@ export interface BackgroundTask {
   lastEventAt: number;
 }
 
-/** Terminal entries vanish after this delay (the "已下载" moment). */
+/** Terminal entries vanish after this delay (the "downloaded" moment). */
 const TERMINAL_TTL_MS = 10_000;
 /** A running entry with no events for this long is assumed dead (missed terminal). */
 const RUNNING_STALE_MS = 30 * 60_000;

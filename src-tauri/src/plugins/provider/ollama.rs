@@ -55,7 +55,7 @@ impl ProviderPlugin for OllamaProvider {
         req
     }
 
-    /// 阶段4 第5项（聊天路径统一出口）: no auth on the /v1 OpenAI-compat chat
+    /// Stage-4 item 5 (unified chat path exit): no auth on the /v1 OpenAI-compat chat
     /// endpoint either (the historic chat path sent a meaningless empty Bearer).
     fn apply_chat_auth(&self, req: RequestBuilder, _api_key: &str) -> RequestBuilder {
         req

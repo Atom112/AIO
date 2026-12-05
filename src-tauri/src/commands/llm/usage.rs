@@ -1,6 +1,6 @@
 //! Token usage statistics and counting commands (usage_log table writes/queries, count_tokens).
 
-// 阶段4 第1项（消 glob）：显式 use 取代原父模块 glob。
+// Stage-4 item 1 (glob removal): explicit use replaces the former parent-module glob.
 use crate::core::models::{UsageSummary, UsageSummaryByModel};
 use tauri::AppHandle;
 use tauri::Manager;
@@ -27,7 +27,8 @@ pub(crate) fn insert_usage_log(
     let db = app.state::<DbState>();
     let conn = db.0.lock();
     let id = uuid::Uuid::new_v4().to_string();
-    // (审查修复 L-3) 用量记录丢失不再静默——统计页会凭空缺数且无迹可查。
+    // (review fix L-3) Lost usage records are no longer silent — the stats
+    // page would be missing numbers with no trace.
     if let Err(e) = conn.execute(
         "INSERT INTO usage_log (id, assistant_id, topic_id, model_id, round, input_tokens, output_tokens, cached_input_tokens) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         rusqlite::params![
@@ -47,7 +48,7 @@ pub(crate) fn insert_usage_log(
 
 /// Return daily input/output tokens and request counts ordered by date descending.
 /// Used by the frontend usage panel (e.g. "last 7 / 30 days usage").
-/// (审查修复 M-9) async 属性：GROUP BY 聚合 + 全局 DbState 锁竞争不得占用主线程。
+/// (review fix M-9) async: GROUP BY aggregation plus global DbState lock contention must not pin the main thread.
 #[tauri::command(async)]
 pub fn get_usage_summary(
     db_state: tauri::State<'_, DbState>,
@@ -89,7 +90,7 @@ pub fn get_usage_summary(
 /// Query token usage for the last N days aggregated by model.
 ///
 /// Returns per-model usage ordered by total tokens descending, for the frontend model-distribution panel.
-/// (审查修复 M-9) async 属性：同 get_usage_summary，聚合查询不占主线程。
+/// (review fix M-9) async: same as get_usage_summary — aggregation queries off the main thread.
 #[tauri::command(async)]
 pub fn get_usage_summary_by_model(
     db_state: tauri::State<'_, DbState>,
@@ -163,8 +164,9 @@ pub fn get_usage_summary_by_model(
 
 /// Estimate the token count of a text (for live preview in the frontend input box).
 /// Thin wrapper over the pure `utils::token_counter::count_tokens_cmd`.
-/// (审查修复 M-9) async 属性：BPE 编码可达数十 ms，粘贴长文时在主线程执行
-/// 会卡 UI 事件循环——此命令正是输入框的 live preview 高频触发点。
+/// (review fix M-9) async: BPE encoding can take tens of ms — running it on
+/// the main thread while pasting a long document stalls the UI event loop,
+/// and this command is the input box's high-frequency live-preview trigger.
 #[tauri::command(async)]
 pub fn count_tokens_cmd(model: String, text: String) -> Result<usize, String> {
     crate::utils::token_counter::count_tokens_cmd(model, text)
@@ -172,7 +174,8 @@ pub fn count_tokens_cmd(model: String, text: String) -> Result<usize, String> {
 
 #[cfg(test)]
 mod tests {
-    // 阶段4 第1项（消 glob）：父模块 glob 已移除——测试用符号经下方显式 use。
+    // Stage-4 item 1 (glob removal): the parent-module glob is gone — test
+    // symbols come from the explicit use below.
     use crate::commands::llm::messages::message_for_api;
     use crate::core::models::GeneratedImage;
     use crate::core::models::Message;

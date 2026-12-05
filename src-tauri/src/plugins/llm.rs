@@ -5,10 +5,13 @@
 
 use std::sync::LazyLock;
 
-/// (PERF 审查修复) 全局单例：`reqwest::Client` 持连接池，重建即丢池——此前每次
-/// LLM 调用（每回合主调用 / 标题 / 记忆管线 / 压缩 / fetch_models）都重建 Client，
-/// 每个请求重付 TCP+TLS 握手。Client 内部是 Arc，clone 为零拷贝句柄。
-/// 系统代理环境变量因此在首次使用时解析一次（桌面应用可接受：改代理需重启）。
+/// (PERF review fix) Global singleton: `reqwest::Client` owns a connection
+/// pool and rebuilding it discards the pool — every LLM call (per-round main
+/// call / titles / memory pipeline / compression / fetch_models) used to
+/// rebuild the Client, re-paying TCP+TLS handshake per request. The Client is
+/// Arc internally; clone is a zero-copy handle. System proxy environment
+/// variables are therefore parsed once at first use (acceptable for a desktop
+/// app: changing the proxy requires a restart).
 static STREAMING_CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
     reqwest::Client::builder()
         // Self-identifying UA (OpenCode Go rejects generic SDK/library agents;
@@ -181,7 +184,7 @@ pub(crate) async fn non_streaming_http_client_pinned(
     pinned_client_for(api_url, false).await
 }
 
-/// Sends a chat completion request — 阶段4 第5项（聊天路径统一出口）: the provider
+/// Sends a chat completion request — stage-4 item 5 (unified chat path exit): the provider
 /// plugin system owns the whole request shape. `chat_completions_url` builds the
 /// endpoint, `apply_chat_auth` attaches auth (Bearer by default; Anthropic its
 /// native headers; Ollama none — the historic two hardcoded branches and the
@@ -207,9 +210,10 @@ pub(crate) async fn post_chat_completion(
     let plugin = crate::plugins::provider::ProviderManager::new().for_url(api_url);
     let endpoint = plugin.chat_completions_url(api_url);
     let is_anthropic = plugin.identifier() == "anthropic";
-    // (PERF 审查修复) 非 Anthropic 路径直接借用原 body 序列化——此前无条件
-    // `body.clone()` 对整个消息数组（长会话数百 KB）做一次深拷贝，纯属浪费；
-    // 仅 Anthropic 分支需要转换出新值。
+    // (PERF review fix) Non-Anthropic paths borrow the original body
+    // serialization directly — the former unconditional `body.clone()` deep
+    // copied the whole message array (hundreds of KB on long sessions) for
+    // nothing; only the Anthropic branch needs a converted value.
     let req = if is_anthropic {
         let request_body = crate::plugins::provider::anthropic::to_anthropic_body(body)?;
         plugin.apply_chat_auth(client.post(&endpoint).json(&request_body), api_key)

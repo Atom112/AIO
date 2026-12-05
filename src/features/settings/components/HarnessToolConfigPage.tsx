@@ -133,7 +133,7 @@ const HarnessToolConfigPage: Component<HarnessToolConfigPageProps> = (props) => 
           </div>
         </div>
 
-        {/* ===== 概览 ===== */}
+        {/* ===== Overview ===== */}
         <Section title={t('harness.conf.overview')}>
           <div
             class="rounded-xl p-4 text-xs"
@@ -209,12 +209,12 @@ const HarnessToolConfigPage: Component<HarnessToolConfigPageProps> = (props) => 
           </div>
         </Section>
 
-        {/* ===== 常用配置（结构化表单） ===== */}
+        {/* ===== Common config (structured form) ===== */}
         <Section title={t('harness.conf.common')}>
           <HarnessToolStructuredForm toolId={toolId()} />
         </Section>
 
-        {/* ===== 凭据 ===== */}
+        {/* ===== Credentials ===== */}
         <Section title={t('harness.conf.credentials')}>
           <div
             class="rounded-xl p-4"
@@ -227,7 +227,7 @@ const HarnessToolConfigPage: Component<HarnessToolConfigPageProps> = (props) => 
           </div>
         </Section>
 
-        {/* ===== 高级配置（原始编辑器） ===== */}
+        {/* ===== Advanced config (raw editors) ===== */}
         <Section title={t('harness.conf.advanced')}>
           <div class="flex flex-col gap-3">
             <For each={slots()}>
@@ -236,7 +236,7 @@ const HarnessToolConfigPage: Component<HarnessToolConfigPageProps> = (props) => 
           </div>
         </Section>
 
-        {/* ===== 指令与技能（markdown 集合） ===== */}
+        {/* ===== Instructions & skills (markdown collections) ===== */}
         <Show when={markdownCollections().length > 0}>
           <Section title={t('harness.conf.instructions')}>
             <div class="flex flex-col gap-3">
@@ -249,7 +249,7 @@ const HarnessToolConfigPage: Component<HarnessToolConfigPageProps> = (props) => 
           </Section>
         </Show>
 
-        {/* ===== MCP 服务器 ===== */}
+        {/* ===== MCP servers ===== */}
         <Show when={MCP_TOOLS.has(toolId())}>
           <Section title={t('harness.mcp.section')}>
             <HarnessMcpSection toolId={toolId()} />

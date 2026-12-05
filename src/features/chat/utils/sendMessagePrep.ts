@@ -1,5 +1,5 @@
 /**
- * Outgoing-message preparation (阶段4 第2项拆分切片：ChatPage <900 目标).
+ * Outgoing-message preparation (extracted from ChatPage for the sub-900-line target).
  *
  * Extracted verbatim from handleSendMessage:
  * - `getReasoningPrompt`: the reasoning-level system prompt (module level in ChatPage before);
@@ -142,7 +142,7 @@ export function buildOutgoingMessages(args: BuildOutgoingMessagesArgs): Outgoing
   };
 
   const agentMode = currentAsst?.agentMode || 'off';
-  // 只读 (off) with a project selected is a real agent tier now — it gets the mode
+  // Read-only (off) with a project selected is a real agent tier now — it gets the mode
   // system prompt like the other tiers (its toolset is the read-only set); pure chat
   // (off without a project) injects no agent prompt.
   const agentPromptContent = projectInfo

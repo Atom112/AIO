@@ -1,5 +1,5 @@
 /**
- * Message-level selection mode (阶段4 第2项拆分切片：ChatPage <900 目标).
+ * Message-level selection mode (extracted from ChatPage for the sub-900-line target).
  *
  * Verbatim extraction of the selection family from ChatPage: the four selection
  * signals (mode flag, selected-id set, share-modal flag, share-source topic) plus

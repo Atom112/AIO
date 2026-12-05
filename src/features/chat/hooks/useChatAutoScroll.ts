@@ -1,5 +1,5 @@
 /**
- * Chat auto-scroll engine (阶段4 第2项拆分切片：ChatInterface 按 useChatAutoScroll 路径).
+ * Chat auto-scroll engine (extracted from ChatInterface into the useChatAutoScroll hook).
  *
  * Verbatim extraction of the scroll subsystem from ChatInterface:
  * - follow-bottom during streaming (instant snaps, capped by an echo-compare

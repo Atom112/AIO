@@ -53,9 +53,9 @@ import {
   localModelsGetDir,
   localModelsSetDir,
 } from '../../../core/api/localModel';
-// 阶段4（设置样板收敛）: shared localStorage JSON cache factory
+// Shared localStorage JSON cache factory (settings boilerplate convergence)
 import { createJsonCache } from '../../../core/utils/cache';
-// P3（localStorage 裸调收编）：下载源偏好持久化域 API
+// Download-source preference persistence goes through the domain API (no raw localStorage)
 import { loadDownloadSourcePref, saveDownloadSourcePref } from '../../../core/store/ui-prefs';
 import type {
   DownloadSource,
@@ -86,9 +86,9 @@ function cacheKeyFor(source: DownloadSource, queryKey: string): string {
   return `${source}::${queryKey}`;
 }
 
-// 阶段4（设置样板收敛）: the FE-17 hand-rolled parse-memo + read/write pair is
-// replaced by the shared factory (core/utils/cache) — same single-parse
-// semantics, one implementation for all three market pages.
+// The FE-17 hand-rolled parse-memo + read/write pair is replaced by the shared
+// factory (core/utils/cache) — same single-parse semantics, one implementation
+// for all three market pages (settings boilerplate convergence).
 const marketCache = createJsonCache<MarketCache>(MARKET_CACHE_KEY, (raw) => {
   if (!raw || typeof raw !== 'object') return null;
   const cache = raw as Partial<MarketCache>;
@@ -110,7 +110,7 @@ function writeMarketCache(key: string, entry: MarketCacheEntry) {
 // settings tabs / providers never re-probes.
 const [cachedHardware, setCachedHardware] = createSignal<HardwareProfile | null>(null);
 
-// Download source preference: P3（localStorage 裸调收编）——持久化经 ui-prefs 域 API
+// Download source preference: persisted via the ui-prefs domain API (no raw localStorage)
 const [dlSource, setDlSource] = createSignal<DownloadSource>(loadDownloadSourcePref());
 const selectSource = (s: DownloadSource) => {
   setDlSource(s);
@@ -648,7 +648,7 @@ const LocalModelMarket: Component = () => {
   };
 
   const cancelDownload = async (id: string) => {
-    // Flash immediately so the visible cancel button flips to "已取消" while the
+    // Flash immediately so the visible cancel button flips to "cancelled" while the
     // in-flight download winds down; the outcome branch re-flashes after it settles.
     flash(id, 'cancelled');
     const wasActive = downloading()[id];
@@ -672,7 +672,7 @@ const LocalModelMarket: Component = () => {
     }
   };
 
-  /** Folder picker fills the input only; the change applies on 保存 (embedding-page flow). */
+  /** Folder picker fills the input only; the change applies on save (embedding-page flow). */
   const pickDir = async () => {
     try {
       const dir = await openDialog({ directory: true, multiple: false });

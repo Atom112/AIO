@@ -1,12 +1,15 @@
-//! macOS 无障碍后端（AXUIElement）。
+//! macOS accessibility backend (AXUIElement).
 //!
-//! 权限：读取其他应用的无障碍树需要「辅助功能」授权。未授权时 `AX*` 调用全部返回
-//! `kAXErrorAPIDisabled`，没有任何部分可用状态——所以进入每个入口先做一次
-//! `AXIsProcessTrustedWithOptions({prompt:true})`，未授权直接给出系统设置路径。
-//! 屏幕录制是另一项独立授权（截图用，见 `capture`）。
+//! Permissions: reading other apps' accessibility trees requires the "Accessibility"
+//! grant. Without it every `AX*` call returns `kAXErrorAPIDisabled` — there is no
+//! partial-availability state — so each entry point first runs
+//! `AXIsProcessTrustedWithOptions({prompt:true})` and, when untrusted, points to the
+//! System Settings path. Screen recording is a separate grant (for screenshots, see
+//! `capture`).
 //!
-//! 线程：`AXUIElement` 是 CFType 句柄（Send+Sync），跨进程属性读取是同步 IPC，
-//! 因此整棵树的遍历放在阻塞池里跑，绝不占用 async worker。
+//! Threading: `AXUIElement` is a CFType handle (Send+Sync) and cross-process property
+//! reads are synchronous IPC, so the whole tree walk runs on the blocking pool — never
+//! on an async worker.
 
 use axuielement::ax_action::{AX_PRESS_ACTION, AX_RAISE_ACTION};
 use axuielement::ax_attribute::attributes as attrs;
@@ -16,13 +19,13 @@ use super::{cap, normalize_role, TreeNode, MAX_DEPTH, REF_SCAN_CAP};
 use crate::ierr;
 use crate::utils::computer::{stale_ref_error, Rect, RefIdent, RefTarget, UiNode, UiWindow};
 
-/// 单次属性读取的 IPC 超时（秒）——避免对方无响应时把整次快照挂住。
+/// Per-property-read IPC timeout (seconds) — keeps one unresponsive app from hanging the whole snapshot.
 const AX_TIMEOUT_SECS: f32 = 1.5;
 
-/// 坐标回退匹配的容差（目标元素位置小幅漂移仍视为同一元素）。
+/// Coordinate tolerance for fallback matching (small positional drift still counts as the same element).
 const MATCH_TOLERANCE: i32 = 40;
 
-/// 辅助功能授权门。
+/// Accessibility-permission gate.
 fn ensure_trusted() -> Result<(), String> {
     if is_process_trusted_with_prompt() {
         return Ok(());
@@ -33,7 +36,7 @@ fn ensure_trusted() -> Result<(), String> {
     ))
 }
 
-/// 应用根元素（带超时）。
+/// App root element (with timeout).
 fn app_root(window: &UiWindow) -> Result<AXUIElement, String> {
     let element = AXUIElement::from_pid(window.pid as i32).ok_or_else(|| {
         ierr!(
@@ -46,7 +49,7 @@ fn app_root(window: &UiWindow) -> Result<AXUIElement, String> {
     Ok(element)
 }
 
-/// 目标窗口元素：先按标题在 `AXWindows` 里找，再退回聚焦窗口，最后退回应用根。
+/// Target window element: find by title in `AXWindows` first, then fall back to the focused window, finally to the app root.
 fn window_root(app: &AXUIElement, window: &UiWindow) -> AXUIElement {
     if let Ok(windows) = app.element_array_attribute(attrs::AX_WINDOWS_ATTRIBUTE) {
         for candidate in windows {
@@ -65,7 +68,7 @@ fn window_root(app: &AXUIElement, window: &UiWindow) -> AXUIElement {
     app.clone()
 }
 
-/// 元素矩形（位置 + 尺寸，四舍五入到整数像素）。
+/// Element rect (position + size, rounded to whole pixels).
 fn rect_of(element: &AXUIElement) -> Option<Rect> {
     let position = element
         .point_attribute(attrs::AX_POSITION_ATTRIBUTE)
@@ -79,7 +82,7 @@ fn rect_of(element: &AXUIElement) -> Option<Rect> {
     })
 }
 
-/// 采集一个元素的节点数据（逐属性容错）。
+/// Collect one element's node data (per-property fault tolerance).
 fn node_of(element: &AXUIElement, depth: usize) -> UiNode {
     let role = element
         .string_attribute(attrs::AX_ROLE_ATTRIBUTE)
@@ -123,7 +126,7 @@ fn node_of(element: &AXUIElement, depth: usize) -> UiNode {
     }
 }
 
-/// 是否隐藏（`AXHidden`）。
+/// Whether hidden (`AXHidden`).
 fn is_hidden(element: &AXUIElement) -> bool {
     element
         .bool_attribute(attrs::AX_HIDDEN_ATTRIBUTE)
@@ -132,7 +135,7 @@ fn is_hidden(element: &AXUIElement) -> bool {
         == Some(true)
 }
 
-/// 遍历窗口树（前序，depth/max_nodes 双上限；隐藏子树整体跳过）。
+/// Walk the window tree (pre-order, dual caps on depth/max_nodes; hidden subtrees skipped entirely).
 fn collect_tree(root: &AXUIElement, max_nodes: usize) -> Vec<TreeNode> {
     let mut out: Vec<TreeNode> = Vec::with_capacity(max_nodes.min(256));
     let mut stack: Vec<(AXUIElement, usize, Vec<usize>)> = vec![(root.clone(), 0, Vec::new())];
@@ -161,7 +164,7 @@ fn collect_tree(root: &AXUIElement, max_nodes: usize) -> Vec<TreeNode> {
     out
 }
 
-/// 快照入口（阻塞池）。
+/// Snapshot entry point (blocking pool).
 pub(crate) async fn window_tree(
     window: &UiWindow,
     max_nodes: usize,
@@ -177,7 +180,7 @@ pub(crate) async fn window_tree(
     .map_err(|e| e.to_string())?
 }
 
-/// 聚焦窗口（Raise + 设为主窗口）。
+/// Focus the window (Raise + make main).
 pub(crate) async fn focus_window(window: &UiWindow) -> Result<(), String> {
     let window = window.clone();
     tokio::task::spawn_blocking(move || {
@@ -191,7 +194,7 @@ pub(crate) async fn focus_window(window: &UiWindow) -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 
-/// 按索引路径取元素。
+/// Get an element by index path.
 fn element_at_path(root: &AXUIElement, path: &[usize]) -> Option<AXUIElement> {
     let mut current = root.clone();
     for index in path {
@@ -201,7 +204,7 @@ fn element_at_path(root: &AXUIElement, path: &[usize]) -> Option<AXUIElement> {
     Some(current)
 }
 
-/// 角色与名称是否仍然匹配。
+/// Whether role and name still match.
 fn identity_matches(element: &AXUIElement, target: &RefTarget) -> bool {
     let role = element
         .string_attribute(attrs::AX_ROLE_ATTRIBUTE)
@@ -226,7 +229,7 @@ fn identity_matches(element: &AXUIElement, target: &RefTarget) -> bool {
     cap(&name, 200) == target.name
 }
 
-/// 重新定位引用元素：路径优先（界面未变时最精确），失败再按角色+名称+位置兜底扫描。
+/// Re-locate a ref element: path first (most precise while the UI is unchanged), then a role+name+position fallback scan.
 fn resolve_element(window: &UiWindow, target: &RefTarget) -> Result<AXUIElement, String> {
     let RefIdent::Mac { path } = &target.ident else {
         return Err(stale_ref_error(&target.ref_label));
@@ -265,7 +268,7 @@ fn resolve_element(window: &UiWindow, target: &RefTarget) -> Result<AXUIElement,
     Err(stale_ref_error(&target.ref_label))
 }
 
-/// 原生激活（AXPress）；没有该动作时返回 `Ok(false)`。
+/// Native activation (AXPress); returns `Ok(false)` when the action is absent.
 pub(crate) async fn press(target: &RefTarget) -> Result<bool, String> {
     let target = target.clone();
     tokio::task::spawn_blocking(move || {
@@ -281,7 +284,7 @@ pub(crate) async fn press(target: &RefTarget) -> Result<bool, String> {
     .map_err(|e| e.to_string())?
 }
 
-/// 聚焦元素：先设 `AXFocused`，失败再用 `AXRaise`。
+/// Focus the element: set `AXFocused` first, fall back to `AXRaise` on failure.
 pub(crate) async fn focus_element(target: &RefTarget) -> Result<(), String> {
     let target = target.clone();
     tokio::task::spawn_blocking(move || {
@@ -301,7 +304,7 @@ pub(crate) async fn focus_element(target: &RefTarget) -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 
-/// macOS 上物理打字更保真，故一律返回 `Ok(false)`。
+/// Physical typing is more faithful on macOS, so always return `Ok(false)`.
 pub(crate) async fn insert_text(_target: &RefTarget, _text: &str) -> Result<bool, String> {
     Ok(false)
 }

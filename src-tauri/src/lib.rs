@@ -94,12 +94,15 @@ pub fn run() {
             // Created hidden: the splash screen shows while the main UI loads;
             // close_splashscreen (called by the main UI once initialized) reveals it.
             .visible(false)
-            // F1 纵深防御（SEC 审查）：主窗口默认对一切导航放行——模型输出里的
-            // 链接（Markdown.tsx 已做点击拦截）之外的任何未来渲染点一旦漏拦，
-            // 无边框无地址栏的可信窗口即可被整体导航到任意远程页面（应用内钓鱼）。
-            // 此处只放行应用自身来源：release 的 tauri:// 与 http://tauri.localhost、
-            // dev 的 localhost:1420、asset 协议（convertFileSrc 图像）、以及分享预览
-            // 的 about:srcdoc iframe。
+            // F1 defense in depth (SEC review): the main window allows all
+            // navigation by default — if any future render point other than
+            // links in model output (Markdown.tsx already intercepts clicks)
+            // leaks through, a borderless address-bar-less trusted window can
+            // be navigated wholesale to an arbitrary remote page (in-app
+            // phishing). Only app-owned origins are allowed here: release's
+            // tauri:// and http://tauri.localhost, dev's localhost:1420, the
+            // asset protocol (convertFileSrc images), and the share preview's
+            // about:srcdoc iframe.
             .on_navigation(|url| {
                 let s = url.as_str();
                 let allowed = s.starts_with("tauri://localhost")
@@ -508,7 +511,7 @@ pub fn run() {
                     let mut engines = state.lock();
                     for (_, mut inner) in engines.drain() {
                         if let Some(mut child) = inner.child_process.take() {
-                            // ENG-06: kill 后 wait，避免 Unix 僵尸进程
+                            // ENG-06: wait after kill, or Unix leaks a zombie
                             let _ = child.kill();
                             let _ = child.wait();
                         }

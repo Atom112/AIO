@@ -10,7 +10,7 @@
 //!   results). It NEVER contains API keys, session content, file paths outside
 //!   well-known config locations, or any user conversation data.
 //! - **Structured**: the snapshot is a single-line text the user pastes into the
-//!   Issue Form's "环境快照" field (the `feedback.env` i18n hint points here).
+//!   Issue Form's environment-snapshot field (the `feedback.env` i18n hint points here).
 //!
 //! Two commands:
 //! 1. `get_feedback_snapshot` — builds the environment snapshot struct (frontend
@@ -103,7 +103,7 @@ fn detect_ram_gb() -> f64 {
 /// The caller passes the current frontend locale (the store's `locale` signal) —
 /// the backend does not track UI language state itself.
 ///
-/// `(async)` — M-11 (HOR-4 范式): the detection chain is real I/O (sysinfo pass,
+/// `(async)` — M-11 (HOR-4 pattern): the detection chain is real I/O (sysinfo pass,
 /// PATH walks per harness tool, engine installation probes incl. an HTTP reach
 /// check and possibly a `ollama --version` spawn). As a sync command it ran on
 /// the main thread and froze the whole window for the duration — entering

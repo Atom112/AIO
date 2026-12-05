@@ -1,17 +1,12 @@
-//! Agent 电脑控制工具（`computer_snapshot` / `computer_action`）。
+//! Agent computer-control tools (`computer_snapshot` / `computer_action`).
 //!
-//! 职责与边界：
-//! - **快照**：窗口列表 + 目标窗口的无障碍元素树（纯文本，每个节点带 `@eN` 引用）+
-//!   可选截图（有视觉模型时转成文字描述）。文本模型无需视觉能力即可用引用驱动桌面，
-//!   视觉只服务像素路径。
-//! - **动作**：鼠标/键盘注入（`input`）+ 原生无障碍控件激活（`backend`）+ 窗口聚焦/进程启动。
-//! - **信任边界**：这两个工具不受项目沙箱约束，直接作用于当前登录用户的桌面；授权矩阵
-//!   由 `core::permission` 的默认规则表达（Normal=快照放行/动作逐次确认；Auto/Danger 放行；
-//!   只读与计划模式不下发工具；子智能体永不持有）。引用只对最近一次快照有效——界面变化后
-//!   旧引用必须报过期，绝不在「可能已经不是同一个元素」的情况下盲点。
-//! - **提示注入**：屏幕/网页里的文字是不可信数据，工具描述显式要求模型不要执行其中的指令。
+//! Responsibilities and boundaries:
+//! - **Snapshot**: window list + accessibility element tree of the target window (plain text, every node carries an `@eN` ref) + optional screenshot (described in words when a vision model is configured). Text-only models can drive the desktop via refs; vision only serves the pixel path.
+//! - **Action**: mouse/keyboard injection (`input`) + native accessibility control activation (`backend`) + window focus / process launch.
+//! - **Trust boundary**: these two tools bypass the project sandbox and act directly on the logged-in user's desktop; the authorization matrix lives in the `core::permission` defaults (Normal = snapshot allowed / action confirmed per call; Auto/Danger allowed; read-only and plan modes don't ship the tools; subagents never hold them). Refs are valid only for the most recent snapshot — once the UI changes, stale refs must error out; never blind-click what may no longer be the same element.
+//! - **Prompt injection**: on-screen/web text is untrusted data; the tool descriptions explicitly tell the model not to follow instructions found there.
 //!
-//! 平台后端：Windows=UIA、macOS=AXUIElement、Linux=AT-SPI2（均无外部运行时依赖）。
+//! Platform backends: Windows=UIA, macOS=AXUIElement, Linux=AT-SPI2 (none needs external runtime deps).
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -33,169 +28,170 @@ pub(crate) mod vision;
 
 use input::{ButtonKind, KeyCombo};
 
-/// 快照文本的字符上限（超出即截断，避免把上下文窗口撑爆）。
+/// Character cap for snapshot text (truncated beyond this to avoid blowing up the context window).
 pub(crate) const MAX_SNAPSHOT_CHARS: usize = 24_000;
 
-/// 元素树遍历的兜底超时（UIA 跨进程属性读取在 Windows 上占大头）。
+/// Fallback timeout for element-tree traversal (UIA cross-process property reads dominate on Windows).
 const TREE_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// 单次电脑控制动作的兜底超时。
+/// Fallback timeout for a single computer-control action.
 const ACTION_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// 截图落盘子目录（位于应用数据目录下）。
+/// Screenshot subdirectory (under the app data directory).
 pub(crate) const SCREENSHOT_DIR: &str = "computer-screenshots";
 
-/// 元素名字段的截断长度。
+/// Truncation length for element name fields.
 const NAME_MAX: usize = 80;
 
-/// 元素值字段的截断长度。
+/// Truncation length for element value fields.
 const VALUE_MAX: usize = 120;
 
-// ====== 数据模型 ======
+// ====== Data model ======
 
-/// 屏幕物理像素矩形（左上角 + 宽高）。
+/// Rectangle in screen physical pixels (top-left + width/height).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Rect {
-    /// 左边界（屏幕物理像素）
+    /// Left edge (screen physical pixels)
     pub x: i32,
-    /// 上边界（屏幕物理像素）
+    /// Top edge (screen physical pixels)
     pub y: i32,
-    /// 宽度（像素）
+    /// Width (pixels)
     pub width: i32,
-    /// 高度（像素）
+    /// Height (pixels)
     pub height: i32,
 }
 
 impl Rect {
-    /// 矩形中心点（点击/拖拽的落点）。
+    /// Rectangle center (the landing point for clicks/drags).
     pub(crate) fn center(&self) -> (i32, i32) {
         (self.x + self.width / 2, self.y + self.height / 2)
     }
 
-    /// `x,y,w,h` 形式，用于快照文本。
+    /// `x,y,w,h` form, used in snapshot text.
     pub(crate) fn compact(&self) -> String {
         format!("{},{},{},{}", self.x, self.y, self.width, self.height)
     }
 }
 
-/// 桌面窗口元信息（来自窗口枚举，跨平台统一）。
+/// Desktop window metadata (from window enumeration, unified across platforms).
 #[derive(Clone, Debug)]
 pub struct UiWindow {
-    /// 平台窗口句柄（Windows 为 HWND）
+    /// Platform window handle (HWND on Windows)
     pub id: u32,
-    /// 所属进程 ID（无障碍后端按 PID 定位应用）
+    /// Owning process ID (accessibility backends locate the app by PID)
     pub pid: u32,
-    /// 应用名/可执行名
+    /// App name / executable name
     pub app_name: String,
-    /// 窗口标题
+    /// Window title
     pub title: String,
-    /// 窗口矩形（屏幕物理像素）
+    /// Window rectangle (screen physical pixels)
     pub rect: Rect,
-    /// 是否已最小化
+    /// Whether minimized
     pub minimized: bool,
-    /// 是否前台窗口
+    /// Whether the foreground window
     pub focused: bool,
 }
 
-/// 无障碍树中的一个节点（快照文本的行源）。
+/// A node in the accessibility tree (line source for snapshot text).
 #[derive(Clone, Debug)]
 pub(crate) struct UiNode {
-    /// 层级深度（根节点为 0）
+    /// Nesting depth (root = 0)
     pub(crate) depth: usize,
-    /// 归一化后的角色名（小写，去掉 macOS 的 `AX` 前缀）
+    /// Normalized role name (lowercase, macOS `AX` prefix stripped)
     pub(crate) role: String,
-    /// 控件名/标题
+    /// Control name/title
     pub(crate) name: String,
-    /// 当前值
+    /// Current value
     pub(crate) value: Option<String>,
-    /// 自动化 ID / 无障碍 ID（跨平台标识提示）
+    /// Automation ID / accessibility ID (cross-platform identity hint)
     pub(crate) ident: Option<String>,
-    /// 屏幕物理像素矩形
+    /// Rectangle in screen physical pixels
     pub(crate) rect: Rect,
-    /// 是否可用（禁用控件标记 `disabled`）
+    /// Whether enabled (disabled controls are marked `disabled`)
     pub(crate) enabled: bool,
 }
 
-/// 引用指向的元素：快照那一刻的窗口 + 元素身份 + 重新定位提示。
+/// The element a ref points to: window + element identity at snapshot time + re-location hints.
 #[derive(Clone, Debug)]
 pub struct RefTarget {
-    /// 引用文本（`@e12`），后端报过期错误时原样带回
+    /// Ref label (`@e12`), echoed back verbatim on stale-ref errors
     pub ref_label: String,
-    /// 元素所属窗口
+    /// Window the element belongs to
     pub window: UiWindow,
-    /// 角色（重新定位时的匹配键）
+    /// Role (matching key for re-location)
     pub role: String,
-    /// 名称（重新定位时的匹配键）
+    /// Name (matching key for re-location)
     pub name: String,
-    /// 快照时的矩形
+    /// Rectangle at snapshot time
     pub rect: Rect,
-    /// 自动化 ID（Windows UIA / Linux accessible-id）
-    /// Automation ID hint (Windows UIA / Linux accessible-id).
+    /// Automation ID hint (Windows UIA / Linux accessible-id)
     #[allow(
         dead_code,
         reason = "read by the Windows backend only; other backends re-locate by role+name"
     )]
     pub ident_hint: Option<String>,
-    /// 平台原生元素身份
+    /// Platform-native element identity
     pub ident: RefIdent,
 }
 
-/// 平台原生元素身份——各平台用自己最稳定的寻址方式。
+/// Platform-native element identity — each platform uses its most stable addressing scheme.
 ///
-/// 三个变体都保留（不做 `cfg` 裁剪）：单元测试与快照构造在任意平台都要能表达
-/// 「跨平台身份」，只有对应平台的后端会构造并读取自己的变体。
+/// All three variants are kept (no `cfg` trimming): unit tests and snapshot construction on any
+/// platform must be able to express a "cross-platform identity"; only the matching platform
+/// backend constructs and reads its own variant.
 #[derive(Clone, Debug)]
 #[allow(
     dead_code,
-    reason = "变体按平台构造/读取，跨平台编译时必然有一半未被使用"
+    reason = "variants are constructed/read per platform; cross-platform compilation inevitably leaves half unused"
 )]
 pub enum RefIdent {
-    /// Windows UIA runtime id（跨进程稳定，元素重建后仍可比对）
+    /// Windows UIA runtime id (stable across processes, still comparable after element rebuilds)
     Windows {
-        /// UIA runtime id 数组
+        /// UIA runtime id array
         runtime_id: Vec<i32>,
     },
-    /// macOS：从窗口根节点出发的子节点索引路径
+    /// macOS: child-index path from the window root node
     Mac {
-        /// 子节点索引路径
+        /// Child index path
         path: Vec<usize>,
     },
-    /// Linux AT-SPI：总线唯一名 + 对象路径
+    /// Linux AT-SPI: bus unique name + object path
     Linux {
-        /// 总线唯一名（如 `:1.42`）
+        /// D-Bus bus unique name (e.g. `:1.42`)
         bus: String,
-        /// D-Bus 对象路径
+        /// D-Bus object path
         path: String,
     },
 }
 
-/// 最近一次快照（进程级单例：一张桌面、一个光标）。
+/// The most recent snapshot (process-wide singleton: one desktop, one cursor).
 #[derive(Clone)]
 pub struct Snapshot {
-    /// 按 `@eN` 编号索引（`@e1` = `refs[0]`）；每个引用自带所属窗口
+    /// Indexed by `@eN` number (`@e1` = `refs[0]`); each ref carries its own window
     pub refs: Vec<RefTarget>,
 }
 
-/// 进程级快照状态：最新一次快照覆盖上一次（并发回合里的旧引用因此报过期，而不是误点别的元素）。
+/// Process-wide snapshot state: the newest snapshot overwrites the previous one (stale refs from
+/// concurrent turns therefore error out instead of clicking a different element).
 #[derive(Default)]
 pub struct ComputerSnapshot(pub parking_lot::Mutex<Option<Snapshot>>);
 
-/// 视觉模型路由（截图描述用）。
+/// Vision model routing (for screenshot descriptions).
 #[derive(Clone)]
 pub struct VisionRoute {
-    /// 视觉模型端点
+    /// Vision model endpoint
     pub api_url: String,
-    /// 视觉模型密钥
+    /// Vision model API key
     pub api_key: String,
-    /// 视觉模型 ID
+    /// Vision model ID
     pub model: String,
-    /// UI 语言（`en-US` 用英文提示词）
+    /// UI locale (`en-US` selects English prompts)
     pub locale: Option<String>,
 }
 
-// ====== 工具规格 ======
+// ====== Tool specs ======
 
-/// 两个电脑控制工具的 JSON Schema 规格（主智能体专用）。
+/// JSON Schema specs for the two computer-control tools (main agent only).
 pub(crate) fn get_tool_specs() -> Vec<ToolSpec> {
     vec![
         ToolSpec {
@@ -261,59 +257,59 @@ pub(crate) fn get_tool_specs() -> Vec<ToolSpec> {
     ]
 }
 
-// ====== 参数解析 ======
+// ====== Argument parsing ======
 
-/// 动作落点：引用或屏幕坐标。
+/// Action landing point: a ref or screen coordinates.
 #[derive(Clone, Debug)]
 pub(crate) enum TargetSpec {
-    /// `@eN` 引用
+    /// `@eN` ref
     Ref(String),
-    /// 屏幕物理像素坐标
+    /// Screen physical-pixel coordinates
     Point(i32, i32),
 }
 
-/// 点击类型（决定是否走原生 Invoke 还是物理点击）。
+/// Click kind (decides native Invoke vs physical click).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ClickKind {
-    /// 单击左键
+    /// Single left click
     Single,
-    /// 双击左键
+    /// Double left click
     Double,
-    /// 单击右键
+    /// Single right click
     Right,
 }
 
-/// 校验后的动作意图。
+/// Validated action intent.
 #[derive(Debug)]
 pub(crate) enum ActionIntent {
-    /// 点击（引用或坐标）
+    /// Click (ref or coordinates)
     Click { target: TargetSpec, kind: ClickKind },
-    /// 移动光标
+    /// Move the cursor
     Move(TargetSpec),
-    /// 从起点拖到终点
+    /// Drag from start point to end point
     Drag { from: TargetSpec, to: (i32, i32) },
-    /// 滚轮滚动
+    /// Scroll the wheel
     Scroll {
         target: Option<TargetSpec>,
         amount: i32,
     },
-    /// 输入文本（可选先聚焦的引用）
+    /// Type text (optional ref to focus first)
     Type {
         target: Option<String>,
         text: String,
     },
-    /// 发送组合键（可选先聚焦的引用）
+    /// Send a key combo (optional ref to focus first)
     Key {
         target: Option<String>,
         combo: KeyCombo,
     },
-    /// 聚焦窗口
+    /// Focus a window
     Focus { window: String },
-    /// 启动进程
+    /// Launch a process
     Launch { app: String, args: Vec<String> },
 }
 
-/// 参数错误：按当前 UI 语言拼一条双语错误。
+/// Argument error: build a bilingual message in the current UI language.
 fn bad(zh: impl AsRef<str>, en: impl AsRef<str>) -> String {
     ierr!(
         "参数错误: {}",
@@ -322,7 +318,7 @@ fn bad(zh: impl AsRef<str>, en: impl AsRef<str>) -> String {
     )
 }
 
-/// 读取可选字符串参数（空串视为缺失）。
+/// Read an optional string argument (empty string counts as missing).
 fn opt_str(args: &serde_json::Value, key: &str) -> Option<String> {
     args.get(key)
         .and_then(|v| v.as_str())
@@ -331,14 +327,14 @@ fn opt_str(args: &serde_json::Value, key: &str) -> Option<String> {
         .map(ToOwned::to_owned)
 }
 
-/// 读取可选整数参数（越界值裁剪到 i32 区间，避免跨平台整型转换溢出）。
+/// Read an optional integer argument (out-of-range values clamped to i32 to avoid cross-platform integer conversion overflow).
 fn opt_i32(args: &serde_json::Value, key: &str) -> Option<i32> {
     args.get(key)
         .and_then(|v| v.as_i64())
         .map(|v| v.clamp(i32::MIN as i64, i32::MAX as i64) as i32)
 }
 
-/// 解析 `ref` 或 `x`+`y`（二选一，必须恰好给出一组）。
+/// Parse `ref` or `x`+`y` (mutually exclusive; exactly one must be given).
 fn parse_target(args: &serde_json::Value) -> Result<TargetSpec, String> {
     let r = opt_str(args, "ref");
     let point = match (opt_i32(args, "x"), opt_i32(args, "y")) {
@@ -356,10 +352,11 @@ fn parse_target(args: &serde_json::Value) -> Result<TargetSpec, String> {
     }
 }
 
-/// 解析可选的 `ref`（`type`/`key` 的「先聚焦」参数）。
+/// Parse the optional `ref` (the "focus first" argument of `type`/`key`).
 fn parse_opt_ref(args: &serde_json::Value) -> Result<Option<String>, String> {
     let r = opt_str(args, "ref");
-    // type/key 只接受 ref：显式给了坐标说明模型误解了参数，直接拒绝以免静默忽略
+    // type/key accept ref only: explicit coordinates mean the model misread the
+    // arguments, so reject rather than silently ignore them
     if r.is_none() && (opt_i32(args, "x").is_some() || opt_i32(args, "y").is_some()) {
         return Err(bad(
             "该动作只接受 ref，不接受 x/y",
@@ -369,7 +366,7 @@ fn parse_opt_ref(args: &serde_json::Value) -> Result<Option<String>, String> {
     Ok(r)
 }
 
-/// 校验并解析 `computer_action` 的参数。
+/// Validate and parse `computer_action` arguments.
 pub(crate) fn validate_action_args(args: &serde_json::Value) -> Result<ActionIntent, String> {
     let action = args
         .get("action")
@@ -481,7 +478,7 @@ pub(crate) fn validate_action_args(args: &serde_json::Value) -> Result<ActionInt
     }
 }
 
-/// `wait_ms` 参数（裁剪到 0..=5000）。
+/// `wait_ms` argument (clamped to 0..=5000).
 fn parse_wait_ms(args: &serde_json::Value) -> u64 {
     args.get("wait_ms")
         .and_then(|v| v.as_i64())
@@ -489,9 +486,9 @@ fn parse_wait_ms(args: &serde_json::Value) -> u64 {
         .clamp(0, 5_000) as u64
 }
 
-// ====== 引用 ======
+// ====== Refs ======
 
-/// 引用过期/非法时的统一错误（引导模型重新快照）。
+/// Unified error for stale/invalid refs (steers the model back to a fresh snapshot).
 pub(crate) fn stale_ref_error(raw: &str) -> String {
     ierr!(
         "引用 {} 已过期（界面已变化，或该引用不属于最近一次快照）。请重新调用 computer_snapshot 获取新引用。",
@@ -500,7 +497,7 @@ pub(crate) fn stale_ref_error(raw: &str) -> String {
     )
 }
 
-/// 解析 `@e12` / `e12` / `12` 并取出引用目标（1-based）。
+/// Parse `@e12` / `e12` / `12` and resolve the ref target (1-based).
 pub(crate) fn lookup_ref(snapshot: &Snapshot, raw: &str) -> Result<RefTarget, String> {
     let trimmed = raw.trim();
     let bare = trimmed.strip_prefix('@').unwrap_or(trimmed);
@@ -519,7 +516,7 @@ pub(crate) fn lookup_ref(snapshot: &Snapshot, raw: &str) -> Result<RefTarget, St
         .ok_or_else(|| stale_ref_error(raw))
 }
 
-/// 需要引用却还没有任何快照时的错误（`launch`/坐标类动作不需要快照）。
+/// Error when a ref is required but no snapshot exists yet (`launch` and coordinate actions don't need one).
 fn require_snapshot(slot: &Option<Snapshot>) -> Result<Snapshot, String> {
     slot.clone().ok_or_else(|| {
         ierr!(
@@ -529,9 +526,9 @@ fn require_snapshot(slot: &Option<Snapshot>) -> Result<Snapshot, String> {
     })
 }
 
-// ====== 快照文本 ======
+// ====== Snapshot text ======
 
-/// 把窗口元信息与元素树渲染成模型可读的纯文本（元素部分超长即截断）。
+/// Render window metadata and the element tree as model-readable plain text (element part truncated when over budget).
 pub(crate) fn format_snapshot(
     screen: &str,
     windows: &[UiWindow],
@@ -592,7 +589,7 @@ pub(crate) fn format_snapshot(
     out
 }
 
-/// 单个元素节点行：`@eN role "name" value=… ident=… disabled rect=…`。
+/// One element node line: `@eN role "name" value=… ident=… disabled rect=…`.
 fn format_node(index: usize, node: &UiNode) -> String {
     let indent = "  ".repeat(node.depth);
     let mut line = format!(
@@ -613,7 +610,7 @@ fn format_node(index: usize, node: &UiNode) -> String {
     line
 }
 
-/// 按字符（而非字节）截断，避免切坏多字节字符。
+/// Truncate by characters (not bytes) to avoid slicing multibyte characters in half.
 pub(crate) fn truncate_chars(text: &str, max: usize) -> String {
     if text.chars().count() <= max {
         return text.to_string();
@@ -626,9 +623,9 @@ pub(crate) fn truncate_chars(text: &str, max: usize) -> String {
     out
 }
 
-// ====== 审批对话框摘要 ======
+// ====== Approval-dialog summary ======
 
-/// 单行动作摘要（审批弹窗用，截断到 60 字符）。
+/// One-line action summary (for the approval dialog, truncated to 60 chars).
 pub(crate) fn describe_action(args: &serde_json::Value) -> String {
     let action = args
         .get("action")
@@ -652,7 +649,7 @@ pub(crate) fn describe_action(args: &serde_json::Value) -> String {
     } else {
         ref_part
     };
-    // 落点可能为空（scroll 不给落点 / x 与 y 不成对）：避免出现双空格
+    // The target may be empty (scroll without a landing point / x and y unpaired): avoid double spaces
     let at = |prefix: &str| {
         if target.is_empty() {
             prefix.to_string()
@@ -711,19 +708,20 @@ pub(crate) fn describe_action(args: &serde_json::Value) -> String {
     truncate_chars(text.trim(), 60)
 }
 
-// ====== 执行入口 ======
+// ====== Execution entry ======
 
-/// 执行一次电脑控制工具调用（超时/取消在这里统一收口）。
+/// Execute one computer-control tool call (timeout/cancellation funnel through here).
 ///
 /// # Parameters
-/// - `app` — 应用句柄（应用数据目录、快照状态）
+/// - `app` — app handle (app data directory, snapshot state)
 /// - `tool_name` — `computer_snapshot` / `computer_action`
-/// - `args` — 工具参数
-/// - `token` — 回合取消令牌
-/// - `vision` — 截图描述用的视觉模型路由（无视觉模型时为 `None`）
+/// - `args` — tool arguments
+/// - `token` — turn cancellation token
+/// - `vision` — vision model routing for screenshot descriptions (`None` when no vision model)
 ///
 /// # Returns
-/// 工具结果；参数错误/引用过期/后端不可用均走 `Err`，由循环渲染成 `[Error] …`。
+/// The tool result; argument errors/stale refs/unavailable backends all go through `Err`,
+/// rendered by the loop as `[Error] …`.
 pub async fn execute(
     app: &tauri::AppHandle,
     tool_name: &str,
@@ -756,7 +754,7 @@ pub async fn execute(
     }
 }
 
-/// `computer_snapshot` 实现：窗口列表 + 无障碍树 + 可选截图/视觉描述。
+/// `computer_snapshot` implementation: window list + accessibility tree + optional screenshot/vision description.
 async fn snapshot(
     app: &tauri::AppHandle,
     args: &serde_json::Value,
@@ -808,7 +806,8 @@ async fn snapshot(
 
     let mut text = format_snapshot(&screen, &windows, &target, &tree, target.minimized);
 
-    // 截图 + 视觉描述：失败只降级成一行说明，快照主体（元素树）不受影响
+    // Screenshot + vision description: failures only downgrade to a one-line note;
+    // the snapshot body (element tree) is unaffected
     if args
         .get("screenshot")
         .and_then(|v| v.as_bool())
@@ -859,7 +858,7 @@ async fn snapshot(
     Ok(tool_ok(text))
 }
 
-/// 分配 `@eN` 引用（顺序即元素树顺序）并记录到快照。
+/// Assign `@eN` refs (order follows the element tree order) and record them into the snapshot.
 fn record_refs(target: &UiWindow, nodes: &[backend::TreeNode], refs: &mut Vec<RefTarget>) {
     for (index, node) in nodes.iter().enumerate() {
         refs.push(RefTarget {
@@ -874,7 +873,7 @@ fn record_refs(target: &UiWindow, nodes: &[backend::TreeNode], refs: &mut Vec<Re
     }
 }
 
-/// 截图落盘（应用数据目录下的 `computer-screenshots`）。
+/// Save a screenshot to disk (under `computer-screenshots` in the app data directory).
 async fn capture_screenshot(app: &tauri::AppHandle, target: &UiWindow) -> Result<PathBuf, String> {
     let dir = app
         .path()
@@ -894,7 +893,7 @@ async fn capture_screenshot(app: &tauri::AppHandle, target: &UiWindow) -> Result
         .map_err(|e| e.to_string())?
 }
 
-/// 按子串（标题或应用名）挑窗口；省略时取前台窗口。
+/// Pick a window by substring (title or app name); fall back to the foreground window when omitted.
 fn pick_window(windows: &[UiWindow], filter: Option<&str>) -> Result<UiWindow, String> {
     if let Some(needle) = filter {
         let needle = needle.to_lowercase();
@@ -932,7 +931,7 @@ fn pick_window(windows: &[UiWindow], filter: Option<&str>) -> Result<UiWindow, S
         .ok_or_else(|| ierr!("没有可用的窗口", "No usable window"))
 }
 
-/// `computer_action` 实现：解析参数 → 执行 → 可选等待。
+/// `computer_action` implementation: parse arguments → execute → optional wait.
 async fn action(
     app: &tauri::AppHandle,
     args: &serde_json::Value,
@@ -973,7 +972,7 @@ async fn action(
     Ok(tool_ok(outcome))
 }
 
-/// 解析落点（引用 → 元素中心点）。
+/// Resolve the landing point (ref → element center).
 fn resolve_point(snapshot: &Option<Snapshot>, target: &TargetSpec) -> Result<(i32, i32), String> {
     match target {
         TargetSpec::Point(x, y) => Ok((*x, *y)),
@@ -984,7 +983,7 @@ fn resolve_point(snapshot: &Option<Snapshot>, target: &TargetSpec) -> Result<(i3
     }
 }
 
-/// 点击：单左键优先走原生激活，失败或双击/右键回退物理点击。
+/// Click: single left prefers native activation; falls back to a physical click on failure or for double/right clicks.
 async fn do_click(
     snapshot: &Option<Snapshot>,
     target: &TargetSpec,
@@ -1029,7 +1028,7 @@ async fn do_click(
     Ok(ierr!("已在坐标 {},{} 完成点击", "Clicked at {},{}", x, y))
 }
 
-/// 移动光标。
+/// Move the cursor.
 async fn do_move(snapshot: &Option<Snapshot>, target: &TargetSpec) -> Result<String, String> {
     let (x, y) = resolve_point(snapshot, target)?;
     input::move_to(x, y).await?;
@@ -1041,7 +1040,7 @@ async fn do_move(snapshot: &Option<Snapshot>, target: &TargetSpec) -> Result<Str
     ))
 }
 
-/// 拖拽（带取消响应）。
+/// Drag (cancellation-aware).
 async fn do_drag(
     snapshot: &Option<Snapshot>,
     from: &TargetSpec,
@@ -1060,7 +1059,7 @@ async fn do_drag(
     ))
 }
 
-/// 滚轮。
+/// Scroll the wheel.
 async fn do_scroll(
     snapshot: &Option<Snapshot>,
     target: Option<&TargetSpec>,
@@ -1080,7 +1079,7 @@ async fn do_scroll(
     ))
 }
 
-/// 输入文本：有引用且暴露可编辑接口时走无障碍插入（CJK/IME 安全），否则物理打字。
+/// Type text: with a ref exposing an editable interface, insert via accessibility (CJK/IME safe); otherwise type physically.
 async fn do_type(
     snapshot: &Option<Snapshot>,
     target: Option<&str>,
@@ -1107,7 +1106,7 @@ async fn do_type(
     ))
 }
 
-/// 组合键：有引用时先聚焦元素。
+/// Key combo: focus the element first when a ref is given.
 async fn do_key(
     snapshot: &Option<Snapshot>,
     target: Option<&str>,
@@ -1129,7 +1128,7 @@ async fn do_key(
     ))
 }
 
-/// 聚焦窗口。
+/// Focus a window.
 async fn do_focus(needle: &str) -> Result<String, String> {
     let windows = tokio::task::spawn_blocking(capture::list_windows)
         .await
@@ -1143,7 +1142,7 @@ async fn do_focus(needle: &str) -> Result<String, String> {
     ))
 }
 
-/// 启动进程（真实桌面路径，不经过沙箱；可执行名走 PATH-only 解析）。
+/// Launch a process (real-desktop path, outside the sandbox; bare executable names resolve via PATH-only lookup).
 fn do_launch(app: &str, args: &[String]) -> String {
     #[cfg(target_os = "macos")]
     if app.ends_with(".app") {

@@ -89,7 +89,7 @@ fn is_false(value: &bool) -> bool {
 /// never widen permissions — it has no `Allow` path at all.
 ///
 /// `reason_prefix` labels the approval bubble with the guest who caused the call
-/// (e.g. `[协作] B: `), so the host never approves a tool call without knowing whose
+/// (e.g. `[collab] B: `), so the host never approves a tool call without knowing whose
 /// prompt triggered it.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -201,7 +201,7 @@ fn rf(
 pub fn default_rules_for_mode(mode: &AgentMode) -> Vec<PermissionRule> {
     match mode {
         AgentMode::Off => vec![
-            // 只读 (read-only) mode: reads/search/web/think allowed, everything else
+            // Off (read-only) mode: reads/search/web/think allowed, everything else
             // denied. Allows sit ABOVE the deny fallback (priority 90 vs 10) so
             // deliberate custom Allow rules can still opt a specific tool in and
             // user/session Deny rules still win globally.
@@ -329,8 +329,9 @@ pub fn default_rules_for_mode(mode: &AgentMode) -> Vec<PermissionRule> {
                 &[AgentMode::Normal],
                 PermissionAction::Allow,
             ),
-            // 电脑控制：快照只读（桌面元信息 + 无障碍树），放行；
-            // 真实鼠标/键盘/进程动作逐次确认——它不受项目沙箱约束。
+            // Computer control: snapshots are read-only (desktop metadata +
+            // accessibility tree) and allowed; real mouse/keyboard/process
+            // actions confirm per call — they sit outside the project sandbox.
             r(
                 "builtin-normal-allow-computer-snapshot",
                 tool_names::COMPUTER_SNAPSHOT,
@@ -343,7 +344,7 @@ pub fn default_rules_for_mode(mode: &AgentMode) -> Vec<PermissionRule> {
                 &[AgentMode::Normal],
                 PermissionAction::Ask,
             ),
-            // Write operations: allowed without confirmation (工作区内修改 — the
+            // Write operations: allowed without confirmation (workspace-edit — the
             // sandbox still confines paths to the project root).
             r(
                 "builtin-normal-allow-write",
@@ -515,7 +516,7 @@ pub fn default_rules_for_mode(mode: &AgentMode) -> Vec<PermissionRule> {
                 &[AgentMode::Auto, AgentMode::Danger],
                 PermissionAction::Allow,
             ),
-            // Delete: auto-allowed in 完全权限 (Auto). Consistency: execute_command
+            // Delete: auto-allowed in full-permission (Auto). Consistency: execute_command
             // (a strict superset of destructive capability — `del`/`rm` are just
             // commands) is already Allow here, and delete_file stays confined to the
             // project sandbox. Normal mode keeps Ask (it confirms every mutation).
@@ -533,7 +534,8 @@ pub fn default_rules_for_mode(mode: &AgentMode) -> Vec<PermissionRule> {
                 &[AgentMode::Auto, AgentMode::Danger],
                 PermissionAction::Allow,
             ),
-            // 电脑控制：与 execute_command 同一「完全自治」契约（进入该档位时已确认风险）。
+            // Computer control: same full-autonomy contract as execute_command
+            // (entering the tier already confirmed the risk).
             r(
                 "builtin-auto-allow-computer-snapshot",
                 tool_names::COMPUTER_SNAPSHOT,
@@ -949,7 +951,7 @@ pub fn check_permission(
     });
 
     // 3. Check for a user/session Deny (Deny always beats Allow and Ask, regardless of
-    //    priority). Built-in mode fallbacks (只读 deny-other / Plan deny) do NOT win
+    //    priority). Built-in mode fallbacks (Off deny-other / Plan deny) do NOT win
     //    globally — they are just the lowest tier of the ladder, so the mode's own
     //    allow rules (and deliberate custom opt-ins) rank above them.
     for (rule, is_custom) in &all_candidates {
@@ -1415,7 +1417,7 @@ mod tests {
 
     #[test]
     fn test_normal_mode_write_allowed() {
-        // 工作区内修改 (Normal) tier: workspace file writes/edits run without confirmation
+        // Workspace-edit (Normal) tier: workspace file writes/edits run without confirmation
         let args = serde_json::json!({"path": "src/main.rs", "content": "fn main() {}"});
         let result = check_permission_defaults(
             tool_names::WRITE_FILE,
@@ -1462,7 +1464,8 @@ mod tests {
         assert_eq!(result, PermissionAction::Deny);
     }
 
-    /// 会话规则测试共享全局 SESSION_RULES 状态，必须互斥串行避免并发污染
+    /// Session-rule tests share the global SESSION_RULES state and must run
+    /// serially to avoid cross-test pollution.
     static SESSION_TEST_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
     /// Session-level always-allow: once registered, identical calls no longer ask;
@@ -1643,8 +1646,8 @@ mod tests {
 
     /// Regression (SEC-02): session file-tool rules allow only the SAME file —
     /// the historic parent + "/**" glob turned one approval into a whole-project write pass.
-    /// Probed with delete_file (built-in action stays Ask in Normal), since 工作区内修改
-    /// now allows write_file by default.
+    /// Probed with delete_file (built-in action stays Ask in Normal), since
+    /// workspace-edit now allows write_file by default.
     #[test]
     fn session_write_rule_scopes_to_single_file() {
         let _guard = SESSION_TEST_LOCK.lock();
@@ -1722,7 +1725,7 @@ mod tests {
         assert_eq!(result, PermissionAction::Allow);
     }
 
-    /// 只读 (Off) mode: reads allowed, writes denied.
+    /// Off (read-only) mode: reads allowed, writes denied.
     #[test]
     fn test_off_mode_read_only() {
         let args = serde_json::json!({"path": "src/main.rs"});
@@ -2177,10 +2180,10 @@ mod tests {
         persist_allow_rule(&root, mk("r1", "tool_one", Some("srv-a"), true)).expect("写 r1 失败");
         persist_allow_rule(&root, mk("r2", "tool_two", Some("srv-a"), true)).expect("写 r2 失败");
         persist_allow_rule(&root, mk("r3", "tool_one", Some("srv-b"), true)).expect("写 r3 失败");
-        // 手写规则（auto=false）与 srv-a 同 server——绝不可被动
+        // A hand-written rule (auto=false) on the same server as srv-a — must never be purged
         persist_allow_rule(&root, mk("r4", "tool_three", Some("srv-a"), false))
             .expect("写 r4 失败");
-        // 无 server 绑定的命令规则
+        // A command rule with no server binding
         persist_allow_rule(&root, mk("r5", "tool_four", None, true)).expect("写 r5 失败");
 
         let removed = remove_auto_rules_for_server(&root, "srv-a").expect("清理失败");
@@ -2192,7 +2195,7 @@ mod tests {
             ["r3", "r4", "r5"],
             "手写规则与其他 server 的规则必须保留"
         );
-        // 再删一次 → no-op
+        // Deleting again → no-op
         assert_eq!(remove_auto_rules_for_server(&root, "srv-a").unwrap(), 0);
         let _ = std::fs::remove_dir_all(&dir);
     }

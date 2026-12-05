@@ -64,8 +64,10 @@ struct AppConfigDisk {
     )]
     sandbox_protect_git: bool,
     /// Full-permission sandbox self-heal may fall back to one unsandboxed retry
-    /// (SEC 审查修复：默认 false——安全默认，与 AppConfig::default、serde 缺字段、
-    /// 字段文档承诺四源一致；磁盘文件缺该字段时同样落 false，不再 default_true)
+    /// (SEC review fix: default false — the safe default, consistent across all
+    /// four sources: AppConfig::default, serde missing-field, and the field
+    /// doc promise; a disk file without the field also lands on false, no
+    /// default_true)
     #[serde(default, rename = "sandboxUnsandboxedFallback")]
     sandbox_unsandboxed_fallback: bool,
     /// Consecutive env-class failures before a tool is disabled for the turn (0 = default 6)
@@ -506,14 +508,16 @@ mod tests {
         assert_eq!(back.api_url, "http://x");
     }
 
-    /// 安全默认一致性（SEC 审查修复的回归防线）：`sandbox_unsandboxed_fallback`
-    /// （完全权限档下"会话授权无法落地时回退一次无沙箱重试"的唯一沙箱逃逸通道）
-    /// 在全部默认来源必须为 false——任何一处为 true 都等于默认开启沙箱逃逸：
-    /// 1. `AppConfig::default()`（全新安装 / unwrap_or_default 兜底）
-    /// 2. `AppConfigDisk::default()`（磁盘结构默认）
-    /// 3. serde 缺字段反序列化（磁盘文件没有该字段时）
+    /// Safety-default consistency regression line (SEC review fix):
+    /// `sandbox_unsandboxed_fallback` (the only sandbox-escape channel — one
+    /// unsandboxed retry in full-permission mode when a session grant cannot
+    /// land) must be false across ALL default sources — any one being true
+    /// amounts to enabling the sandbox escape by default:
+    /// 1. `AppConfig::default()` (fresh install / unwrap_or_default fallback)
+    /// 2. `AppConfigDisk::default()` (disk struct defaults)
+    /// 3. serde missing-field deserialization (disk file without the field)
     ///
-    /// 与字段文档承诺的 "Default **false**" 对齐。
+    /// Aligned with the field doc's "Default **false**" promise.
     #[test]
     fn sandbox_unsandboxed_fallback_defaults_to_false_in_all_sources() {
         assert!(

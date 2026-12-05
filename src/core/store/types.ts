@@ -171,8 +171,8 @@ export interface Topic {
 
 /**
  * Agent execution mode (wire values stable — persisted per assistant; the ladder):
- * off = 只读 (read-only) · normal = 工作区内修改 (workspace edits) ·
- * auto = 完全权限 (full autonomy inherent) · plan = 计划
+ * off = read-only · normal = workspace edits ·
+ * auto = full autonomy inherent · plan = plan first
  */
 export type AgentMode = 'off' | 'normal' | 'auto' | 'danger' | 'plan';
 

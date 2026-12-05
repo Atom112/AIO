@@ -120,7 +120,7 @@ pub fn sync_tray_with_config(app: &AppHandle, cfg: &AppConfig) {
     }
 }
 
-/// Quit the whole app (tray menu "关闭 AIO").
+/// Quit the whole app (tray menu "Quit AIO").
 ///
 /// Exits via `app.exit(0)`: the `Destroyed` window-event cleanup in `lib.rs`
 /// still runs (engine children, streams, MCP, harness), then the process ends.

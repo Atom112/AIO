@@ -152,7 +152,6 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
   // content growth changes scrollHeight but not its box size (RO on it only fires once, at
   // observe()); the wrapper grows with content, so each streaming expansion triggers RO.
   let streamContentRef: HTMLDivElement | undefined;
-  // 阶段4 第2项（拆分切片）：滚动跟随引擎抽至 useChatAutoScroll（报告点名路径）
   const { autoScroll, handleWheel, handleScroll, scrollBackToBottom } = useChatAutoScroll({
     scrollContainerRef: () => scrollContainerRef,
     streamContentRef: () => streamContentRef,
@@ -322,8 +321,8 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
   };
 
   /** On topic switch: reset auto-scroll and the history-length baseline, then snap to the latest conversation */
-  // 阶段4 第2项（拆分切片）：滚动跟随逻辑已抽至 useChatAutoScroll；此处只保留
-  // 动画记忆的清理（入场动画去重，非滚动职责）。
+  // The scroll-follow engine lives in useChatAutoScroll; only the entrance-animation
+  // memory cleanup (dedupe, not a scroll concern) is kept here.
   createEffect(
     on(
       () => props.activeTopic?.id,
@@ -803,9 +802,9 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                         class={'px-1.5 py-0.5 bg-[rgba(var(--surface-alt-bg),0.5)] ' + btnGhost}
                         style={{ color: 'rgba(var(--text-base-rgb),0.5)', 'font-weight': '400' }}
                         classList={{
-                          // 全响应式：open 恒深背景（important 压过常态类）；
-                          // 非 open 才允许 hover 浅深背景。不做任何 JS 样式写入，
-                          // 杜绝 mouseleave 守卫漏恢复导致的深色残留。
+                          // Fully reactive: open is always dark (important beats the normal
+                          // class); only non-open allows the lighter hover background. No JS
+                          // style writes, so a missed mouseleave guard can't leave dark residue.
                           '!bg-[rgba(var(--surface-bg),0.7)]': branchOpen(),
                           'hover:bg-[rgba(var(--surface-bg),0.6)]': !branchOpen(),
                         }}

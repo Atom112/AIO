@@ -2,9 +2,9 @@
 
 ## Language Policy
 
-English is the primary language of this repository. Code comments, commit messages, PR and issue descriptions, and the root governance documents (`README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `SECURITY.md`) are written in English first. `AGENTS.md` is intentionally English-only because it is consumed by coding agents; it has no Chinese mirror. The other contributor-facing documents have Chinese mirrors: `README.zh-CN.md`, `CONTRIBUTING.zh-CN.md`, and `docs/zh/`.
+English is the primary language of this repository. Code comments are **English-only** (see "Code Comments" for the style rules). Commit messages, PR and issue descriptions, and the root governance documents (`README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `SECURITY.md`) are written in English first. `AGENTS.md` is intentionally English-only because it is consumed by coding agents; it has no Chinese mirror. The other contributor-facing documents have Chinese mirrors: `README.zh-CN.md`, `CONTRIBUTING.zh-CN.md`, and `docs/zh/`.
 
-- When a comment or document carries both languages, English comes first and Chinese follows (see "Code Comments").
+- When a document carries both languages, English comes first and Chinese follows.
 - Commit messages use an English subject and body; an optional Chinese translation follows the English body (see [CONTRIBUTING.md](CONTRIBUTING.md) §3).
 - User-facing strings are still localized through `t()` / `ierr!` with `zh-CN` and `en-US` keys; this policy does not replace i18n.
 
@@ -170,11 +170,16 @@ src-tauri/src/
 
 ### Code Comments
 
-- **Explain "why", not "what"**: self-explanatory lines need no comment; comments are for decisions, constraints, and pitfalls (security boundaries, compatibility constraints, platform quirks, performance trade-offs). Numbered `SEC-*`/`MCP-*`/`CHAT-*` references to review findings are the model to follow.
-- **Language**: write comments in English first. Chinese may follow immediately as a second-language translation on the next line or paragraph; never place Chinese before English. New or edited code must not introduce Chinese-only comments. Existing Chinese-only comments are migrated when the surrounding code is touched — do not mass-translate unrelated files in a feature PR.
-- **Module headers**: every `mod.rs`/complex module starts with a paragraph describing its responsibilities and boundaries (see `core/migrate.rs`, `commands/feedback.rs`).
-- **Document public items**: pub fn / pub struct must state parameters, return values, side effects, and error cases (`///` doc comments, English first; an optional Chinese translation follows the English paragraphs). User-facing messages go through `ierr!` and stay bilingual.
+Comments are **English-only**. Translate any Chinese-only comment you touch; do not add new bilingual or Chinese comments.
+
+Style (mainstream conventions, cf. Google/Rust API guidelines and "A Philosophy of Software Design"):
+
+- **Explain "why", not "what"**: self-explanatory lines need no comment. Comments earn their place by recording non-obvious information — design decisions, constraints, pitfalls, security boundaries, platform quirks, performance trade-offs. If a comment only restates the code, delete it.
+- **Concise and proportionate**: one short line for a local quirk; a full paragraph for a security invariant or cross-module contract. Do not narrate change history or session worklogs in comments — git records that.
+- **Module headers**: every `mod.rs`/complex module starts with a short paragraph describing its responsibilities and boundaries (see `core/migrate.rs`).
+- **Document public items**: pub fn / pub struct carry `///` doc comments stating parameters, return values, side effects, and error cases. User-facing messages still go through `ierr!` / `t()` (bilingual by design — that is i18n, not a comment).
 - **unsafe / security-sensitive code** (sandbox, path validation, secret storage, IPC boundary): explain invariants and attack surface paragraph by paragraph; bare `unsafe` without a comment is forbidden.
+- **Reference review findings** by their number (`SEC-*` / `MCP-*` / `CHAT-*`) instead of retelling the story.
 - **No tombstone comments** (stale, commented-out dead code): delete it — git remembers everything.
 - **Temporary switches**: debugging-only code must be marked `TODO(<name>)` or removed before merge; `TODO` must carry an issue number or an owner.
 
@@ -295,7 +300,7 @@ Before submitting changes, verify:
 - [ ] New Tauri commands are called through `core/api/<domain>.ts` wrappers; components never call `invoke` directly.
 - [ ] `npm run check:gates` passes (bare-Chinese JSX / colors / `any` ratchet / layering / file-size / command registration / hidden-console for child processes).
 - [ ] Commands with I/O are async (blocking pool); new commands have doc comments with parameter descriptions (see Interface Contract).
-- [ ] New or changed comments are English-first (Chinese may follow as the second language); no new Chinese-only comments.
+- [ ] New or changed comments are English-only and explain "why", not "what" (see Code Comments).
 - [ ] Commit messages use an English subject and body; an optional Chinese translation follows the English body.
 - [ ] Doc changes are synced on both sides (`docs/zh/` and `docs/en/`) and pass `check:docs`.
 

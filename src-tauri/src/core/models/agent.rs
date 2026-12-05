@@ -6,14 +6,14 @@ use serde::{Deserialize, Serialize};
 ///
 /// The mode ladder (wire values are stable — they are persisted in the
 /// assistants table; only the user-facing labels/semantics changed):
-/// - `off`    → 「只读」: read-only agent (reads/search/web/think; mutations denied)
-/// - `normal` → 「工作区内修改」: workspace edits without confirmation; deletes/commands still ask
-/// - `auto`   → 「完全权限」: full autonomy inherent (sandbox auto-expansion + network
+/// - `off`    → read-only: read-only agent (reads/search/web/think; mutations denied)
+/// - `normal` → workspace-edit: workspace edits without confirmation; deletes/commands still ask
+/// - `auto`   → full-permission: full autonomy inherent (sandbox auto-expansion + network
 ///   gate bypass + everything auto-allowed); risk confirmed on mode entry
-/// - `danger` → 「本机全权」: Auto plus the OS sandbox disabled entirely — commands run
+/// - `danger` → machine-full-trust: Auto plus the OS sandbox disabled entirely — commands run
 ///   natively with user privileges. The DSH/Codex-YOLO tier: every entry shows an
 ///   explicit red warning; intended for disposable test machines / containers
-/// - `plan`   → 「计划」: research + plan only
+/// - `plan`   → plan: research + plan only
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 #[derive(Default)]

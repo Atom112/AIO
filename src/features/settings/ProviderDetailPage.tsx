@@ -34,7 +34,7 @@ import { getProviderLogo } from '../../core/utils/modelLogo';
 import ModelRow from '../../shared/components/ModelRow';
 import Icon from '../../shared/components/Icon';
 import Dropdown from '../../shared/components/Dropdown';
-// 阶段4（设置样板收敛）: shared glow switch + toast (was per-page inline copies)
+// Shared glow switch + toast (was per-page inline copies; settings boilerplate convergence)
 import Switch from '../../shared/components/Switch';
 import { ToastBubble, useToast } from '../../shared/components/Toast';
 import {
@@ -72,7 +72,7 @@ const ProviderDetail: Component<ProviderDetailProps> = (props) => {
 
   // ===== catalog / state =====
   const [catalogReady, setCatalogReady] = createSignal(false);
-  // 阶段4（设置样板收敛）: shared toast state (timer auto-cleared on replace + dispose)
+  // Shared toast state (timer auto-cleared on replace + dispose)
   const { toast, showToast } = useToast();
 
   const [testState, setTestState] = createSignal<{
@@ -693,7 +693,7 @@ const ProviderDetail: Component<ProviderDetailProps> = (props) => {
 
           {/* Enable toggle + action buttons */}
           <div class="flex items-center gap-3 flex-wrap pt-3 border-t border-[rgba(var(--border-rgb),0.05)]">
-            {/* 阶段4（设置样板收敛）: glow switch is the shared component; the label stays a
+            {/* Glow switch is the shared component; the label stays a
                 plain button (switch-in-button is invalid HTML) */}
             <div class="flex items-center gap-2.5">
               <Switch
@@ -1154,7 +1154,7 @@ const ProviderDetail: Component<ProviderDetailProps> = (props) => {
           </div>
         </Show>
 
-        {/* 阶段4（设置样板收敛）: shared toast bubble */}
+        {/* Shared toast bubble */}
         <ToastBubble toast={toast()} />
       </div>
     </div>

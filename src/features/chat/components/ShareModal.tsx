@@ -736,9 +736,9 @@ const ShareModal: Component<ShareModalProps> = (props) => {
                       <iframe
                         ref={pdfIframeRef}
                         srcdoc={htmlContent()}
-                        // CHAT-1: sandbox 禁脚本（toCanvas 只需同源读 DOM）——
-                        // 无 sandbox 时 srcdoc 内联脚本/handlers 虽被页面 CSP 阻断，
-                        // form-action/meta-refresh 导航不受约束
+                        // CHAT-1: sandbox blocks scripts (toCanvas only needs same-origin
+                        // DOM reads). Without it, page CSP does block inline scripts/handlers
+                        // in srcdoc, but form-action/meta-refresh navigation is unconstrained.
                         sandbox="allow-same-origin"
                         class="w-full h-full rounded-lg border-0"
                         style={{ background: '#fff' }} // gate-allow: color #fff

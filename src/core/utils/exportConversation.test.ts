@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Message, Topic } from '../store/types';
 
-// 导出工具取 i18n 的 t()/locale()/formatDateTime——node 环境打桩后只测转义逻辑
+// The export tool uses i18n's t()/locale()/formatDateTime — stubbed for node so only escaping logic is tested
 vi.mock('../i18n', () => ({
   t: (key: string) => key,
   locale: () => 'zh-CN',
@@ -30,10 +30,10 @@ describe('exportAsHtml escaping (CHAT-1)', () => {
       ]),
       { includeReasoning: false },
     );
-    // 任意明文（用户与助手一视同仁）不允许以原始标签形式进入产物
+    // No raw markup from any plain text (user and assistant alike) may reach the output
     expect(html).not.toContain('<script>');
     expect(html).not.toContain('<img ');
-    // 转义后的实体存在
+    // Escaped entities are present
     expect(html).toContain('&lt;script&gt;');
     expect(html).toContain('&lt;img');
   });

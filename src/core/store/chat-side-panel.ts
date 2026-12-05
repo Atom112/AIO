@@ -2,7 +2,7 @@
 // the left sidebar, so the right panel is diff-only).
 //
 // File-change bubbles keep living in the conversation; clicking one opens its diff in
-// the right-hand panel as a tab ("文件1", "文件2", ...) instead of expanding the diff
+// the right-hand panel as a tab ("File 1", "File 2", ...) instead of expanding the diff
 // inline in the message stream. Tabs are session-only: diffs can be large and belong
 // to the conversation, so they are not persisted and are cleared when the user
 // switches assistant/topic.

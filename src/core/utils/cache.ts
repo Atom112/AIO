@@ -1,5 +1,5 @@
 /**
- * localStorage-backed JSON cache factory — 阶段4 第6项（设置层样板收敛）.
+ * localStorage-backed JSON cache factory — consolidates settings-layer boilerplate.
  *
  * The three market pages (SkillList / McpServerList / LocalModelMarket) each
  * carried a hand-rolled readCache/writeCache pair over the same machinery:

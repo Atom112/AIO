@@ -120,7 +120,7 @@ export const setLocalAutoStartConfirmed = (): void => {
   }
 };
 
-/** Local model market download source preference (P3：localStorage 裸调收编——组件层经此域 API). */
+/** Local model market download source preference — components go through this domain API instead of raw localStorage. */
 type DownloadSourcePref = 'auto' | 'modelscope' | 'huggingface';
 const DOWNLOAD_SOURCE_KEY = 'aio-local-model-source';
 export const loadDownloadSourcePref = (): DownloadSourcePref => {

@@ -17,7 +17,7 @@ impl MemoryStore {
                 }
             }
         }
-        // P3（性能杂项·记忆检索）: brute-force fallback scores rows STREAMING —
+        // P3 (perf misc · memory retrieval): brute-force fallback scores rows STREAMING —
         // the historic path materialized every decoded vector first
         // (Vec<(String, Vec<f32>)>: n id clones + n heap vectors) and then
         // brute_force_topk cloned every id AGAIN while scoring, keeping only

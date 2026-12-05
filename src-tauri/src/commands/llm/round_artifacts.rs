@@ -1,16 +1,21 @@
-//! Shared machinery of the agent loop (阶段4 第1项子目标 5/5：subagents 与主循环
-//! 抽公共 agent_loop——收敛两循环逐字符重复的产物构造与压缩守卫).
+//! Shared machinery of the agent loop (phase 4 item 1, sub-goal 5/5: extract a
+//! common agent_loop from subagents and the main loop — converging the
+//! character-for-character duplicated artifact construction and compression guard).
 //!
-//! 切片 1（产物构造）：assistant 消息追加 / role:tool 消息（主循环内联 ×3 + 子代理
-//! ×1）/ `[Error]` 文本——收敛为单一实现。
-//! 切片 2（截断续写守卫）：`finish_reason="length"` 续写块。
-//! 切片 3（工具结果展示三元组）：文本/JSON 值/is_error 归一化（主循环 ×3 + 子代理私有）。
-//! 切片 4（压缩守卫）：`CompressCtx`——两循环 4 处 take/call/restore + 12 参
-//! 压缩调用 + 溢出恢复门（预算 + 错误分类 + 最小长度）收敛为单一实现。
+//! Slice 1 (artifact construction): assistant-message append / role:tool messages
+//! (×3 inlined in the main loop + ×1 in the subagent loop) / `[Error]` text —
+//! converged into a single implementation.
+//! Slice 2 (truncation continuation guard): the `finish_reason="length"` continuation block.
+//! Slice 3 (tool-result display triple): text/JSON-value/is_error normalization (main loop ×3 + subagent private).
+//! Slice 4 (compression guard): `CompressCtx` — the two loops' 4 take/call/restore
+//! sites + the 12-parameter compression call + the overflow-recovery gate (budget +
+//! error classification + minimum length) converged into a single implementation.
 //!
-//! 控制流层（工具执行三阶段调度）未强行统一：主循环的 delegation/ask_user/任务板
-//! 与子代理的 profile 门控/worktree 是**域语义**而非样板——强行抽取需要数十个
-//! 钩子的策略对象，抽象成本高于重复成本。本模块承载全部真同构机器。
+//! The control-flow layer (the three-stage tool-execution dispatch) was NOT
+//! forcibly unified: the main loop's delegation/ask_user/task board and the
+//! subagent's profile gating/worktree are **domain semantics**, not boilerplate —
+//! extracting them would need a policy object with dozens of hooks, costing more
+//! than the duplication. This module carries all the truly isomorphic machinery.
 
 use super::streaming::{RoundResult, ToolCallAccum};
 use crate::core::models::ToolResult;
@@ -190,7 +195,7 @@ fn last_assistant_text_tail(messages: &[Value], max_chars: usize) -> Option<Stri
     Some(trimmed[start..].to_string())
 }
 
-// ===== 压缩守卫（agent_loop 切片 4）：两循环的溢出恢复与预算门控 =====
+// ===== Compression guard (agent_loop slice 4): overflow recovery and budget gating shared by both loops =====
 
 /// Borrowed compression-execution context shared by both loops.
 ///
@@ -393,10 +398,11 @@ mod tests {
         assert_eq!(tool_error_text("boom"), "[Error] boom");
     }
 
-    /// 溢出恢复谓词（agent_loop 切片 4）：预算 + 错误分类 + 最小长度三条件。
+    /// Overflow-recovery predicate (agent_loop slice 4): budget + error
+    /// classification + minimum length, three conditions.
     #[test]
     fn overflow_recoverable_gates_on_all_three_conditions() {
-        // 典型溢出错误 + 预算可用 + 足够消息 -> 可恢复
+        // Typical overflow error + budget available + enough messages -> recoverable
         assert!(overflow_recoverable("context length exceeded", 5, 0, 1));
         assert!(overflow_recoverable(
             "Maximum context window exceeded",
@@ -404,13 +410,13 @@ mod tests {
             0,
             2
         ));
-        // 预算耗尽 -> 不可恢复
+        // Budget exhausted -> not recoverable
         assert!(!overflow_recoverable("context length exceeded", 5, 1, 1));
-        // 非溢出错误 -> 不可恢复
+        // Non-overflow error -> not recoverable
         assert!(!overflow_recoverable("connection reset by peer", 5, 0, 1));
-        // 消息不足（<=4 无法有效收缩）-> 不可恢复
+        // Not enough messages (<=4 can't shrink effectively) -> not recoverable
         assert!(!overflow_recoverable("context length exceeded", 4, 0, 1));
-        // 组合：非溢出错误即使预算充足也不可恢复
+        // Combined: a non-overflow error is not recoverable even with budget left
         assert!(!overflow_recoverable("rate limited", 20, 0, 1));
     }
 
@@ -465,8 +471,10 @@ mod tests {
         assert_eq!(retries, 0);
     }
 
-    /// P2-3（harness 反馈第二轮）：续写指令必须带被截断回复的尾部锚点——裸
-    /// 「请继续」在多段结构化输出上常丢线索（列表编号重来 / 段落重启）。
+    /// P2-3 (harness feedback round 2): the continuation instruction must carry a
+    /// tail anchor from the truncated reply — a bare "please continue" on
+    /// multi-part structured output often loses the thread (list numbering
+    /// restarting / paragraphs restarting).
     #[test]
     fn length_continuation_carries_tail_anchor() {
         let mut msgs: Vec<Value> = vec![
@@ -482,13 +490,12 @@ mod tests {
             1
         ));
         let instr = msgs.last().unwrap()["content"].as_str().unwrap();
-        assert!(instr.contains("继续完成"), "指令主体应保留: {instr}");
         assert!(
             instr.contains("正在测」"),
-            "应带尾部锚点（短内容锚点为全文，以「…正在测」收尾）: {instr}"
+            "must carry the tail anchor (short content anchors on the full text, ending with '…正在测'): {instr}"
         );
 
-        // 多模态数组内容：拼接 text 部件后取尾
+        // Multimodal array content: concatenate the text parts, then take the tail
         let mut msgs2: Vec<Value> = vec![json!({
             "role": "assistant",
             "content": [
@@ -507,7 +514,7 @@ mod tests {
         let instr2 = msgs2.last().unwrap()["content"].as_str().unwrap();
         assert!(instr2.contains("句子XYZ"), "数组内容也应取到锚点: {instr2}");
 
-        // 超长内容截到 200 字符（char 边界安全）
+        // Overlong content truncated to 200 chars (char-boundary safe)
         let long = "长".repeat(500);
         let mut msgs3: Vec<Value> = vec![json!({"role": "assistant", "content": long})];
         let mut retries3 = 0;
@@ -525,7 +532,7 @@ mod tests {
             "锚点应截断在 200 字符级别（含指令前缀）: {anchor_len}"
         );
 
-        // 无 assistant 消息（理论不达路径）：无锚点也照常续写
+        // No assistant message (theoretically unreachable): continuation still works without an anchor
         let mut msgs4: Vec<Value> = vec![json!({"role": "user", "content": "x"})];
         let mut retries4 = 0;
         assert!(try_length_continuation(

@@ -1,9 +1,11 @@
-//! 物理输入注入（鼠标/键盘）——enigo 的薄封装。
+//! Physical input injection (mouse/keyboard) — a thin wrapper over enigo.
 //!
-//! 边界：只做「把事件送进当前桌面会话」，不判断元素、不做权限（权限在
-//! `core::permission`，元素定位在 `backend`）。每个入口都在阻塞池里现建
-//! `Enigo`（该类型与线程 STW 绑定，不能跨 await 复用），并保留可取消的
-//! 拖拽路径。Linux 上没有 X11/XWayland 会话时显式报错，绝不静默 no-op。
+//! Boundary: it only "delivers events into the current desktop session" — no element
+//! resolution, no permissions (permissions live in `core::permission`, element location
+//! in `backend`). Every entry point builds a fresh `Enigo` on the blocking pool (the
+//! type is tied to thread stop-the-world and must not be reused across awaits) and keeps
+//! a cancellable drag path. On Linux, a missing X11/XWayland session is an explicit
+//! error — never a silent no-op.
 
 use std::time::Duration;
 
@@ -12,32 +14,32 @@ use tokio_util::sync::CancellationToken;
 
 use crate::ierr;
 
-/// 一次点击的鼠标键。
+/// Mouse button for a click.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ButtonKind {
-    /// 左键
+    /// Left button
     Left,
-    /// 右键
+    /// Right button
     Right,
 }
 
-/// 解析后的组合键：修饰键按顺序按下、主键单击、修饰键反序释放。
+/// A parsed key combo: modifiers pressed in order, main key clicked, modifiers released in reverse.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct KeyCombo {
-    /// 修饰键（按下顺序即此顺序）
+    /// Modifiers (press order = this order)
     pub modifiers: Vec<Key>,
-    /// 主键
+    /// Main key
     pub key: Key,
-    /// 规范化后的可读标签（如 `ctrl+shift+s`），用于结果文案
+    /// Normalized readable label (e.g. `ctrl+shift+s`), used in result messages
     pub label: String,
 }
 
-/// 输入注入失败的统一文案。
+/// Unified message for input-injection failures.
 fn input_err(e: impl std::fmt::Display) -> String {
     ierr!("输入注入失败: {}", "Input injection failed: {}", e)
 }
 
-/// 建一个 `Enigo` 实例（调用方负责放进阻塞线程；Linux 先看 DISPLAY）。
+/// Build an `Enigo` instance (the caller must run it on a blocking thread; Linux checks DISPLAY first).
 fn new_enigo() -> Result<Enigo, String> {
     #[cfg(target_os = "linux")]
     if std::env::var_os("DISPLAY").is_none() {
@@ -49,7 +51,7 @@ fn new_enigo() -> Result<Enigo, String> {
     Enigo::new(&Settings::default()).map_err(input_err)
 }
 
-/// 把 `ButtonKind` 映射到 enigo 的鼠标键。
+/// Map `ButtonKind` to enigo's mouse button.
 fn map_button(button: ButtonKind) -> Button {
     match button {
         ButtonKind::Left => Button::Left,
@@ -57,7 +59,7 @@ fn map_button(button: ButtonKind) -> Button {
     }
 }
 
-/// 单击/双击（`count` = 1 或 2），60 ms 间隔。
+/// Single/double click (`count` = 1 or 2), 60 ms apart.
 pub(crate) async fn click(x: i32, y: i32, button: ButtonKind, count: u8) -> Result<(), String> {
     tokio::task::spawn_blocking(move || -> Result<(), String> {
         let mut enigo = new_enigo()?;
@@ -75,7 +77,7 @@ pub(crate) async fn click(x: i32, y: i32, button: ButtonKind, count: u8) -> Resu
     .map_err(|e| e.to_string())?
 }
 
-/// 移动光标到绝对坐标。
+/// Move the cursor to absolute coordinates.
 pub(crate) async fn move_to(x: i32, y: i32) -> Result<(), String> {
     tokio::task::spawn_blocking(move || -> Result<(), String> {
         let mut enigo = new_enigo()?;
@@ -86,7 +88,7 @@ pub(crate) async fn move_to(x: i32, y: i32) -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 
-/// 拖拽：按下 → 10 步插值移动（15 ms/步）→ 释放；每步检查取消。
+/// Drag: press → 10 interpolated moves (15 ms/step) → release; cancellation checked at every step.
 pub(crate) async fn drag(
     from: (i32, i32),
     to: (i32, i32),
@@ -125,7 +127,7 @@ pub(crate) async fn drag(
     .map_err(|e| e.to_string())?
 }
 
-/// 滚轮滚动：正数向上（enigo 的语义是正数向下，这里统一取反）。
+/// Scroll the wheel: positive means up (enigo's semantics is positive-down, so negate uniformly here).
 pub(crate) async fn scroll(x: i32, y: i32, amount: i32) -> Result<(), String> {
     tokio::task::spawn_blocking(move || -> Result<(), String> {
         let mut enigo = new_enigo()?;
@@ -137,12 +139,14 @@ pub(crate) async fn scroll(x: i32, y: i32, amount: i32) -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 
-/// 输入文本（Unicode 键事件）。
+/// Type text (Unicode key events).
 ///
-/// 物理打字会经过当前输入法：IME 处于中文/日文等组合状态时，注入的字符可能被
-/// 输入法改写（实测 Win11 记事本 + 微软拼音会把整段文本吞成一个字符）。所以
-/// 「有元素引用」的输入应优先走无障碍路径（Windows 是剪贴板粘贴，Linux 是
-/// EditableText），本函数只作为没有引用的兜底。
+/// Physical typing goes through the current input method: when the IME is in a
+/// CJK composition state, injected characters may be rewritten by it (observed:
+/// Win11 Notepad + Microsoft Pinyin collapses the whole text into one character).
+/// Typing with an element ref should therefore prefer the accessibility path
+/// (clipboard paste on Windows, EditableText on Linux); this function is only
+/// the fallback when no ref is available.
 pub(crate) async fn type_text(text: &str) -> Result<(), String> {
     let text = text.to_string();
     tokio::task::spawn_blocking(move || -> Result<(), String> {
@@ -154,9 +158,9 @@ pub(crate) async fn type_text(text: &str) -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 
-/// 发送组合键：修饰键依次按下 → 主键单击 → 修饰键反序释放（30 ms 间隔）。
+/// Send a key combo: modifiers pressed in order → main key clicked → modifiers released in reverse (30 ms gaps).
 ///
-/// 任何一步失败都先把已按下的修饰键释放，避免留下粘滞修饰键。
+/// On failure at any step, already-pressed modifiers are released first to avoid leaving them stuck.
 pub(crate) async fn press_keys(combo: &KeyCombo) -> Result<(), String> {
     let combo = combo.clone();
     tokio::task::spawn_blocking(move || -> Result<(), String> {
@@ -183,7 +187,7 @@ pub(crate) async fn press_keys(combo: &KeyCombo) -> Result<(), String> {
     .map_err(|e| e.to_string())?
 }
 
-/// 当前光标位置（`scroll` 未给落点时使用）。
+/// Current cursor position (used when `scroll` gets no landing point).
 pub(crate) async fn cursor_position() -> Result<(i32, i32), String> {
     tokio::task::spawn_blocking(move || -> Result<(i32, i32), String> {
         let enigo = new_enigo()?;
@@ -193,16 +197,16 @@ pub(crate) async fn cursor_position() -> Result<(i32, i32), String> {
     .map_err(|e| e.to_string())?
 }
 
-/// 组合键的可读标签（结果文案用）。
+/// Readable label of a key combo (for result messages).
 pub(crate) fn combo_label(combo: &KeyCombo) -> String {
     combo.label.clone()
 }
 
-/// 解析 `ctrl+shift+s` / `alt+tab` / `enter` / `f12` 形式的组合键。
+/// Parse key combos of the form `ctrl+shift+s` / `alt+tab` / `enter` / `f12`.
 ///
-/// 最后一个 token 是主键，之前的 token 必须是修饰键；
-/// 单字符 token 映射为 `Key::Unicode`（保留大小写）。
-/// enigo 只提供 F1–F20，`f21`–`f24` 会报未知按键。
+/// The last token is the main key; preceding tokens must be modifiers.
+/// Single-character tokens map to `Key::Unicode` (case preserved).
+/// enigo provides only F1–F20; `f21`–`f24` are reported as unknown keys.
 pub(crate) fn parse_key_combo(spec: &str) -> Result<KeyCombo, String> {
     let unknown = |token: &str| ierr!("未知按键: {}", "Unknown key: {}", token);
     let tokens: Vec<&str> = spec.split('+').map(str::trim).collect();
@@ -278,7 +282,7 @@ pub(crate) fn parse_key_combo(spec: &str) -> Result<KeyCombo, String> {
     })
 }
 
-/// `f1`–`f20` → `Key::F*`（enigo 无 F21–F24）。
+/// `f1`–`f20` → `Key::F*` (enigo has no F21–F24).
 fn parse_function_key(token: &str) -> Option<Key> {
     let digits = token.strip_prefix('f')?;
     let number: usize = digits.parse().ok()?;
@@ -352,7 +356,8 @@ mod tests {
         let lower = parse_key_combo("ctrl+enter").unwrap();
         assert_eq!(upper.modifiers, lower.modifiers);
         assert_eq!(upper.key, lower.key);
-        // 单字符主键保留大小写（大写字母由模型显式给出，配合 shift 时才按下 shift）
+        // Single-character keys keep their case (an uppercase letter is given explicitly
+        // by the model; shift is only pressed when the model asks for it)
         assert_eq!(parse_key_combo("ctrl+A").unwrap().key, Key::Unicode('A'));
     }
 }

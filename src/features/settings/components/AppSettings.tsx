@@ -251,7 +251,7 @@ const AppSettings: Component = () => {
       recordingCleanup = null;
     }
     setRecordingActionId(actionId);
-    // P3（录制互斥）：通知全局键盘处理器让位
+    // Ask the global keyboard handler to stand down while recording
     setShortcutRecording(true);
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -313,9 +313,9 @@ const AppSettings: Component = () => {
   const onDocClick = (e: MouseEvent) => {
     if (recordingActionId()) {
       // Check whether the click is on a shortcut badge.
-      // FE-02: data-* 属性选择器——整段 Tailwind class 串不是合法 CSS 选择器
-      // （closest 直接抛 SyntaxError 且无 catch，录制永远无法通过点击取消，
-      // Escape 也会被误录成绑定）
+      // FE-02: data-* attribute selector — a whole Tailwind class string is not a
+      // valid CSS selector (closest throws SyntaxError with no catch, so recording
+      // could never be cancelled by clicking, and Escape got recorded as a binding)
       const target = e.target as HTMLElement;
       if (!target.closest('[data-shortcut-badge]')) {
         stopRecording();

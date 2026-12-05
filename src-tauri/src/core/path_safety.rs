@@ -1,28 +1,37 @@
-//! IPC 前端路径参数的安全校验（“前端参数不可信”守则的实现侧）。
+//! Safety validation for frontend-supplied path parameters over IPC (the
+//! implementation side of the "frontend parameters are untrusted" rule).
 //!
-//! 守则：凡 IPC 命令接受“相对某个受控根目录的路径 / ID / 文件名”参数的，
-//! 必须经 [`safe_join`] 校验后再拼接。Rust 的 `Path::join` 对绝对路径参数会
-//! **整体替换**基路径，`..` 组件也会在 syscall 时逃逸——webview 侧任意 JS
-//! （XSS / 投毒依赖）即可借 `invoke` 做任意目录递归删除 / 任意路径写入。
+//! Rule: any IPC command accepting a parameter that is "a path / id /
+//! filename relative to some controlled root" must validate it through
+//! [`safe_join`] before joining. Rust's `Path::join` **wholly replaces**
+//! the base path when given an absolute path, and `..` components also
+//! escape at syscall time — any JS in the webview (XSS / a poisoned
+//! dependency) can then do arbitrary recursive deletes / arbitrary-path
+//! writes through `invoke`.
 //!
-//! 规则（对 Windows 成立的保留字符规则按全平台执行——这些字符出现在受控
-//! 目录的相对路径里本就不合法）：
-//! - 拒绝空串、绝对路径（含 Windows 盘符 `C:`、根 `\` / `/`、UNC 前缀）
-//! - 拒绝任何 `..` 组件（`./` 允许）
-//! - 拒绝保留字符 `<>:"|?*`、控制字符、以点/空格结尾的段、保留设备名（CON/NUL/COM1..）
+//! Rules (the Windows-reserved-character rules are enforced on all
+//! platforms — those characters are illegal anyway in relative paths
+//! inside controlled directories):
+//! - reject empty strings, absolute paths (including Windows drive letters
+//!   `C:`, roots `\` / `/`, UNC prefixes)
+//! - reject any `..` component (`./` is allowed)
+//! - reject the reserved characters `<>:"|?*`, control characters,
+//!   segments ending with a dot/space, and reserved device names
+//!   (CON/NUL/COM1..)
 //!
-//! 通过校验后所有组件均为 `Normal`，结果保证永远位于 `base` 之内。
+//! After validation every component is `Normal`, so the result is
+//! guaranteed to stay inside `base`.
 
 use crate::ierr;
 use std::path::{Component, Path, PathBuf};
 
-/// Windows 保留设备名（带不带扩展名都保留）
+/// Windows reserved device names (reserved with or without an extension)
 const RESERVED_DEVICE_NAMES: &[&str] = &[
     "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
     "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
 ];
 
-/// 校验单个路径组件。
+/// Validates a single path component.
 fn validate_component(component: &str) -> Result<(), String> {
     if component.is_empty() {
         return Err(ierr!("非法的空路径段", "Illegal empty path segment"));
@@ -67,10 +76,11 @@ fn validate_component(component: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// 校验前端传入的相对路径并把结果拼接到 `base` 之下。
+/// Validates a frontend-supplied relative path and joins it under `base`.
 ///
-/// 返回的 [`PathBuf`] 的每个组件都是 `Normal`，因此永远位于 `base` 之内；
-/// 校验失败返回用户可读错误（命令层直接 `?` 透传）。
+/// Every component of the returned [`PathBuf`] is `Normal`, so it always
+/// stays inside `base`; validation failures return user-readable errors
+/// (the command layer passes them through with `?`).
 pub fn safe_join(base: &Path, rel: &str) -> Result<PathBuf, String> {
     let trimmed = rel.trim();
     if trimmed.is_empty() {
@@ -129,7 +139,7 @@ mod tests {
     #[test]
     fn rejects_rooted_paths() {
         let base = Path::new(BASE);
-        // Unix 绝对路径在两个平台都会被 has_root 拒绝
+        // Unix absolute paths are rejected by has_root on both platforms
         for evil in ["/etc/passwd", "/data/models/../../etc"] {
             assert!(safe_join(base, evil).is_err(), "应拒绝: {evil}");
         }
@@ -177,7 +187,8 @@ mod tests {
     fn rejects_control_chars_and_bad_suffixes() {
         let base = Path::new(BASE);
         assert!(safe_join(base, "a\u{01}b").is_err());
-        // 尾随点/空格仅对中间组件生效（首尾空白会被 trim）
+        // Trailing dot/space applies only to inner components (leading and
+        // trailing whitespace of the whole input gets trimmed)
         assert!(safe_join(base, "x/ trail.").is_err());
         assert!(safe_join(base, "trail . gguf").is_ok());
     }

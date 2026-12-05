@@ -467,9 +467,10 @@ fn upsert_message_row(
     Ok(())
 }
 
-/// 读取单个 assistant 的 agent_mode（MCP-13：`run_agent_turn` 的服务端模式裁决——
-/// IPC 参数可伪造，权限模式必须以数据库里的持久化记录为准；找不到记录返回 None，
-/// 调用方回退到最保守的 Off）。
+/// Loads a single assistant's agent_mode (MCP-13: `run_agent_turn` adjudicates
+/// the mode server-side — IPC parameters are forgeable, so the permission mode
+/// must come from the persisted database record; None when no record exists, and
+/// the caller falls back to the most conservative Off).
 pub(crate) fn load_assistant_agent_mode(
     conn: &rusqlite::Connection,
     assistant_id: &str,

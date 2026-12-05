@@ -16,14 +16,14 @@
 //! Download control: pause (keeps the `.part` checkpoint, resume via HTTP Range) /
 //! cancel (deletes the checkpoint). Flags are registered per model id in a
 //! process-level control table, set by dedicated commands and checked per chunk.
-//! 阶段4: the control table and the streamed copy tail live in
+//! Stage 4: the control table and the streamed copy tail live in
 //! `services::download` — the single implementation shared with the local GGUF
 //! downloader (the historic two private copies had already drifted once).
 
 use crate::core::events as ev;
 use crate::core::models::EmbeddingModelSetting;
 use crate::ierr;
-// 阶段4: 控制表/注销守卫/流复制尾段——与本地 GGUF 下载器共享（services::download）
+// Stage 4: control table / unregister guard / streamed-copy tail — shared with the local GGUF downloader (services::download)
 use crate::services::download::{
     signal_download, stream_to_checkpoint, DownloadControl, DownloadInterrupt, UnregisterGuard,
 };
@@ -235,7 +235,7 @@ async fn embedding_model_download_inner(
         map.insert(id.clone(), control.clone());
     }
     // Unregister the control flags when the command ends (including if the frontend drops it).
-    // 阶段4: the shared guard is ENG-5 identity-matched — a predecessor's exit can
+    // Stage 4: the shared guard is ENG-5 identity-matched — a predecessor's exit can
     // no longer drop a successor's entry (the historic local copy of this guard
     // removed unconditionally).
     let _guard = UnregisterGuard::new(&id, &control);
@@ -248,8 +248,9 @@ async fn embedding_model_download_inner(
             e
         )
     })?;
-    // ENG-20: 带默认 User-Agent（HF 的 CDN/WAF 与 Hub 条款都要求可识别 UA；
-    // reqwest 默认不发 UA——与本地 GGUF 下载器的 ModelScope 403 同源）
+    // ENG-20: send a default User-Agent (HF's CDN/WAF and Hub terms both require
+    // an identifiable UA; reqwest sends none by default — same root cause as the
+    // local GGUF downloader's ModelScope 403)
     let client = crate::core::http::client_builder()
         .build()
         .map_err(|e| e.to_string())?;
@@ -317,12 +318,12 @@ async fn embedding_model_download_inner(
         if !partial {
             resume_from = 0; // server ignored Range -> restart the whole download
         }
-        // 阶段4: streamed copy tail — shared implementation (services::download):
+        // Stage 4: streamed copy tail — shared implementation (services::download):
         // throttled progress events, per-chunk pause/cancel polling, ENG-04
         // final-length check and the atomic rename. Embedding/rerank models carry
         // no ETag sidecar.
         match stream_to_checkpoint(
-            // 阶段5: the engine takes an emit closure (testable without a Tauri app);
+            // Stage 5: the engine takes an emit closure (testable without a Tauri app);
             // the command layer wraps its window here.
             |event, payload| {
                 let _ = window.emit(event, payload);

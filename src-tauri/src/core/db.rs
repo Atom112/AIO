@@ -17,10 +17,12 @@ pub fn init_db(app: &AppHandle) -> Result<Connection, String> {
     conn.execute("PRAGMA foreign_keys = ON;", [])
         .map_err(|e| e.to_string())?;
 
-    // (审查修复 M-1) 与记忆库（services/memory/store 的 WAL 调优）对齐：主聊天库是
-    // agent 回合里最高频的写入点（每轮 usage_log INSERT + 多 MB 检查点快照），默认
-    // DELETE journal 下每条 commit 约 2-3 次 fsync，大快照写入被 journal 放大。
-    // WAL 下写入为 append-only；busy_timeout 与 per-project 记忆库同款（5000ms）。
+    // (review fix M-1) Aligned with the memory store (services/memory/store WAL
+    // tuning): the main chat DB is the highest-frequency write point in an
+    // agent turn (per-round usage_log INSERT + multi-MB checkpoint snapshots);
+    // under the default DELETE journal every commit costs ~2-3 fsyncs and
+    // large snapshot writes get amplified by the journal. WAL makes writes
+    // append-only; busy_timeout matches the per-project memory store (5000ms).
     conn.execute_batch(
         "PRAGMA journal_mode = WAL;
          PRAGMA busy_timeout = 5000;

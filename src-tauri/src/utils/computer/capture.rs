@@ -1,8 +1,9 @@
-//! 桌面窗口枚举与截图（xcap 的薄封装）。
+//! Desktop window enumeration and screenshots (a thin xcap wrapper).
 //!
-//! 边界：只产出 `UiWindow`（元信息）与 PNG 文件路径；不解析 UI 语义（那是 `backend`）。
-//! 单窗口截图失败（最小化/被遮挡/TCC 拒绝）时回退到该窗口中心所在显示器的可见截图，
-//! 保证模型拿到的永远是「屏幕上真实可见的东西」而不是黑图。
+//! Boundary: produces only `UiWindow` (metadata) and PNG file paths; UI semantics
+//! live in `backend`. When a single-window capture fails (minimized/occluded/TCC
+//! denied), fall back to the monitor at the window center so the model always sees
+//! what is actually on screen, never a black frame.
 
 use std::path::{Path, PathBuf};
 
@@ -12,15 +13,17 @@ use xcap::{Monitor, Window};
 use super::{Rect, UiWindow};
 use crate::ierr;
 
-/// 截图的最长边（超过即等比缩小，控制视觉模型的 token 与文件体积）。
+/// Longest edge of a screenshot (larger is scaled down proportionally to bound
+/// vision-model tokens and file size).
 const MAX_CAPTURE_EDGE: u32 = 1600;
 
-/// 保留的截图数量（超出按文件名顺序删最旧的）。
+/// Screenshots kept on disk (oldest deleted by filename order beyond this).
 const KEEP_SCREENSHOTS: usize = 20;
 
-/// 枚举所有可见窗口（前台窗口置顶，其余保持系统 Z 序）。
+/// Enumerate all visible windows (foreground window first, rest in system Z order).
 ///
-/// 单个窗口的属性读取失败只跳过该窗口，不影响整体枚举；`Window::all()` 失败才算错误。
+/// A property read failing for one window only skips that window; only
+/// `Window::all()` failing is an error.
 pub(crate) fn list_windows() -> Result<Vec<UiWindow>, String> {
     let windows = Window::all()
         .map_err(|e| ierr!("枚举窗口失败: {}", "Failed to enumerate windows: {}", e))?;
@@ -53,12 +56,12 @@ pub(crate) fn list_windows() -> Result<Vec<UiWindow>, String> {
             focused: window.is_focused().unwrap_or(false),
         });
     }
-    // 稳定分区：前台窗口到最前，其余保持系统给出的 Z 序
+    // Stable partition: foreground window to the front, rest keep the system Z order.
     out.sort_by_key(|w| !w.focused);
     Ok(out)
 }
 
-/// 屏幕信息行（显示器数量 + 主屏尺寸）；失败降级为「未知」。
+/// One-line screen summary (monitor count + primary size); degrades to "unknown" on failure.
 pub(crate) fn screen_header() -> String {
     let monitors = match Monitor::all() {
         Ok(list) => list,
@@ -84,7 +87,8 @@ pub(crate) fn screen_header() -> String {
     }
 }
 
-/// 截取窗口（找不到/失败时回退到窗口中心所在显示器），缩放后落盘并清理旧文件。
+/// Capture a window (falls back to the monitor at its center when missing/failing),
+/// scale, write to disk, and prune old files.
 pub(crate) fn capture_png(window: &UiWindow, dir: &Path) -> Result<PathBuf, String> {
     let image = match capture_window(window) {
         Some(image) => image,
@@ -110,7 +114,8 @@ pub(crate) fn capture_png(window: &UiWindow, dir: &Path) -> Result<PathBuf, Stri
     Ok(path)
 }
 
-/// 在最新窗口列表里按 id 找回窗口并截图；窗口不可截时返回 `None`（交给显示器回退）。
+/// Look the window up by id in the latest window list and capture it; `None` when
+/// the window is not capturable (left to the monitor fallback).
 fn capture_window(window: &UiWindow) -> Option<xcap::image::RgbaImage> {
     let windows = Window::all().ok()?;
     let target = windows
@@ -119,7 +124,8 @@ fn capture_window(window: &UiWindow) -> Option<xcap::image::RgbaImage> {
     target.capture_image().ok()
 }
 
-/// 显示器回退：先找窗口中心所在的显示器，再找主屏，最后任意一台。
+/// Monitor fallback: the monitor holding the window center first, then the
+/// primary, then any.
 fn capture_monitor(window: &UiWindow) -> Result<xcap::image::RgbaImage, String> {
     let (cx, cy) = (
         window.rect.x + window.rect.width / 2,
@@ -151,7 +157,7 @@ fn capture_monitor(window: &UiWindow) -> Result<xcap::image::RgbaImage, String> 
     })
 }
 
-/// 超过 `MAX_CAPTURE_EDGE` 的截图等比缩小（缩略图质量的快速重采样）。
+/// Scale screenshots over `MAX_CAPTURE_EDGE` proportionally (fast thumbnail-quality resample).
 fn downscale(image: xcap::image::RgbaImage) -> xcap::image::RgbaImage {
     let (width, height) = (image.width(), image.height());
     if width <= MAX_CAPTURE_EDGE && height <= MAX_CAPTURE_EDGE {
@@ -163,7 +169,7 @@ fn downscale(image: xcap::image::RgbaImage) -> xcap::image::RgbaImage {
     imageops::thumbnail(&image, target_w, target_h)
 }
 
-/// 只保留最新的 `keep` 个 PNG（文件名按时间戳递增），错误忽略。
+/// Keep only the newest `keep` PNGs (filenames sort by timestamp); errors ignored.
 pub(crate) fn prune_screenshots(dir: &Path, keep: usize) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
@@ -194,7 +200,7 @@ mod tests {
         for i in 0..25u32 {
             std::fs::write(dir.join(format!("{i:013}.png")), b"x").unwrap();
         }
-        // 非 PNG 文件不受影响
+        // Non-PNG files are unaffected
         std::fs::write(dir.join("note.txt"), b"x").unwrap();
         prune_screenshots(&dir, 20);
         let mut remaining: Vec<String> = std::fs::read_dir(&dir)

@@ -163,7 +163,7 @@ pub async fn consolidate(
         crate::utils::time::now_unix_secs().saturating_sub(LOCK_TTL_SECS),
     );
     if !store.meta_try_lock(META_CONSOLIDATE_LOCK, &cutoff, &now)? {
-        return Ok(report); // 另一次整理在 10 分钟窗口内，直接让位
+        return Ok(report); // another consolidation is inside the 10-minute window; yield
     }
     // A real pass starts here (the lock-skip above never touched the store): tell
     // the frontend's background-task menu the job is running.
@@ -372,10 +372,13 @@ mod tests {
         assert!(groups.is_empty(), "正交向量不应成簇");
     }
 
-    /// MEM-02 对称性回归：judge(existing=anchor, incoming=member) 判 Supersede 时，
-    /// 让位的必须是 **anchor（旧事实）**——与 tools.rs / extract.rs 的
-    /// "supersede existing" 契约同向。历史实现反着归档 member（新事实），
-    /// 每日自动整理持续把"更准确"的信息标记过时、保留过时内容。
+    /// MEM-02 symmetry regression: when judge(existing=anchor,
+    /// incoming=member) rules Supersede, the one yielding must be the
+    /// **anchor (the old fact)** — the same direction as the "supersede
+    /// existing" contract in tools.rs / extract.rs. The historic
+    /// implementation archived the member (the new fact) instead, so the
+    /// daily auto-consolidation kept marking the more accurate information
+    /// outdated while retaining stale content.
     #[test]
     fn supersede_direction_matches_tools_and_extract_contract() {
         let plan = plan_from_judge(
@@ -394,8 +397,10 @@ mod tests {
         }
     }
 
-    /// MEM-02 契约面（纯函数，无 LLM）：Update 采用 member 的内容改写 anchor；
-    /// Merge 内容为空时回退拼接、非空保留模型产物；KeepSeparate 原样返回。
+    /// MEM-02 contract surface (pure function, no LLM): Update rewrites the
+    /// anchor with the member's content; Merge falls back to concatenation
+    /// when the merged content is empty, keeps the model's output otherwise;
+    /// KeepSeparate returns both as-is.
     #[test]
     fn judge_verdicts_map_to_their_db_plans() {
         let update = plan_from_judge(

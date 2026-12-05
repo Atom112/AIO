@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
-// shortcuts 模块在加载期恢复 localStorage 绑定并取 i18n 词表——node 环境
-// 需要先打桩再动态导入（导入必须发生在 stub 生效之后）。i18n 是目录模块，
-// 用 shortcuts.ts 的原始说明符 ./i18n（同时也是本文件视角的同一路径）确保
-// mock 命中。
+// The shortcuts module restores localStorage bindings and pulls the i18n lexicon
+// at load time — in node, stubs must be in place before the dynamic import. i18n
+// is a directory module, so mock the original specifier ./i18n (same path from
+// this file) to ensure the mock is hit.
 vi.mock('./i18n', () => ({ t: (key: string) => key }));
 vi.stubGlobal('localStorage', {
   getItem: () => null,
@@ -37,8 +37,9 @@ describe('findLeadingSlashCommand', () => {
 
 describe('default shortcut uniqueness (FE-03)', () => {
   it('factory defaults have no key conflicts', () => {
-    // 注册序决定 getActionByKeys 的胜者——出厂默认撞键即"永不可触发"，
-    // 且历史冲突检测只在用户录制时运行，对默认表不设防
+    // Registration order decides the getActionByKeys winner — a factory-default
+    // collision means "never triggerable", and the conflict check only runs on
+    // user recording, not against the default table.
     const seen = new Map<string, string>();
     for (const cmd of getRegisteredCommands()) {
       if (!cmd.defaultKeys) continue;

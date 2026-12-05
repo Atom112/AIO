@@ -55,8 +55,8 @@ interface SkillMarketCache {
   market: MarketSkill[];
 }
 
-// 阶段4（设置样板收敛）: localStorage JSON cache via the shared factory
-// (core/utils/cache) — read is parse-memoized, write swallows quota errors.
+// localStorage JSON cache via the shared factory (core/utils/cache) — read is
+// parse-memoized, write swallows quota errors.
 const marketCache = createJsonCache<SkillMarketCache>(MARKET_CACHE_KEY, (raw) => {
   if (!raw || typeof raw !== 'object') return null;
   const cache = raw as Partial<SkillMarketCache>;

@@ -877,8 +877,9 @@ impl MemoryStore {
             params![STATUS_SUPERSEDED, now, now, id],
         )
         .map_err(|e| e.to_string())?;
-        // MEM-02 加重项：supersede 与 set_status 一致地清理 vec0（此前只删 FTS，
-        // 被取代事实的向量继续参与召回、挤占 top-k 名额）
+        // MEM-02 hardening: supersede cleans vec0 as consistently as
+        // set_status (previously only FTS was purged, so the superseded
+        // fact's vector kept participating in recall, eating top-k slots)
         if crate::services::memory::vec0::vec0_available() {
             crate::services::memory::vec0::vec0_delete(&tx, id).map_err(|e| e.to_string())?;
         }
@@ -1136,7 +1137,8 @@ fn now_iso() -> String {
     crate::utils::time::now_iso()
 }
 
-/// MEM-05 辅助：表是否存在（vec0/FTS 虚表按需建，DELETE 前必须确认存在）。
+/// MEM-05 helper: does the table exist (vec0/FTS virtual tables are created on
+/// demand; verify before DELETE).
 fn table_exists(conn: &Connection, name: &str) -> bool {
     conn.query_row(
         "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name = ?1",
@@ -1286,15 +1288,16 @@ mod tests {
         let s = MemoryStore::open(&root).unwrap();
         let t0 = crate::utils::time::now_unix_secs();
         let cutoff = |now: u64| crate::utils::time::secs_to_iso(now.saturating_sub(60));
-        // 首次认领成功
+        // First claim succeeds
         assert!(s
             .meta_try_lock("lock_t", &cutoff(t0), &crate::utils::time::secs_to_iso(t0))
             .unwrap());
-        // 持锁期内（TTL 内）再次认领必须失败
+        // Re-claiming while held (inside the TTL) must fail
         assert!(!s
             .meta_try_lock("lock_t", &cutoff(t0), &crate::utils::time::secs_to_iso(t0))
             .unwrap());
-        // 70 秒后的视角：cutoff = t0+10 > 已存的 t0 → 锁已过期，可重新认领
+        // Viewed 70 seconds later: cutoff = t0+10 > the stored t0 → the lock
+        // has expired and is claimable again
         let later = t0 + 70;
         assert!(s
             .meta_try_lock(
@@ -1614,7 +1617,7 @@ mod tests {
         fs::remove_dir_all(&root).ok();
     }
 
-    // ===== Regression: MEM-03 —— prune 走 set_status（归档清理 vec0/FTS）=====
+    // ===== Regression: MEM-03 — prune goes through set_status (archiving cleans vec0/FTS) =====
     #[test]
     fn test_prune_archives_via_set_status_cleansing_retrieval() {
         let root = temp_project("prune");
@@ -1628,11 +1631,13 @@ mod tests {
                 )
                 .unwrap();
         }
-        // 容量 1：必须归档 2 条最低分事实
+        // Capacity 1: the 2 lowest-scoring facts must be archived
         let archived = store.prune_to_capacity(1).unwrap();
         assert_eq!(archived, 2);
-        // 关键回归：归档后向量/FTS 检索不再召回（历史实现只改 status 列，
-        // vec0 腿无 status 过滤，归档事实继续被召回挤占 top-k）
+        // Key regression: after archiving, vector/FTS retrieval no longer
+        // recalls the fact (the historic implementation only flipped the
+        // status column; the vec0 leg had no status filter, so archived facts
+        // kept being recalled and eating top-k slots)
         let vec_res = store.search_similar(&v, 10).unwrap();
         assert!(
             vec_res.len() <= 1,
@@ -1660,7 +1665,7 @@ mod tests {
         fs::remove_dir_all(&root).ok();
     }
 
-    // ===== Regression: MEM-05 —— clear 清掉 vec_facts/facts_relations 幽灵 =====
+    // ===== Regression: MEM-05 — clear removes the vec_facts/facts_relations ghosts =====
     #[test]
     fn test_clear_removes_vector_and_relation_ghosts() {
         let root = temp_project("clear");
@@ -1674,8 +1679,9 @@ mod tests {
             .unwrap();
         assert!(!store.search_similar(&v, 3).unwrap().is_empty());
         store.clear().unwrap();
-        // 关键回归：向量幽灵被清——旧实现 clear 不删 vec_facts，与幽灵相似的新事实
-        // 在 extract 判重时被"读取失败→已判重"静默丢弃
+        // Key regression: vector ghosts are cleared — the old clear did not
+        // delete vec_facts, so new facts similar to a ghost got silently
+        // dropped by extract's dedup via "read failed → already judged"
         assert!(
             store.search_similar(&v, 3).unwrap().is_empty(),
             "clear 后不应残留向量幽灵"

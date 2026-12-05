@@ -16,7 +16,7 @@ import { Component, createSignal, For, Show, onMount, createMemo } from 'solid-j
 import { saveProviderMap } from '../../../core/api/providers';
 import Icon from '../../../shared/components/Icon';
 import Switch from '../../../shared/components/Switch';
-// 阶段4（设置样板收敛）: shared toast state + bubble
+// Shared toast state + bubble (settings boilerplate convergence)
 import { ToastBubble, useToast } from '../../../shared/components/Toast';
 import {
   btnBadge,
@@ -115,7 +115,7 @@ const ProviderList: Component<ProviderListProps> = (props) => {
   const openProvider = (providerId: string) => props.onOpenProvider(providerId);
 
   const [search, setSearch] = createSignal('');
-  // 阶段4（设置样板收敛）: shared toast state
+  // Shared toast state (settings boilerplate convergence)
   const { toast, showToast } = useToast();
 
   const [showAddCustom, setShowAddCustom] = createSignal(false);
@@ -517,7 +517,7 @@ const ProviderList: Component<ProviderListProps> = (props) => {
         </Show>
       </Show>
 
-      {/* 阶段4（设置样板收敛）: shared toast bubble */}
+      {/* Shared toast bubble (settings boilerplate convergence) */}
       <ToastBubble toast={toast()} />
     </div>
   );

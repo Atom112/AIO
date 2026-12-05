@@ -1,5 +1,5 @@
 /**
- * Checkpoint resume entry (阶段4 第2项拆分切片：ChatPage <900 目标).
+ * Checkpoint resume entry (extracted from ChatPage for the sub-900-line target).
  *
  * Verbatim extraction from ChatPage: the "continue unfinished turn" banner state
  * for crash-orphaned turns. Watches the active topic, loads its pending checkpoint
@@ -55,7 +55,7 @@ export function useCheckpointResume(deps: CheckpointResumeDeps) {
     await deps.startAgentTurn({
       messages: [],
       agentMode: resumeAgentMode,
-      // 只读 (off) with a project is an agent tier now — skills load like other tiers
+      // Read-only (off) with a project is an agent tier now — skills load like other tiers
       skills:
         resumeAgentMode === 'off' && !currentAsst?.projectId
           ? []

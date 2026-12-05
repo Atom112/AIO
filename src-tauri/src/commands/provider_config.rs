@@ -233,7 +233,7 @@ pub(crate) fn save_provider_configs_internal(
         }
     }
     let json = serde_json::to_string_pretty(&sanitized).map_err(|e| e.to_string())?;
-    // HOR-1：原子写（崩溃/掉电不再产生半写文件叠加 PROV-7 的删除路径丢全部供应商配置）
+    // HOR-1: atomic write (a crash or power cut no longer leaves a half-written file, which stacked with PROV-7's delete path losing all provider configs)
     crate::core::fs_util::atomic_write(&p, json.as_bytes())
         .map_err(|e| ierr!("写入失败: {}", "Write failed: {}", e))?;
     Ok(())
@@ -302,7 +302,7 @@ pub async fn test_provider_connection(
         engine_type.as_deref() == Some("llama_cpp") || engine_type.as_deref() == Some("vllm");
 
     // Plugin selection is centralized: ProviderManager::for_url owns it (new plugins need no command-layer changes).
-    // 阶段4 第5项: Arc registry — the plugin outlives the manager without the historic boxed_for_url rebuild list.
+    // Stage-4 item 5: Arc registry — the plugin outlives the manager without the historic boxed_for_url rebuild list.
     let plugin: std::sync::Arc<dyn crate::plugins::provider::ProviderPlugin> = if use_openai_compat
     {
         std::sync::Arc::new(crate::plugins::provider::openai_compat::OpenAICompatProvider)
@@ -445,7 +445,7 @@ pub async fn fetch_provider_models(
         engine_type.as_deref() == Some("llama_cpp") || engine_type.as_deref() == Some("vllm");
 
     // Plugin selection is centralized: ProviderManager::for_url owns it (new plugins need no command-layer changes).
-    // 阶段4 第5项: Arc registry — the plugin outlives the manager without the historic boxed_for_url rebuild list.
+    // Stage-4 item 5: Arc registry — the plugin outlives the manager without the historic boxed_for_url rebuild list.
     let plugin: std::sync::Arc<dyn crate::plugins::provider::ProviderPlugin> = if use_openai_compat
     {
         std::sync::Arc::new(crate::plugins::provider::openai_compat::OpenAICompatProvider)

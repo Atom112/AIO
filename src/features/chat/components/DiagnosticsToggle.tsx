@@ -1,5 +1,5 @@
 /**
- * LSP problems-panel toggle (阶段4 第2项拆分切片：ChatInterface <900 目标).
+ * LSP problems-panel toggle (extracted from ChatInterface for the sub-900-line target).
  *
  * Verbatim extraction of the diagnostics toolbar button from ChatInterface:
  * visible only when the LSP has diagnostics for the current file; shows the

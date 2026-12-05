@@ -9,9 +9,8 @@ interface SwitchProps {
   /**
    * 'default': compact bordered track (memory panel / project settings).
    * 'glow': settings-style translucent track with a primary glow when on —
-   * 阶段4 第6项（设置样板收敛）: previously six hand-copied inline variants of
-   * this exact markup (ProviderList ×3, ProviderDetailPage,
-   * EmbeddingModelSettings, ModelRow).
+   * previously six hand-copied inline variants of this exact markup existed
+   * (ProviderList ×3, ProviderDetailPage, EmbeddingModelSettings, ModelRow).
    */
   variant?: 'default' | 'glow';
   /** Stop click propagation (row-embedded switches where the parent row is itself clickable) */

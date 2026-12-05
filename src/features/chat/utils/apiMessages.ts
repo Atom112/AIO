@@ -1,5 +1,5 @@
 /**
- * API payload message building (P3/阶段4 第2项拆分切片：ChatPage <900 程序).
+ * API payload message building (extracted from ChatPage for the sub-900-line target).
  *
  * Verbatim extraction of the three pure payload builders that lived inline in
  * ChatPage — no component state involved, so they land in a plain util module

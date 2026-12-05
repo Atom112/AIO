@@ -4,7 +4,7 @@
 
 - Git；
 - Node.js 20.19 或更高版本与 npm；
-- Rust 1.97.1（仓库校验脚本使用该锁定工具链，并要求安装 `rustfmt`、`clippy`）；
+- Rust stable（通过 rustup 安装；仓库校验脚本使用 stable 工具链，并要求安装 `rustfmt`、`clippy`）；
 - 当前平台的 [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/)；
 - 与 AIO 同级的 `aio-models-data` 仓库。
 

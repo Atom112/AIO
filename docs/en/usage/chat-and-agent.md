@@ -94,15 +94,15 @@ Agent mode provides several built-in tools. In addition to file, Git, and search
   - Destructive: `rm`/`del`/`format`;
   - Installation: `curl`/`wget`/`pip`/`npm`;
   - Network: `ssh`/`nc`, etc.
-- **Sub-agent Permissions**: Different roles have different allowances for `execute_command` -- `general`/`debugger`/`tester` are allowed, others are denied.
+- **Subagent Permissions**: Different roles have different allowances for `execute_command` -- `general`/`debugger`/`tester` are allowed, others are denied.
 
 > See the full tool list in [Agent Tools Reference](agent-tools.md), including parameter descriptions, return values, and default permissions for each tool.
 
 ## Agent Process and File Changes
 
-Agent replies display steps including reasoning, tool calls, sub-agents, and elapsed time. Steps, tool results, and final text are written to the message record and persist after app restart; overly long results are truncated in the UI to avoid bloating the message area.
+Agent replies display steps including reasoning, tool calls, subagents, and elapsed time. Steps, tool results, and final text are written to the message record and persist after app restart; overly long results are truncated in the UI to avoid bloating the message area.
 
-The "Background Tasks" pull-up menu on the right of the Agent status bar (left of the sub-agent menu) tracks the app's own background async jobs live: automatic memory extraction and consolidation (fired asynchronously after each turn, scheduled daily in the background), index rebuilds, code indexing, embedding / local GGUF model downloads, and commands still running after 5 seconds (builds, tests and other shell scripts the app is waiting on, including ones launched by sub-agents — they show the command text and elapsed time, and stop together with their turn, so no separate control is needed). Each entry shows the kind, the owning project / model / command text, and a progress bar or elapsed time — download progress stays visible after leaving the settings page, and entries vanish automatically once their job settles. The jobs themselves are still controlled from their own surfaces (the project memory panel and the model settings pages).
+The "Background Tasks" pull-up menu on the right of the Agent status bar (left of the subagent menu) tracks the app's own background async jobs live: automatic memory extraction and consolidation (fired asynchronously after each turn, scheduled daily in the background), index rebuilds, code indexing, embedding / local GGUF model downloads, and commands still running after 5 seconds (builds, tests and other shell scripts the app is waiting on, including ones launched by subagents — they show the command text and elapsed time, and stop together with their turn, so no separate control is needed). Each entry shows the kind, the owning project / model / command text, and a progress bar or elapsed time — download progress stays visible after leaving the settings page, and entries vanish automatically once their job settles. The jobs themselves are still controlled from their own surfaces (the project memory panel and the model settings pages).
 
 Before file tool execution, a unified Diff can be shown in the approval bubble. After execution, a summary below the reply shows added/deleted lines per file. The file bubbles stay in the conversation; clicking a file row opens the full Diff as a tab in the right-hand panel — file tabs ("File 1", "File 2", ...) sit next to the "Topics" tab and can be switched and closed. The panel widens while a file is shown and animates back to its narrower width when you return to "Topics".
 
@@ -139,9 +139,11 @@ Project-level memory (semantic RAG) is enabled in the project settings dialog (r
 
 Facts are stored in `.aio/memory/memory.sqlite` and relevant facts are auto-injected into later conversations. A legacy `.aio/knowledge.json` is auto-migrated the first time memory is opened. See [App Settings and Shortcuts](app-settings-and-shortcuts.md#project-memory-rag) for details.
 
-## Sub-agents
+## Subagents
 
-AIO includes built-in roles for exploration, implementation, general tasks, architecture, diagnosis, review, documentation, testing, and requirements analysis. Each role has its own system prompt and tool allow/deny list, and cannot create further sub-agents.
+AIO includes built-in roles for exploration, implementation, general tasks, architecture, diagnosis, review, documentation, testing, and requirements analysis. Each role has its own system prompt and tool allow/deny list, and cannot create further subagents.
+
+Clicking a subagent card in the timeline (or an entry in the "Subagents" pull-up menu on the status bar) opens a peer tab in the tab strip, titled "topic name-Subagent n" (n is the subagent's ordinal within the topic); clicking the same subagent again never duplicates the tab. Switching topics closes these tabs automatically.
 
 The main Agent has two delegation methods:
 
@@ -150,13 +152,13 @@ The main Agent has two delegation methods:
 
 Batch delegation produces only one approval in non-auto modes. The current effective concurrency limit is 5; tasks exceeding this limit queue up. The backend type reserves `maxConcurrentSubagents`, but the settings page and disk configuration do not yet support persistent modification.
 
-In "Settings -> Sub-agent Model", you can:
+In "Settings -> Subagent Model", you can:
 
 - Set cloud model overrides for built-in or custom roles;
 - Create, modify, and delete custom roles;
 - Restrict which tools a role can use.
 
-When no override is set, sub-agents inherit the main Agent's model. Local models are only accessible through inheritance and do not appear in the sub-agent cloud model override list.
+When no override is set, subagents inherit the main Agent's model. Local models are only accessible through inheritance and do not appear in the subagent cloud model override list.
 
 ## Attachments
 

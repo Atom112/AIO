@@ -1410,7 +1410,7 @@ pub(crate) async fn execute_subagent(
                     };
                     if !allowed {
                         tool_results[i] = Some((format!(
-                            "[已阻止] 子 Agent ({}) 不允许使用工具: {}",
+                            "[已阻止] 子智能体 ({}) 不允许使用工具: {}",
                             profile.id, tc.name
                         ),));
                         continue;
@@ -1635,7 +1635,7 @@ pub(crate) async fn execute_subagent(
                         error: e.clone(),
                     },
                 );
-                return Err(ierr!("子 Agent API 错误: {}", "Subagent API error: {}", e));
+                return Err(ierr!("子智能体 API 错误: {}", "Subagent API error: {}", e));
             }
         }
     }

@@ -130,7 +130,7 @@ The Ollama Provider UI is now unified with llama.cpp, eliminating the need for a
 
 - Each chat assistant can bind a preferred model; when unbound, the current global selection is used.
 - A project can bind a model and provide working directory context for the Agent.
-- Built-in and custom sub-agents can be configured with independent cloud model overrides.
-- When a sub-agent has no override configured, it inherits the main Agent's model; local models also use inheritance.
+- Built-in and custom subagents can be configured with independent cloud model overrides.
+- When a subagent has no override configured, it inherits the main Agent's model; local models also use inheritance.
 
 See the [Configuration Reference](../reference/configuration.md) for Provider configuration file and key storage locations.

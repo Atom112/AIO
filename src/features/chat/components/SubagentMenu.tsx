@@ -10,7 +10,7 @@
  */
 import { For, Show, createMemo, createSignal, onCleanup, onMount, type Component } from 'solid-js';
 import { t } from '../../../core/i18n';
-import { collectSubagents, setActiveSubagentView, type Topic } from '../../../core/store/store';
+import { collectSubagents, openSubagentViewTab, type Topic } from '../../../core/store/store';
 import { btnGhost } from '../../../shared/components/buttonStyles';
 import Icon from '../../../shared/components/Icon';
 import { formatSubagentDuration } from './SubagentConversationView';
@@ -108,7 +108,7 @@ const SubagentMenu: Component<SubagentMenuProps> = (props) => {
                       class="w-full flex items-center gap-2 px-3 py-2 text-left transition-colors cursor-pointer border-none bg-transparent hover:bg-[rgba(var(--text-base-rgb),0.05)]"
                       style={{ color: 'rgba(var(--text-base-rgb),0.75)' }}
                       onClick={() => {
-                        if (sub.subagentId) setActiveSubagentView(sub.subagentId);
+                        if (sub.subagentId) openSubagentViewTab(sub.subagentId);
                         setSubagentMenuOpen(false);
                       }}
                     >

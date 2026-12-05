@@ -1,6 +1,6 @@
 # App Settings and Shortcuts
 
-"Settings -> App Settings" centrally manages app state, visual theme, and keyboard shortcuts. Provider, MCP, Skill, usage, and sub-agent model settings are located on separate pages in the settings sidebar.
+"Settings -> App Settings" centrally manages app state, visual theme, and keyboard shortcuts. Provider, MCP, Skill, usage, and subagent model settings are located on separate pages in the settings sidebar.
 
 ![App settings and shortcuts](../../assets/screenshots/app-settings-shortcuts.webp)
 

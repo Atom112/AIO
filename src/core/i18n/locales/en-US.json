@@ -38,6 +38,7 @@
   "agent.subagent.menuTitle": "Subagents",
   "agent.subagent.menuTrigger": "Subagents ({{count}})",
   "agent.subagent.menuCount": "{{count}}",
+  "chat.subagentTabTitle": "{{topic}}-Subagent {{n}}",
   "agent.checkpoint.resume": "Interrupted turn detected — resume from checkpoint",
   "agent.checkpoint.resumeShort": "Resume from checkpoint",
   "agent.mode.auto": "Full permission",

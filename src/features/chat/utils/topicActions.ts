@@ -13,11 +13,11 @@ import {
   currentAssistantId,
   currentTopicId,
   datas,
+  closeAllSubagentViewTabs,
   ensureProjectAssistant,
   initMcpServers,
   saveSingleAssistantToBackend,
   setActiveProviderSettingsTabId,
-  setActiveSubagentView,
   setCurrentAssistantId,
   setCurrentProjectId,
   setCurrentTopicId,
@@ -102,7 +102,7 @@ export const switchToTopic = async (
   setProjectSettingsTabActive(false);
   setToolSettingsTabActive(false);
   setActiveProviderSettingsTabId(null);
-  setActiveSubagentView(null);
+  closeAllSubagentViewTabs();
   try {
     if (projectId) {
       setCurrentProjectId(projectId);

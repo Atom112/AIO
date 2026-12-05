@@ -17,8 +17,8 @@ Primary data includes:
 | `models-catalog.json`           | Updated model catalog                                                                    |
 | `mcp-registry-cache.json`       | MCP Registry cache                                                                       |
 | `skill-market-cache.json`       | Skill Market cache                                                                       |
-| `profile-model-overrides.json`  | Sub-agent model overrides                                                                |
-| `custom-subagent-profiles.json` | Custom sub-agent profiles                                                                |
+| `profile-model-overrides.json`  | Subagent model overrides                                                                |
+| `custom-subagent-profiles.json` | Custom subagent profiles                                                                |
 | `config.json`                   | App general configuration                                                                |
 
 The repository retains legacy read/write paths for `activated_models.json` and `fetched_models.json` for backward compatibility. The local model list continues to use activated model data.

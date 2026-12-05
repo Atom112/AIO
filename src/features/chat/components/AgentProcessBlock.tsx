@@ -23,7 +23,7 @@ import {
   untrack,
 } from 'solid-js';
 import type { AgentStep, ToolCallDisplay } from '../../../core/store/store';
-import { setActiveSubagentView } from '../../../core/store/store';
+import { openSubagentViewTab } from '../../../core/store/store';
 import Icon, { type IconName } from '../../../shared/components/Icon';
 import ToolCallBubble from './ToolCallBubble';
 import Markdown from '../../../shared/components/Markdown';
@@ -313,7 +313,7 @@ const StepCard: Component<{
           onClick={() => {
             if (props.step.type === 'subagent' && props.subagentInteractive) {
               // Subagent: the whole card is the entry point; clicking opens its standalone conversation view (inner steps are never expanded)
-              if (props.step.subagentId) setActiveSubagentView(props.step.subagentId);
+              if (props.step.subagentId) openSubagentViewTab(props.step.subagentId);
             } else {
               props.onToggle();
             }

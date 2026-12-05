@@ -14,6 +14,7 @@ import {
   currentAssistantId,
   datas,
   findSubagentStep,
+  openSubagentViewTab,
   projects,
   setActiveSubagentView,
   type Topic,
@@ -63,7 +64,7 @@ const TopicBreadcrumb: Component<TopicBreadcrumbProps> = (props) => {
         key: `project:${proj.id}`,
         label: proj.name,
         onClick: () => {
-          setActiveSubagentView(null);
+          // switchToProject clears subagent tabs (ids are topic-scoped)
           void switchToProject(proj.id);
         },
       });
@@ -88,7 +89,7 @@ const TopicBreadcrumb: Component<TopicBreadcrumbProps> = (props) => {
         label: `${t('agent.profile.subagent')} ${
           sub.subagentName || subagentProfileLabel(sub.subagentProfile)
         }`,
-        onClick: sub.subagentId ? () => setActiveSubagentView(sub.subagentId!) : undefined,
+        onClick: sub.subagentId ? () => openSubagentViewTab(sub.subagentId!) : undefined,
       });
     }
     return out.map((c, i) => ({ ...c, current: i === out.length - 1 }));

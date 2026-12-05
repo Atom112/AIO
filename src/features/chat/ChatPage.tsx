@@ -78,7 +78,7 @@ import {
   getLastAgentProjectId,
   initMcpServers,
   activeSubagentView,
-  setActiveSubagentView,
+  closeAllSubagentViewTabs,
   // CHAT-12: stream signals now live in core/store/stream.ts (module-level singletons)
   isThinking,
   setIsThinking,
@@ -873,10 +873,10 @@ const ChatPage: Component = () => {
     }
   });
 
-  // exit the subagent conversation view when the topic switches (or the assistant switches, which implies a topic switch), returning to the main agent conversation
+  // close all subagent tabs when the topic switches (or the assistant switches, which implies a topic switch): subagent ids are topic-scoped, so the tabs cannot survive the switch
   createEffect(() => {
     currentTopicId();
-    setActiveSubagentView(null);
+    closeAllSubagentViewTabs();
   });
 
   // watch currentTopicId changes: if the user switches to a topic other than the one whose title

@@ -41,6 +41,11 @@ import {
   setSettingsTabOpen,
   setSettingsTabActive,
   setRecentTopicTabs,
+  activeSubagentView,
+  closeSubagentViewTab,
+  collectSubagents,
+  openSubagentViews,
+  openSubagentViewTab,
   type RecentTopicTab,
 } from '../../../core/store/store';
 
@@ -67,6 +72,21 @@ const ChatTabs: Component = () => {
     const project = asst.projectId ? projects().find((p) => p.id === asst.projectId) : undefined;
     return { title: topic.name, project: project?.name };
   };
+
+  // ---- Subagent tabs (peer tabs of the current topic's subagent views) ----
+  // Labels derive live from the current topic: "topic name + subagent n" where
+  // n is the subagent's position in the topic's chronological subagent list.
+  const subagentTabInfo = (subagentId: string) => {
+    const asst = datas.assistants.find((a) => a.id === currentAssistantId());
+    const topic = asst?.topics.find((tp) => tp.id === currentTopicId());
+    if (!topic) return null;
+    const subs = collectSubagents(topic);
+    const idx = subs.findIndex((s) => s.subagentId === subagentId);
+    if (idx < 0) return null;
+    return { label: t('chat.subagentTabTitle', { topic: topic.name, n: idx + 1 }) };
+  };
+  const isSubagentTabActive = (subagentId: string) =>
+    location.pathname === '/chat' && activeSubagentView() === subagentId;
 
   // Record every conversation opened on /chat (switch, new topic, deep link).
   // Existing tabs keep their position (no VSCode-style "move to end").
@@ -444,6 +464,46 @@ const ChatTabs: Component = () => {
           )}
         </For>
       </div>
+
+      {/* Subagent tabs: one peer tab per opened subagent view of the current
+          topic. Topic-scoped: switching topics clears them (ChatPage effect).
+          Labels re-derive live, so a running subagent's name stays correct. */}
+      <For each={openSubagentViews()}>
+        {(subagentId) => (
+          <Show when={subagentTabInfo(subagentId)}>
+            {(info) => (
+              <div
+                class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] min-w-[120px] max-w-[220px] pl-3 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
+                  isSubagentTabActive(subagentId)
+                    ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
+                    : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
+                }`}
+                title={info().label}
+                onClick={() => openSubagentViewTab(subagentId)}
+              >
+                <span class="truncate flex-1">{info().label}</span>
+                <button
+                  type="button"
+                  class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
+                    isSubagentTabActive(subagentId)
+                      ? 'opacity-70 hover:opacity-100'
+                      : 'opacity-0 group-hover:opacity-100'
+                  }`}
+                  title={t('common.close')}
+                  aria-label={t('common.close')}
+                  onMouseDown={(e) => e.stopPropagation()}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    closeSubagentViewTab(subagentId);
+                  }}
+                >
+                  <Icon name="x" size={11} />
+                </button>
+              </div>
+            )}
+          </Show>
+        )}
+      </For>
 
       {/* Settings tab: opened from the sidebar; closable like a conversation tab. */}
       <Show when={settingsTabOpen()}>

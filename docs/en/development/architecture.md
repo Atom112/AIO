@@ -23,7 +23,7 @@ The frontend handles interaction, navigation, and reactive state; Rust handles p
 ## Frontend
 
 - `src/features/chat`: Chat page, project sidebar, Agent process, message branching, sharing and issue panels.
-- `src/features/settings`: Provider, MCP, Skill, usage, sub-agent and app settings.
+- `src/features/settings`: Provider, MCP, Skill, usage, subagent and app settings.
 - `src/core/store`: Global SolidJS signals/store and backend sync operations.
 - `src/core/shortcuts.ts`: Keyboard shortcut and slash command registration.
 - `src/shared/components`: Markdown, icons, navigation and common interaction components.
@@ -34,7 +34,7 @@ Routing centers on the chat page and nested settings pages. Provider details wit
 
 `src-tauri/src/lib.rs` initializes SQLite, Tauri plugins and global state, and registers all invoke commands. Main modules:
 
-- `commands/llm/`: Normal streaming chat, Agent loop, sub-agents, usage, summaries, titles and `/btw`;
+- `commands/llm/`: Normal streaming chat, Agent loop, subagents, usage, summaries, titles and `/btw`;
 - `commands/provider_config.rs`: Provider v2 configuration, connection test and model fetching;
 - `commands/engine.rs`: Local engine installation, start, stop and status;
 - `commands/mcp.rs`: MCP lifecycle, tools, Resources, Prompts and approval;
@@ -77,7 +77,7 @@ Runtime state:
 - Current local engine subprocesses;
 - MCP connections, invocation tasks and pending approval requests;
 - LSP clients;
-- Sub-agent execution handles.
+- Subagent execution handles.
 
 On window destruction, stream tasks are cancelled, local engines are terminated, MCP connections are drained and in-flight tool calls are aborted.
 
@@ -102,9 +102,9 @@ On window destruction, stream tasks are cancelled, local engines are terminated,
 3. The model returns tool calls.
 4. The permission module returns allow, ask or deny.
 5. Built-in tools or the MCP Server execute and feed results back to the model.
-6. The Agent continues iterating; the frontend displays steps, sub-agents and usage throughout.
+6. The Agent continues iterating; the frontend displays steps, subagents and usage throughout.
 
-Plan mode only researches and outputs a plan; read-only mode keeps just the read/search/web toolset and never modifies anything. Sub-agents use a role-constrained toolset and cannot delegate further.
+Plan mode only researches and outputs a plan; read-only mode keeps just the read/search/web toolset and never modifies anything. Subagents use a role-constrained toolset and cannot delegate further.
 
 ### Tool Execution Semantics
 
@@ -123,7 +123,7 @@ File-write type tools compute a Diff before approval. Upon successful execution,
 
 Tool failures retry up to 2 times by default, with a 500ms interval. The retry wrapper lives in the unified tool execution path, avoiding different strategies across tools.
 
-### Sub-agents and Result Preservation
+### Subagents and Result Preservation
 
 `delegate_task` and `delegate_tasks` reuse a single task execution function. Batch delegation executes 1-10 tasks concurrently via Tokio, with a Semaphore limiting actual concurrency to 5 by default; results are collected per sub-task and fed back to the main Agent in one pass.
 

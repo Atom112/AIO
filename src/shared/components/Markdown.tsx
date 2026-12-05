@@ -698,7 +698,10 @@ const Markdown: Component<MarkdownProps> = (props) => {
               </Show>
             }
           >
-            <ThinkBlock content={seg().content} isStreaming={isStreamingSegment(seg())} />
+            {/* Empty think segments render no block at all (blank expandable card) */}
+            <Show when={seg().content.trim().length > 0}>
+              <ThinkBlock content={seg().content} isStreaming={isStreamingSegment(seg())} />
+            </Show>
           </Show>
         )}
       </Index>

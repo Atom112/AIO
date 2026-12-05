@@ -21,6 +21,9 @@ export function mapSubagentSteps(steps: SubagentStep[]): AgentStep[] {
   const out: AgentStep[] = [];
   for (const s of steps) {
     if (s.type === 'streaming') continue;
+    // Whitespace-only thinking steps render an empty expandable card — drop
+    // them here so the subagent timeline never shows a blank thought card.
+    if (s.type === 'thinking' && !(s.summary ?? '').trim()) continue;
     const status = s.status === 'running' ? 'running' : s.status === 'error' ? 'error' : 'complete';
     const base = {
       id: s.id,

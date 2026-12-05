@@ -211,29 +211,12 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
     }
   });
 
-  // ---- Avatar (main-topic assistant style, tinted by the subagent profile) ----
-  const avatar = () => {
-    const ps = profileStyle();
-    return (
-      <div
-        class="flex flex-shrink-0 items-center justify-center w-9 h-9 rounded-full"
-        style={{
-          background: ps.bgColor,
-          border: `1px solid ${ps.borderColor}`,
-          'box-shadow': '0 2px 6px rgba(0,0,0,0.25)',
-        }}
-      >
-        <Icon name={ps.icon} size={15} style={{ color: ps.color }} />
-      </div>
-    );
-  };
-
-  /** Left assistant row: main-topic layout — avatar + full-width text column (no
-   * grey bubble; the main topic renders assistant text bare on the page). */
+  // ---- Main-topic assistant row shape (MessageBubble parity) ----
+  // No avatar, no bubble: a centered max-w-[820px] column (the same constraint
+  // the main topic puts on assistant text), content bare on the page.
   const agentRow = (children: JSX.Element) => (
-    <div class="flex items-start gap-2 mb-3">
-      {avatar()}
-      <div class="flex flex-col flex-1 min-w-0">{children}</div>
+    <div class="flex flex-col items-center w-full mb-3">
+      <div class="w-full max-w-[820px] px-1">{children}</div>
     </div>
   );
 
@@ -297,10 +280,13 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
         </Show>
       </div>
 
-      {/* Message stream: same layout as the main topic (right user bubbles + left assistant rows) */}
+      {/* Message stream: same layout as the main topic (right user bubbles + main-topic
+          assistant rows). scrollbar-gutter:stable reserves the 6px scrollbar lane from
+          the first paint — without it the scrollbar's late appearance (content growing
+          past the fold) narrows the box and reflows every line. */}
       <div
         ref={bodyRef}
-        class="flex-1 overflow-y-auto min-h-0"
+        class="flex-1 overflow-y-auto min-h-0 [scrollbar-gutter:stable]"
         onScroll={handleScroll}
         onWheel={handleWheel}
       >
@@ -337,6 +323,7 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
                     agentSteps={turn().steps}
                     isActive={turnIsActive(turn())}
                     startTime={turn().steps[0]?.timestamp}
+                    keepContentStep
                   />,
                 )
               }

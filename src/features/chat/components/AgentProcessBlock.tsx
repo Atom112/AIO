@@ -55,10 +55,17 @@ interface AgentProcessBlockProps {
    * false renders them as plain expandable cards (harness — its subagents are
    * reported by the CLI tool, not AIO's subagent registry). */
   subagentInteractive?: boolean;
-  /** Owning topic id; together with `messageId` enables cloud payload hydration. */
+  /** Owning topic id; together with `threadId` enables cloud payload hydration. */
   threadId?: string;
   /** Owning message id; expanding a synced message fetches agent steps on demand. */
   messageId?: string;
+  /**
+   * Keep the trailing content step inside the timeline. The main topic drops it
+   * (the final reply renders as the message's own Markdown bubble), but the
+   * subagent standalone view has no such bubble — its per-round narration IS
+   * timeline content.
+   */
+  keepContentStep?: boolean;
 }
 
 // ---- Step type configuration ----
@@ -739,9 +746,13 @@ const AgentProcessBlock: Component<AgentProcessBlockProps> = (props) => {
   const timeline = createMemo(() => {
     const steps = props.agentSteps;
     if (!steps || steps.length === 0) return [] as AgentStep[];
+    // Exclude the last content step (the final reply, shown in the Markdown bubble
+    // below) — unless the host has no Markdown bubble and keeps narration inline
     const last = steps[steps.length - 1];
-    // Exclude the last content step (the final reply, shown in the Markdown bubble below)
-    return last.type === 'content' ? steps.slice(0, -1) : steps;
+    const kept = last.type === 'content' && !props.keepContentStep ? steps.slice(0, -1) : steps;
+    // Whitespace-only thinking steps render an expandable card with an empty body
+    // (user-reported: "expanded thinking shows nothing") — drop them entirely.
+    return kept.filter((s) => s.type !== 'thinking' || (s.thinkingText ?? '').trim().length > 0);
   });
   const stepIndex = createMemo(() => {
     const map = new Map<string, AgentStep>();

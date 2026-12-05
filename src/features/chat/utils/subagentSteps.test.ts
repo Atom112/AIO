@@ -59,6 +59,17 @@ describe('mapSubagentSteps', () => {
     expect(out[0].id).toContain('narration');
   });
 
+  it('drops whitespace-only thinking steps', () => {
+    const out = mapSubagentSteps([
+      step({ id: 'a', type: 'thinking', summary: '   \n\t ' }),
+      step({ id: 'b', type: 'thinking', summary: '' }),
+      step({ id: 'c', type: 'thinking', summary: 'real thought' }),
+    ]);
+    // Blank thought cards render an expandable header with an empty body — dropped
+    expect(out.map((s) => s.type)).toEqual(['thinking']);
+    expect(out[0].thinkingText).toBe('real thought');
+  });
+
   it('preserves id/timestamp/duration for the timeline cards', () => {
     const out = mapSubagentSteps([
       step({ id: 'x', type: 'content', summary: 's', timestamp: 42, duration: 99 }),

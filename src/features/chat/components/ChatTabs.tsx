@@ -395,7 +395,8 @@ const ChatTabs: Component = () => {
 
   createEffect(() => {
     // Depend on every signal that selects the active tab; measure after Solid
-    // has applied the new active class.
+    // has applied the new active class. activeSubagentView + subagentViewTabs
+    // cover the subagent tabs (a subagent tab switch changes nothing else).
     void currentAssistantId();
     void currentTopicId();
     void settingsTabActive();
@@ -407,6 +408,8 @@ const ChatTabs: Component = () => {
     void settingsTabOpen();
     void projectSettingsTab();
     void toolSettingsTab();
+    void activeSubagentView();
+    void subagentViewTabs();
     void location.pathname;
     scheduleIndicator();
   });

@@ -53,6 +53,11 @@ import {
   type SubagentViewTab,
 } from '../../../core/store/store';
 
+// Topic-recording suppression: while > 0, the record-recent-topic effect below
+// skips. openSubagentTab wraps its context switch in it so that showing a
+// subagent tab never records (and thus never opens) its topic as a topic tab.
+let topicRecordSuppressDepth = 0;
+
 const ChatTabs: Component = () => {
   const location = useLocation();
   const navigate = useNavigate();
@@ -131,25 +136,28 @@ const ChatTabs: Component = () => {
     setProjectSettingsTabActive(false);
     setToolSettingsTabActive(false);
     setActiveProviderSettingsTabId(null);
-    // Set the active view BEFORE the context switch: the record-recent-topic
-    // effect fires on currentTopicId changes, and with the view already active
-    // it skips — so opening a subagent tab never records (and thus never opens)
-    // its topic as a topic tab. The page guard hides the subagent view until
-    // the switch lands, so the ordering has no visual side effect.
-    setActiveSubagentView(tab);
-    if (currentAssistantId() !== tab.assistantId || currentTopicId() !== tab.topicId) {
-      await switchToTopic(tab.assistantId, tab.projectId ?? null, tab.topicId);
+    // switchToTopic resets the active view to the main conversation, so the
+    // subagent view must be re-asserted after the switch — and the switch must
+    // not record the topic as a topic tab (subagent tabs are independent peers
+    // and never open or close other tabs).
+    topicRecordSuppressDepth++;
+    try {
+      if (currentAssistantId() !== tab.assistantId || currentTopicId() !== tab.topicId) {
+        await switchToTopic(tab.assistantId, tab.projectId ?? null, tab.topicId);
+      }
+      setActiveSubagentView(tab);
+    } finally {
+      topicRecordSuppressDepth--;
     }
   };
 
   // Record every conversation opened on /chat (switch, new topic, deep link).
   // Existing tabs keep their position (no VSCode-style "move to end").
-  // Skipped while a subagent view is active: switching context for a subagent
-  // tab (openSubagentTab -> switchToTopic) must never create/record the
-  // subagent tab's topic as a topic tab — subagent tabs are independent peers.
+  // Skipped while a subagent view is active or during a subagent tab's own
+  // context switch: subagent tabs never open or close other tabs.
   createEffect(() => {
     if (location.pathname !== '/chat') return;
-    if (activeSubagentView()) return;
+    if (topicRecordSuppressDepth > 0 || activeSubagentView()) return;
     const assistantId = currentAssistantId();
     const topicId = currentTopicId();
     if (!assistantId || !topicId) return;

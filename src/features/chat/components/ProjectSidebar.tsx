@@ -31,6 +31,7 @@ import {
 import { deleteProject as deleteProjectApi, listProjects } from '../../../core/api/project';
 import Icon from '../../../shared/components/Icon';
 import {
+  menuItem,
   menuItemDanger,
   sidebarRow,
   sidebarRowAction,
@@ -680,7 +681,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
             onClick={(e) => e.stopPropagation()}
           >
             <button
-              class="w-full text-left px-3 py-2 bg-transparent border-none cursor-pointer rounded-lg transition-all duration-200 text-[rgba(var(--text-base-rgb),0.75)] hover:bg-pri-10 hover:text-[rgb(var(--text-base-rgb))]"
+              class={menuItem}
               onClick={() => {
                 const pid = menuState().targetProjectId;
                 if (pid) {
@@ -690,12 +691,14 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                 closeMenu();
               }}
             >
+              <Icon name="gear" size={14} class="shrink-0" />
               {t('project.settings')}
             </button>
             <button
               class={menuItemDanger}
               onClick={() => deleteProject(menuState().targetProjectId!)}
             >
+              <Icon name="trash" size={14} class="shrink-0" />
               {t('project.delete')}
             </button>
           </div>

@@ -704,9 +704,11 @@ const TopicList: Component<TopicListProps> = (props) => {
                 closeTopicMenu();
               }}
             >
+              <Icon name="pen-line" size={14} class="shrink-0" />
               {t('chat.renameTopic')}
             </button>
             <button class={menuItem} onClick={handleRegenerateTitle}>
+              <Icon name="rotate-ccw" size={14} class="shrink-0" />
               {t('chat.regenerateTitle')}
             </button>
 
@@ -717,12 +719,14 @@ const TopicList: Component<TopicListProps> = (props) => {
                 closeTopicMenu();
               }}
             >
+              <Icon name="download" size={14} class="shrink-0" />
               {t('chat.export')}
             </button>
             <button
               class={menuItemDanger}
               onClick={() => deleteTopic(props.assistant!.id, topicMenuState().targetTopicId!)}
             >
+              <Icon name="trash" size={14} class="shrink-0" />
               {t('chat.deleteTopic')}
             </button>
           </div>

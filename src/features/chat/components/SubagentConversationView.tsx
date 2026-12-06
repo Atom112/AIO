@@ -252,7 +252,7 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
           {subagentProfileLabel(step()?.subagentProfile)}
         </span>
         <Show when={step()}>
-          <span class="font-mono text-[10px] text-[rgba(var(--text-base-rgb),0.25)] shrink-0">
+          <span class="font-mono text-[10px] text-[rgba(var(--text-base-rgb),0.35)] shrink-0">
             {formatSubagentDuration(elapsedMs())}
           </span>
         </Show>
@@ -271,7 +271,7 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
             type="button"
             class={
               btnIcon +
-              ' w-6 h-6 shrink-0 text-[rgba(var(--text-base-rgb),0.4)] hover:text-red-400/80'
+              ' w-6 h-6 shrink-0 text-[rgba(var(--text-base-rgb),0.5)] hover:text-red-400/80'
             }
             title={t('agent.subagent.stop')}
             aria-label={t('agent.subagent.stop')}
@@ -334,7 +334,7 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
             {/* Working: trailing row (executing tools / waiting for the next round) */}
             <Show when={isRunning() && turns().length === 0}>
               {agentRow(
-                <div class="flex items-center gap-2 py-1 text-[rgba(var(--text-base-rgb),0.5)] italic text-[14px] select-none">
+                <div class="flex items-center gap-2 py-1 text-[rgba(var(--text-base-rgb),0.6)] italic text-[14px] select-none">
                   <Icon name="spinner" size={14} class="animate-spin opacity-50" />
                   <span class="animate-pulse">{t('agent.sub.working')}</span>
                 </div>,

@@ -26,8 +26,8 @@
 
   /* ── Danger / close-action color ── */
   --color-danger: #e08090;
-  /* ── Success / pass color ── */
-  --color-success: #50dc64;
+  /* ── Success / pass color ── (light-mode text legibility: #50dc64 was near-invisible as text on light bg; dark theme keeps the bright green via [data-theme='dark']) */
+  --color-success: #1f9e3d;
   /* ── Warning color ── */
   --color-warn: #facc15;
 
@@ -158,6 +158,8 @@
   --hover-bg: rgba(49, 50, 68, 0.55);
   --active-bg: rgba(69, 71, 90, 0.75);
   --on-primary: #1e1e2e;
+  /* Light green reads fine on dark; light mode needs a darker green for text (see :root below). */
+  --color-success: #50dc64;
   --on-semantic: #ffffff;
 
   --acrylic-bg: rgba(var(--surface-bg), 0.85);
@@ -781,7 +783,7 @@ body {
   .code-block-header {
     background: color-mix(in srgb, var(--cb-fg) 4%, var(--cb-bg));
     border-bottom: 1px solid color-mix(in srgb, var(--cb-fg) 22%, transparent);
-    color: color-mix(in srgb, var(--cb-fg) 55%, transparent);
+    color: color-mix(in srgb, var(--cb-fg) 70%, transparent);
   }
 
   .code-block .copy-code-button {
@@ -796,7 +798,7 @@ body {
   }
 
   .code-theme-toggle {
-    color: color-mix(in srgb, var(--cb-fg) 55%, transparent);
+    color: color-mix(in srgb, var(--cb-fg) 70%, transparent);
   }
 
   .code-theme-toggle:hover {

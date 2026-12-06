@@ -184,7 +184,7 @@ const TokenStatsBar: Component = () => {
           <Show when={stats().input > 0}>
             <span
               class="font-mono whitespace-nowrap"
-              style={{ color: 'rgba(var(--text-base-rgb),0.30)' }}
+              style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
             >
               ↗{fmt(stats().input)}
             </span>
@@ -192,25 +192,25 @@ const TokenStatsBar: Component = () => {
           <Show when={stats().output > 0}>
             <span
               class="font-mono whitespace-nowrap"
-              style={{ color: 'rgba(var(--text-base-rgb),0.30)' }}
+              style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
             >
               ↘{fmt(stats().output)}
             </span>
           </Show>
         </Show>
 
-        <span style={{ color: 'rgba(var(--text-base-rgb),0.10)' }}>·</span>
-        <span class="whitespace-nowrap" style={{ color: 'rgba(var(--text-base-rgb),0.22)' }}>
+        <span style={{ color: 'rgba(var(--text-base-rgb),0.25)' }}>·</span>
+        <span class="whitespace-nowrap" style={{ color: 'rgba(var(--text-base-rgb),0.38)' }}>
           {t('chat.messageCount', { count: stats().messages })}
         </span>
 
         {/* Time-to-first-token: per-request latency of the last turn (backend-measured,
             request start -> first streamed token). Hidden until a measurement exists. */}
         <Show when={stats().ttft > 0}>
-          <span style={{ color: 'rgba(var(--text-base-rgb),0.10)' }}>·</span>
+          <span style={{ color: 'rgba(var(--text-base-rgb),0.25)' }}>·</span>
           <span
             class="inline-flex items-center gap-1 whitespace-nowrap"
-            style={{ color: 'rgba(var(--text-base-rgb),0.22)' }}
+            style={{ color: 'rgba(var(--text-base-rgb),0.38)' }}
             title={t('chat.statsTtft', { ms: fmtMs(stats().ttft) })}
           >
             <Icon name="clock" size={12} />
@@ -221,7 +221,7 @@ const TokenStatsBar: Component = () => {
         <Show when={stats().tools > 0}>
           <span
             class="inline-flex items-center gap-1 whitespace-nowrap"
-            style={{ color: 'rgba(var(--text-base-rgb),0.22)' }}
+            style={{ color: 'rgba(var(--text-base-rgb),0.38)' }}
           >
             <Icon name="wrench" size={14} />
             {stats().tools}
@@ -229,10 +229,10 @@ const TokenStatsBar: Component = () => {
         </Show>
 
         <Show when={stats().price > 0}>
-          <span style={{ color: 'rgba(var(--text-base-rgb),0.10)' }}>·</span>
+          <span style={{ color: 'rgba(var(--text-base-rgb),0.25)' }}>·</span>
           <span
             class="font-mono whitespace-nowrap"
-            style={{ color: 'rgba(var(--text-base-rgb),0.22)' }}
+            style={{ color: 'rgba(var(--text-base-rgb),0.38)' }}
           >
             {fmtPrice(stats().price)}
           </span>
@@ -240,11 +240,11 @@ const TokenStatsBar: Component = () => {
 
         {/* Cache hit rate (OpenAI cached_tokens / DeepSeek prompt_cache_hit_tokens / Anthropic cache_read_input_tokens) */}
         <Show when={showCacheRate()}>
-          <span style={{ color: 'rgba(var(--text-base-rgb),0.10)' }}>·</span>
+          <span style={{ color: 'rgba(var(--text-base-rgb),0.25)' }}>·</span>
           <span
             class="inline-flex items-center gap-1 whitespace-nowrap"
             style={{
-              color: hasCacheStats() ? 'var(--color-success)' : 'rgba(var(--text-base-rgb),0.22)',
+              color: hasCacheStats() ? 'var(--color-success)' : 'rgba(var(--text-base-rgb),0.38)',
             }}
             title={
               hasCacheStats()

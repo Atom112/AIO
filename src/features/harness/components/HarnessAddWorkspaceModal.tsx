@@ -81,7 +81,7 @@ const HarnessAddWorkspaceModal: Component<HarnessAddWorkspaceModalProps> = (prop
         {/* Folder picker */}
         <div class="flex items-center gap-2 mb-2">
           <input
-            class="flex-1 min-w-0 rounded-lg bg-[rgba(0,0,0,0.2)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.25)] outline-none focus:border-pri-50 transition-colors"
+            class="flex-1 min-w-0 rounded-lg bg-[rgba(0,0,0,0.2)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.35)] outline-none focus:border-pri-50 transition-colors"
             placeholder={t('harness.addWorkspace.pathPlaceholder')}
             value={path()}
             onInput={(e) => setPath(e.currentTarget.value)}
@@ -97,7 +97,7 @@ const HarnessAddWorkspaceModal: Component<HarnessAddWorkspaceModalProps> = (prop
 
         {/* Name (optional) */}
         <input
-          class="w-full rounded-lg bg-[rgba(0,0,0,0.2)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.25)] outline-none focus:border-pri-50 transition-colors mb-3"
+          class="w-full rounded-lg bg-[rgba(0,0,0,0.2)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.35)] outline-none focus:border-pri-50 transition-colors mb-3"
           placeholder={t('harness.addWorkspace.namePlaceholder')}
           value={name()}
           onInput={(e) => setName(e.currentTarget.value)}
@@ -105,7 +105,7 @@ const HarnessAddWorkspaceModal: Component<HarnessAddWorkspaceModalProps> = (prop
 
         {/* Quick-add from AIO projects */}
         <Show when={knownProjects().length > 0}>
-          <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.35)] mb-1.5">
+          <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.45)] mb-1.5">
             {t('harness.addWorkspace.fromProjects')}
           </div>
           <div class="flex flex-wrap gap-1.5 mb-3 max-h-[110px] overflow-y-auto">
@@ -115,7 +115,7 @@ const HarnessAddWorkspaceModal: Component<HarnessAddWorkspaceModalProps> = (prop
                   class={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] border transition-colors cursor-pointer ${
                     path() === p.path
                       ? 'border-[rgba(var(--primary-rgb),0.5)] bg-[rgba(var(--primary-rgb),0.1)] text-[rgb(var(--text-base-rgb))]'
-                      : 'border-[rgba(var(--border-rgb),0.1)] bg-[rgba(var(--overlay-rgb),0.04)] text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgba(var(--text-base-rgb),0.85)] hover:bg-[var(--hover-bg)]'
+                      : 'border-[rgba(var(--border-rgb),0.1)] bg-[rgba(var(--overlay-rgb),0.04)] text-[rgba(var(--text-base-rgb),0.65)] hover:text-[rgba(var(--text-base-rgb),0.85)] hover:bg-[var(--hover-bg)]'
                   }`}
                   title={p.path}
                   onClick={() => {

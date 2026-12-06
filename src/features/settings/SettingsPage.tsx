@@ -132,7 +132,7 @@ const Settings: Component = () => {
                   class={`flex items-center justify-center w-5 h-5 transition-colors duration-300 ${
                     activeSection() === item.id
                       ? 'text-pri'
-                      : 'text-[rgba(var(--text-base-rgb),0.4)] group-hover:text-[rgb(var(--text-base-rgb))]'
+                      : 'text-[rgba(var(--text-base-rgb),0.5)] group-hover:text-[rgb(var(--text-base-rgb))]'
                   }`}
                 >
                   {item.icon()}

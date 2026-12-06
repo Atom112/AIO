@@ -35,17 +35,20 @@ function getLevel(val: number, levels: [number, number, number, number]): number
 }
 
 function levelColor(level: number): string {
+  // Alpha ladder: light-primary palettes blend into the page background at the
+  // old 0.15/0.30 low tiers (near-invisible cells); the wider spread keeps
+  // every level distinguishable for both saturated and pale primaries.
   switch (level) {
     case 0:
       return 'rgba(var(--overlay-rgb),0.09)';
     case 1:
-      return 'rgba(var(--primary-rgb), 0.15)';
-    case 2:
       return 'rgba(var(--primary-rgb), 0.30)';
+    case 2:
+      return 'rgba(var(--primary-rgb), 0.45)';
     case 3:
-      return 'rgba(var(--primary-rgb), 0.50)';
+      return 'rgba(var(--primary-rgb), 0.65)';
     case 4:
-      return 'rgba(var(--primary-rgb), 0.75)';
+      return 'rgba(var(--primary-rgb), 0.90)';
     default:
       return 'rgba(var(--overlay-rgb),0.09)';
   }
@@ -187,7 +190,7 @@ const UsageHeatmap: Component<Props> = (props) => {
                   class="text-[9px] font-bold absolute whitespace-nowrap"
                   style={{
                     left: `${left}px`,
-                    color: 'rgba(var(--text-base-rgb),0.5)',
+                    color: 'rgba(var(--text-base-rgb),0.6)',
                     'line-height': '14px',
                   }}
                 >
@@ -226,7 +229,7 @@ const UsageHeatmap: Component<Props> = (props) => {
               <span
                 class="w-3 h-3 flex items-center justify-center text-[8px] font-bold"
                 style={{
-                  color: i() % 2 === 0 ? 'rgba(var(--text-base-rgb),0.3)' : 'transparent',
+                  color: i() % 2 === 0 ? 'rgba(var(--text-base-rgb),0.4)' : 'transparent',
                   'line-height': '12px',
                 }}
               >

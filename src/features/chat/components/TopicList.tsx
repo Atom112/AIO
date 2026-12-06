@@ -280,7 +280,7 @@ const TopicList: Component<TopicListProps> = (props) => {
                     name="search"
                     size={13}
                     class="w-[13px] h-[13px] shrink-0 ml-3"
-                    style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
+                    style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
                   />
                   <input
                     class="flex-1 min-w-0 bg-transparent border-none outline-none px-2 h-10 text-[0.82rem]"
@@ -302,7 +302,7 @@ const TopicList: Component<TopicListProps> = (props) => {
                     <button
                       type="button"
                       class="flex items-center justify-center shrink-0 mr-2 w-5 h-5 rounded-md border-none bg-transparent cursor-pointer transition-all duration-150 hover:bg-[rgba(var(--text-base-rgb),0.08)] active:scale-90"
-                      style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+                      style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
                       title={t('common.cancel')}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -329,7 +329,7 @@ const TopicList: Component<TopicListProps> = (props) => {
                       fallback={
                         <div
                           class="px-3 py-3 text-xs"
-                          style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+                          style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
                         >
                           {t('chat.searchNoResults')}
                         </div>
@@ -344,7 +344,7 @@ const TopicList: Component<TopicListProps> = (props) => {
                           >
                             <div
                               class="text-[11px] truncate mb-0.5"
-                              style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                              style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                             >
                               {m.topicName}
                             </div>
@@ -370,7 +370,7 @@ const TopicList: Component<TopicListProps> = (props) => {
               </div>
             </Show>
             <Show when={asst().topics.length === 0}>
-              <div class="px-2.5 py-2 text-[0.75rem] select-none leading-relaxed text-[rgba(var(--text-base-rgb),0.3)]">
+              <div class="px-2.5 py-2 text-[0.75rem] select-none leading-relaxed text-[rgba(var(--text-base-rgb),0.4)]">
                 {t('chat.sidebar.noTopics')}
               </div>
             </Show>
@@ -432,7 +432,7 @@ const TopicList: Component<TopicListProps> = (props) => {
                       <div
                         class={
                           isChild
-                            ? 'group relative flex items-center gap-1 ml-5 h-7 px-1.5 rounded-md cursor-pointer text-[0.78rem] text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgba(var(--text-base-rgb),0.8)] hover:bg-[var(--hover-bg)] transition-colors duration-150 select-none'
+                            ? 'group relative flex items-center gap-1 ml-5 h-7 px-1.5 rounded-md cursor-pointer text-[0.78rem] text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgba(var(--text-base-rgb),0.8)] hover:bg-[var(--hover-bg)] transition-colors duration-150 select-none'
                             : props.compact
                               ? sidebarRowSm
                               : sidebarRow
@@ -467,7 +467,7 @@ const TopicList: Component<TopicListProps> = (props) => {
                               height={railH()}
                               style={upExt ? { 'margin-top': `-${upExt}px` } : undefined}
                               fill="none"
-                              stroke="rgba(var(--text-base-rgb),0.35)"
+                              stroke="rgba(var(--text-base-rgb),0.45)"
                               stroke-width="1.5"
                               stroke-linecap="round"
                               aria-hidden="true"
@@ -538,7 +538,7 @@ const TopicList: Component<TopicListProps> = (props) => {
                               class={`flex items-center justify-center shrink-0 rounded-md cursor-pointer border-none bg-transparent transition-colors duration-150 ${
                                 topic.visibility === 'workspace'
                                   ? 'text-pri opacity-100 hover:bg-[var(--hover-bg)]'
-                                  : 'text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgba(var(--text-base-rgb),0.85)] hover:bg-[var(--hover-bg)] opacity-0 group-hover:opacity-100'
+                                  : 'text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgba(var(--text-base-rgb),0.85)] hover:bg-[var(--hover-bg)] opacity-0 group-hover:opacity-100'
                               }`}
                               style={{
                                 width: isChild ? '20px' : '24px',
@@ -573,7 +573,7 @@ const TopicList: Component<TopicListProps> = (props) => {
                           <Show when={hasKids}>
                             <button
                               type="button"
-                              class="flex items-center justify-center border-none bg-transparent cursor-pointer rounded-md text-[rgba(var(--text-base-rgb),0.4)] hover:text-[rgba(var(--text-base-rgb),0.85)] transition-all duration-200 active:scale-90 opacity-0 group-hover:opacity-100"
+                              class="flex items-center justify-center border-none bg-transparent cursor-pointer rounded-md text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgba(var(--text-base-rgb),0.85)] transition-all duration-200 active:scale-90 opacity-0 group-hover:opacity-100"
                               style={{
                                 width: isChild ? '18px' : '24px',
                                 height: isChild ? '18px' : '24px',
@@ -602,7 +602,7 @@ const TopicList: Component<TopicListProps> = (props) => {
                             </button>
                           </Show>
                           <button
-                            class="flex items-center justify-center shrink-0 border-none rounded-full cursor-pointer bg-transparent text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgba(var(--text-base-rgb),0.85)] hover:bg-[var(--hover-bg)] transition-colors duration-150 opacity-0 group-hover:opacity-100"
+                            class="flex items-center justify-center shrink-0 border-none rounded-full cursor-pointer bg-transparent text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgba(var(--text-base-rgb),0.85)] hover:bg-[var(--hover-bg)] transition-colors duration-150 opacity-0 group-hover:opacity-100"
                             style={{
                               width: isChild ? '20px' : '24px',
                               height: isChild ? '20px' : '24px',

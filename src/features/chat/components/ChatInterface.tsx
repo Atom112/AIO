@@ -524,7 +524,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                   class="group inline-flex items-center justify-center bg-transparent rounded-lg cursor-pointer w-7 h-7 hover:w-[64px] transition-all duration-200 hover:px-2 hover:bg-[rgba(var(--text-base-rgb),0.06)]"
                   style={{
                     border: '1px solid var(--border-dim)',
-                    color: 'rgba(var(--text-base-rgb),0.45)',
+                    color: 'rgba(var(--text-base-rgb),0.55)',
                   }}
                   onClick={() => props.onOpenShare()}
                 >
@@ -549,7 +549,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
             </button>
           </div>
           <div class="flex items-center gap-3">
-            <span class="text-xs text-[rgba(var(--text-base-rgb),0.5)]">
+            <span class="text-xs text-[rgba(var(--text-base-rgb),0.6)]">
               {t('chat.selectedMessages', { count: formatNumber(props.selectedMessageIds.size) })}
             </span>
             <button
@@ -671,7 +671,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                     stroke-linecap="round"
                   />
                 </svg>
-                <span class="text-xs" style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}>
+                <span class="text-xs" style={{ color: 'rgba(var(--text-base-rgb),0.65)' }}>
                   {t('chat.compacting')}
                 </span>
               </div>
@@ -800,7 +800,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                       <button
                         type="button"
                         class={'px-1.5 py-0.5 bg-[rgba(var(--surface-alt-bg),0.5)] ' + btnGhost}
-                        style={{ color: 'rgba(var(--text-base-rgb),0.5)', 'font-weight': '400' }}
+                        style={{ color: 'rgba(var(--text-base-rgb),0.6)', 'font-weight': '400' }}
                         classList={{
                           // Fully reactive: open is always dark (important beats the normal
                           // class); only non-open allows the lighter hover background. No JS
@@ -847,7 +847,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                           <div
                             class="px-3 py-2 text-[11px] font-bold uppercase tracking-widest"
                             style={{
-                              color: 'rgba(var(--text-base-rgb),0.35)',
+                              color: 'rgba(var(--text-base-rgb),0.45)',
                               background: 'rgba(var(--text-base-rgb),0.04)',
                               'border-bottom': '1px solid var(--border-dim)',
                             }}
@@ -921,7 +921,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                   <Show when={selectedModel()?.engine_type && localEngineName()}>
                     <span
                       class="inline-flex items-center gap-1 text-[11px] shrink-0"
-                      style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
+                      style={{ color: 'rgba(var(--text-base-rgb),0.6)' }}
                     >
                       <Show
                         when={isStartingLocalModel()}
@@ -1042,7 +1042,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
 
               <button
                 class={'p-1.5 ' + btnIcon}
-                style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                 title={t('chat.attachFile')}
                 onClick={async () => {
                   const selected = await open({ multiple: true });
@@ -1058,7 +1058,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                 }}
                 onMouseLeave={(e) => {
                   e.currentTarget.style.background = 'transparent';
-                  e.currentTarget.style.color = 'rgba(var(--text-base-rgb),0.4)';
+                  e.currentTarget.style.color = 'rgba(var(--text-base-rgb),0.5)';
                 }}
               >
                 <Icon src="/icons/app-logo/paperclip.svg" class="w-5 h-5" />
@@ -1066,7 +1066,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
 
               <button
                 class={'p-1.5 ' + btnIcon}
-                style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                 title={t('chat.uploadImage')}
                 onClick={async () => {
                   const selected = await open({
@@ -1085,7 +1085,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                 }}
                 onMouseLeave={(e) => {
                   e.currentTarget.style.background = 'transparent';
-                  e.currentTarget.style.color = 'rgba(var(--text-base-rgb),0.4)';
+                  e.currentTarget.style.color = 'rgba(var(--text-base-rgb),0.5)';
                 }}
               >
                 <Icon src="/icons/app-logo/image-photo.svg" class="w-5 h-5" />
@@ -1198,7 +1198,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
             </h2>
             <p
               style={{
-                color: 'rgba(var(--text-base-rgb),0.5)',
+                color: 'rgba(var(--text-base-rgb),0.6)',
                 'font-size': '0.875rem',
                 'max-width': '80%',
                 'z-index': '2',

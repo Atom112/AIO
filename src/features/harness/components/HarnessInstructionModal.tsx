@@ -73,7 +73,7 @@ const HarnessInstructionModal: Component<HarnessInstructionModalProps> = (props)
           {t('harness.instruction.title', { name: props.toolName })}
         </div>
         <div
-          class="text-[11px] text-[rgba(var(--text-base-rgb),0.4)] mb-3 truncate"
+          class="text-[11px] text-[rgba(var(--text-base-rgb),0.5)] mb-3 truncate"
           title={data()?.path}
         >
           {props.workspaceName} · {data()?.path.split(/[\\/]/).pop() ?? ''}
@@ -83,11 +83,11 @@ const HarnessInstructionModal: Component<HarnessInstructionModalProps> = (props)
         <Show
           when={data()}
           fallback={
-            <div class="text-xs text-[rgba(var(--text-base-rgb),0.4)]">{t('common.loading')}</div>
+            <div class="text-xs text-[rgba(var(--text-base-rgb),0.5)]">{t('common.loading')}</div>
           }
         >
           <textarea
-            class="w-full rounded-lg bg-[rgba(0,0,0,0.2)] border border-[var(--border-dim)] px-3 py-2 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.25)] outline-none focus:border-pri-50 transition-colors resize-y min-h-[260px] font-mono leading-relaxed"
+            class="w-full rounded-lg bg-[rgba(0,0,0,0.2)] border border-[var(--border-dim)] px-3 py-2 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.35)] outline-none focus:border-pri-50 transition-colors resize-y min-h-[260px] font-mono leading-relaxed"
             placeholder={t('harness.instruction.placeholder')}
             value={content()}
             onInput={(e) => setContent(e.currentTarget.value)}

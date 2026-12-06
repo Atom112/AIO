@@ -35,7 +35,7 @@ const DiffPanel = (props: { tab: DiffPanelTab }) => {
             {(seg) => (
               <span
                 style={
-                  seg.color ? { color: seg.color } : { color: 'rgba(var(--text-base-rgb),0.35)' }
+                  seg.color ? { color: seg.color } : { color: 'rgba(var(--text-base-rgb),0.45)' }
                 }
               >
                 {seg.text}

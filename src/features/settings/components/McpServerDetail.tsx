@@ -380,7 +380,7 @@ const McpServerDetail: Component<Props> = (props) => {
                             style={{
                               background: 'rgba(var(--overlay-rgb),0.06)',
                               border: '1px solid var(--border-dim)',
-                              color: 'rgba(var(--text-base-rgb),0.55)',
+                              color: 'rgba(var(--text-base-rgb),0.65)',
                             }}
                             value={t('mcp.detail.savedToKeychain')}
                             readonly
@@ -510,7 +510,7 @@ const McpServerDetail: Component<Props> = (props) => {
                           style={{
                             background: 'rgba(var(--overlay-rgb),0.06)',
                             border: '1px solid var(--border-dim)',
-                            color: 'rgba(var(--text-base-rgb),0.55)',
+                            color: 'rgba(var(--text-base-rgb),0.65)',
                           }}
                           value={t('mcp.detail.savedToKeychain')}
                           readonly
@@ -600,7 +600,7 @@ const McpServerDetail: Component<Props> = (props) => {
                       <div class="font-mono" style={{ color: 'rgba(var(--text-base-rgb),0.85)' }}>
                         {tool.function.name}
                       </div>
-                      <div style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
+                      <div style={{ color: 'rgba(var(--text-base-rgb),0.6)' }}>
                         {tool.function.description}
                       </div>
                     </div>

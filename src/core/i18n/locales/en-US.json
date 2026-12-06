@@ -597,7 +597,6 @@
   "nav.skills": "Skills",
   "nav.subagentModels": "Subagent settings",
   "nav.usage": "Usage",
-  "project.aioFolderNotice": "AIO creates a .aio/ folder for project-specific Skills and MCP configuration.",
   "project.bindModel": "Select model",
   "project.browse": "Browse...",
   "project.capability.deprecated": "Deprecated",

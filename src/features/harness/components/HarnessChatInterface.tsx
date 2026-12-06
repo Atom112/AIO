@@ -165,7 +165,7 @@ const HarnessChatInterface: Component<HarnessChatInterfaceProps> = (props) => {
         when={hasTopic()}
         fallback={
           <div class="flex-grow flex items-center justify-center min-h-0">
-            <div class="text-center text-xs text-[rgba(var(--text-base-rgb),0.35)] max-w-[420px] leading-5">
+            <div class="text-center text-xs text-[rgba(var(--text-base-rgb),0.45)] max-w-[420px] leading-5">
               {tool() ? t('harness.chat.noTopic') : t('harness.chat.selectTool')}
               <Show when={!tool() || !workspace()}>
                 <div class="mt-2">
@@ -210,7 +210,7 @@ const HarnessChatInterface: Component<HarnessChatInterfaceProps> = (props) => {
                 <Icon name="alert-triangle" size={12} class="shrink-0 mt-[1px]" />
                 <span class="break-all flex-1">{currentHarnessTurnError()}</span>
                 <button
-                  class="shrink-0 text-[rgba(var(--text-base-rgb),0.3)] hover:text-[rgba(var(--text-base-rgb),0.7)] transition-colors cursor-pointer border-none bg-transparent p-0"
+                  class="shrink-0 text-[rgba(var(--text-base-rgb),0.4)] hover:text-[rgba(var(--text-base-rgb),0.7)] transition-colors cursor-pointer border-none bg-transparent p-0"
                   title={t('common.close')}
                   onClick={dismissError}
                 >
@@ -230,7 +230,7 @@ const HarnessChatInterface: Component<HarnessChatInterfaceProps> = (props) => {
               <Show
                 when={run().state !== 'idle'}
                 fallback={
-                  <span class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}>
+                  <span class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}>
                     {stateLabel()}
                   </span>
                 }
@@ -257,7 +257,7 @@ const HarnessChatInterface: Component<HarnessChatInterfaceProps> = (props) => {
                   <span
                     class="text-[11px] whitespace-nowrap"
                     style={{
-                      color: 'rgba(var(--text-base-rgb),0.4)',
+                      color: 'rgba(var(--text-base-rgb),0.5)',
                       'font-family': 'ui-monospace,monospace',
                     }}
                   >

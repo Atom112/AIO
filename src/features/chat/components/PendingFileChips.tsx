@@ -45,7 +45,7 @@ const PendingFileChips: Component<PendingFileChipsProps> = (props) => {
             </Show>
             {file.name}
             <button
-              class="flex items-center bg-none border-none text-[rgba(var(--text-base-rgb),0.5)] cursor-pointer text-lg leading-none ml-2 transition-colors duration-200 hover:text-[var(--color-danger)]"
+              class="flex items-center bg-none border-none text-[rgba(var(--text-base-rgb),0.6)] cursor-pointer text-lg leading-none ml-2 transition-colors duration-200 hover:text-[var(--color-danger)]"
               onClick={() => {
                 const currentIndex = i();
                 const duplicatePending = props

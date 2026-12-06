@@ -148,7 +148,7 @@ export const CollabRoomStrip: Component<TopicProps> = (props) => {
               border: '1px solid var(--border-dim)',
             }}
           >
-            <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
+            <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.6)' }}>
               {t('chat.collab.participants', { count: String(approvedGuests().length) })}
             </div>
             <For each={collabPendingRequests()}>
@@ -252,7 +252,7 @@ export const CollabComposerBanner: Component<
             <Show when={role() === 'controller' || canPrompt()}>
               <span>{t('chat.collab.access.control')}</span>
               <Show when={!canPrompt()}>
-                <span class="text-[rgba(var(--text-base-rgb),0.4)]">
+                <span class="text-[rgba(var(--text-base-rgb),0.5)]">
                   {t('chat.collab.waitingHost')}
                 </span>
               </Show>
@@ -313,7 +313,7 @@ export const CollabComposerBanner: Component<
       {/* Guest: own prompt lifecycle */}
       <Show when={role() === 'controller'}>
         <Show when={collabGuestTurn() === 'pending' || collabGuestTurn() === 'running'}>
-          <div class="mb-2 text-xs text-[rgba(var(--text-base-rgb),0.5)]">
+          <div class="mb-2 text-xs text-[rgba(var(--text-base-rgb),0.6)]">
             {t('chat.collab.waitingHost')}
           </div>
         </Show>

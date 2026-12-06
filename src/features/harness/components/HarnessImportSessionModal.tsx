@@ -87,7 +87,7 @@ const HarnessImportSessionModal: Component<HarnessImportSessionModalProps> = (pr
           <Show
             when={!loading()}
             fallback={
-              <div class="text-xs text-[rgba(var(--text-base-rgb),0.4)] py-4">
+              <div class="text-xs text-[rgba(var(--text-base-rgb),0.5)] py-4">
                 {t('harness.import.loading')}
               </div>
             }
@@ -95,7 +95,7 @@ const HarnessImportSessionModal: Component<HarnessImportSessionModalProps> = (pr
             <Show
               when={supported()}
               fallback={
-                <div class="text-xs text-[rgba(var(--text-base-rgb),0.4)] py-4">
+                <div class="text-xs text-[rgba(var(--text-base-rgb),0.5)] py-4">
                   {t('harness.import.unsupported')}
                 </div>
               }
@@ -103,7 +103,7 @@ const HarnessImportSessionModal: Component<HarnessImportSessionModalProps> = (pr
               <Show
                 when={sessions().length > 0}
                 fallback={
-                  <div class="text-xs text-[rgba(var(--text-base-rgb),0.4)] py-4">
+                  <div class="text-xs text-[rgba(var(--text-base-rgb),0.5)] py-4">
                     {t('harness.import.empty')}
                   </div>
                 }
@@ -120,17 +120,17 @@ const HarnessImportSessionModal: Component<HarnessImportSessionModalProps> = (pr
                         <Icon
                           name="chat"
                           size={13}
-                          class="shrink-0 text-[rgba(var(--text-base-rgb),0.35)]"
+                          class="shrink-0 text-[rgba(var(--text-base-rgb),0.45)]"
                         />
                         <span class="flex-1 min-w-0">
                           <span class="block text-xs text-[rgba(var(--text-base-rgb),0.8)] truncate">
                             {session.title?.trim() || t('harness.import.untitled')}
                           </span>
-                          <span class="block text-[10px] text-[rgba(var(--text-base-rgb),0.3)] truncate font-mono">
+                          <span class="block text-[10px] text-[rgba(var(--text-base-rgb),0.4)] truncate font-mono">
                             {session.sessionId}
                           </span>
                         </span>
-                        <span class="shrink-0 text-[10px] text-[rgba(var(--text-base-rgb),0.3)]">
+                        <span class="shrink-0 text-[10px] text-[rgba(var(--text-base-rgb),0.4)]">
                           <Show when={session.messageCount !== undefined}>
                             {t('harness.import.messageCount', {
                               count: formatNumber(session.messageCount!),
@@ -138,7 +138,7 @@ const HarnessImportSessionModal: Component<HarnessImportSessionModalProps> = (pr
                           </Show>
                         </span>
                         <span
-                          class={`shrink-0 text-[11px] ${session.imported ? 'text-[rgba(var(--text-base-rgb),0.25)]' : 'text-pri'}`}
+                          class={`shrink-0 text-[11px] ${session.imported ? 'text-[rgba(var(--text-base-rgb),0.35)]' : 'text-pri'}`}
                         >
                           {session.imported
                             ? t('harness.import.imported')

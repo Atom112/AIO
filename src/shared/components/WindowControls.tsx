@@ -28,7 +28,7 @@ const WindowControls: Component = () => {
       <div class="h-[34px] flex items-center gap-0.5">
         <button
           class={
-            'w-[28px] h-[28px] text-[rgba(var(--text-base-rgb),0.4)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] ' +
+            'w-[28px] h-[28px] text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] ' +
             btnIcon
           }
           onClick={() => void appWindow.minimize()}
@@ -38,7 +38,7 @@ const WindowControls: Component = () => {
         </button>
         <button
           class={
-            'w-[28px] h-[28px] text-[rgba(var(--text-base-rgb),0.4)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] ' +
+            'w-[28px] h-[28px] text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] ' +
             btnIcon
           }
           onClick={async () => {
@@ -55,7 +55,7 @@ const WindowControls: Component = () => {
         </button>
         <button
           class={
-            'w-[28px] h-[28px] text-[rgba(var(--text-base-rgb),0.4)] hover:text-[var(--on-semantic)] hover:bg-danger ' +
+            'w-[28px] h-[28px] text-[rgba(var(--text-base-rgb),0.5)] hover:text-[var(--on-semantic)] hover:bg-danger ' +
             btnIcon
           }
           onClick={() => void appWindow.close()}

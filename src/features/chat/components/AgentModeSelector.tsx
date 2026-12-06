@@ -160,7 +160,7 @@ const AgentModeSelector: Component = () => {
     <div ref={containerRef} class="relative inline-block">
       <button
         type="button"
-        class="flex items-center gap-1.5 px-2.5 h-8 rounded-md border-none cursor-pointer transition-all duration-200 select-none bg-transparent text-[rgba(var(--text-base-rgb),0.4)] text-xs font-medium hover:bg-[var(--hover-bg)] hover:text-[var(--color-pri)]/60"
+        class="flex items-center gap-1.5 px-2.5 h-8 rounded-md border-none cursor-pointer transition-all duration-200 select-none bg-transparent text-[rgba(var(--text-base-rgb),0.5)] text-xs font-medium hover:bg-[var(--hover-bg)] hover:text-[var(--color-pri)]/60"
         classList={{ 'is-active': currentMode() !== 'off' }}
         style={{
           color:
@@ -200,7 +200,7 @@ const AgentModeSelector: Component = () => {
         <div
           class="px-3 py-2 text-[11px] font-bold uppercase tracking-widest"
           style={{
-            color: 'rgba(var(--text-base-rgb),0.35)',
+            color: 'rgba(var(--text-base-rgb),0.45)',
             background: 'rgba(var(--text-base-rgb),0.04)',
             'border-bottom': '1px solid var(--border-dim)',
           }}

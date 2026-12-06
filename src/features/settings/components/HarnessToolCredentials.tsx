@@ -58,14 +58,14 @@ const HarnessToolCredentials: Component<HarnessToolCredentialsProps> = (props) =
   };
 
   const inputClass =
-    'w-full rounded-lg bg-[rgba(0,0,0,0.2)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.25)] outline-none focus:border-pri-50 transition-colors';
+    'w-full rounded-lg bg-[rgba(0,0,0,0.2)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.35)] outline-none focus:border-pri-50 transition-colors';
 
   return (
     <div>
       <Show
         when={info()}
         fallback={
-          <div class="text-xs text-[rgba(var(--text-base-rgb),0.4)]">{t('common.loading')}</div>
+          <div class="text-xs text-[rgba(var(--text-base-rgb),0.5)]">{t('common.loading')}</div>
         }
       >
         {/* Tool's own auth/config detection */}
@@ -73,7 +73,7 @@ const HarnessToolCredentials: Component<HarnessToolCredentialsProps> = (props) =
           <Icon
             name={info()!.configured ? 'check-circle' : 'x-circle'}
             size={13}
-            class={info()!.configured ? 'text-success' : 'text-[rgba(var(--text-base-rgb),0.35)]'}
+            class={info()!.configured ? 'text-success' : 'text-[rgba(var(--text-base-rgb),0.45)]'}
           />
           <span class="text-[rgba(var(--text-base-rgb),0.7)]">
             {info()!.configured
@@ -115,7 +115,7 @@ const HarnessToolCredentials: Component<HarnessToolCredentialsProps> = (props) =
               </button>
             </Show>
           </div>
-          <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.35)] mb-1">
+          <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.45)] mb-1">
             {t('harness.setup.apiKeyNote')}
           </div>
         </Show>

@@ -808,7 +808,7 @@ const LocalModelMarket: Component = () => {
                   </span>
                 </Show>
               </div>
-              <div class="text-[10px] mt-0.5" style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}>
+              <div class="text-[10px] mt-0.5" style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
                 {m.org}
                 <Show when={m.chineseName}>
                   <span class="ml-1.5">{m.chineseName}</span>
@@ -834,7 +834,7 @@ const LocalModelMarket: Component = () => {
                   </div>
                   <div
                     class="text-right text-[10px]"
-                    style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                    style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                   >
                     {t('provider.localModelMarket.downloadingPct', {
                       file: dlProgress()!.file.split('/').pop() ?? '',
@@ -864,7 +864,7 @@ const LocalModelMarket: Component = () => {
             <Show when={!isDownloading() && defaultGroup()}>
               <span
                 class="text-[10px] font-mono shrink-0 whitespace-nowrap"
-                style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+                style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
                 title={defaultGroup()!
                   .files.map((f) => f.name)
                   .join('\n')}
@@ -961,7 +961,7 @@ const LocalModelMarket: Component = () => {
                     </Show>
                     <span
                       class="text-[10px] shrink-0"
-                      style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+                      style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
                     >
                       {formatSize(g.totalSize)}
                     </span>
@@ -1046,7 +1046,7 @@ const LocalModelMarket: Component = () => {
         <div class="flex items-center gap-3 flex-wrap">
           <span
             class="text-[11px] w-[80px] shrink-0"
-            style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
+            style={{ color: 'rgba(var(--text-base-rgb),0.65)' }}
           >
             {t('provider.localModelMarket.engineLabel')}
           </span>
@@ -1073,7 +1073,7 @@ const LocalModelMarket: Component = () => {
         <div class="flex items-center gap-3 flex-wrap mt-2.5">
           <span
             class="text-[11px] w-[80px] shrink-0"
-            style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
+            style={{ color: 'rgba(var(--text-base-rgb),0.65)' }}
           >
             {t('provider.localModelMarket.sourceLabel')}
           </span>
@@ -1106,13 +1106,13 @@ const LocalModelMarket: Component = () => {
           <div class="flex items-center gap-3 flex-wrap mt-2.5">
             <span
               class="text-[11px] w-[80px] shrink-0"
-              style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
+              style={{ color: 'rgba(var(--text-base-rgb),0.65)' }}
             >
               {t('provider.localModelMarket.tokenLabel')}
             </span>
             <input
               type="password"
-              class="grow min-w-[120px] px-3 py-2 bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs placeholder:text-[rgba(var(--text-base-rgb),0.25)] focus:outline-none focus:border-pri-50 font-mono"
+              class="grow min-w-[120px] px-3 py-2 bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs placeholder:text-[rgba(var(--text-base-rgb),0.35)] focus:outline-none focus:border-pri-50 font-mono"
               value={tokenInput()}
               onInput={(e) => setTokenInput(e.currentTarget.value)}
               placeholder={t('provider.localModelMarket.tokenPlaceholder')}
@@ -1140,12 +1140,12 @@ const LocalModelMarket: Component = () => {
           <div class="text-sm text-[rgb(var(--text-base-rgb))] font-medium">
             {t('provider.localModelMarket.dirLabel')}
           </div>
-          <Icon name="folder" size={18} class="text-[rgba(var(--text-base-rgb),0.25)] shrink-0" />
+          <Icon name="folder" size={18} class="text-[rgba(var(--text-base-rgb),0.35)] shrink-0" />
         </div>
         <div class="flex items-center gap-2">
           <input
             type="text"
-            class="flex-1 min-w-0 px-3 py-2 bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs placeholder:text-[rgba(var(--text-base-rgb),0.25)] focus:outline-none focus:border-pri-50"
+            class="flex-1 min-w-0 px-3 py-2 bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs placeholder:text-[rgba(var(--text-base-rgb),0.35)] focus:outline-none focus:border-pri-50"
             placeholder={installDir()}
             value={dirInput()}
             onInput={(e) => setDirInput(e.currentTarget.value)}
@@ -1180,10 +1180,10 @@ const LocalModelMarket: Component = () => {
           <Icon
             name="search"
             size={13}
-            class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[rgba(var(--text-base-rgb),0.4)] pointer-events-none"
+            class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[rgba(var(--text-base-rgb),0.5)] pointer-events-none"
           />
           <input
-            class="w-[240px] max-w-full bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-md text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.3)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none pl-8 pr-3 py-1.5 text-xs"
+            class="w-[240px] max-w-full bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-md text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.4)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none pl-8 pr-3 py-1.5 text-xs"
             value={query()}
             onInput={(e) => onQueryInput(e.currentTarget.value)}
             placeholder={t('provider.localModelMarket.searchPlaceholder')}
@@ -1229,7 +1229,7 @@ const LocalModelMarket: Component = () => {
           <Show
             when={visibleModels().length > 0}
             fallback={
-              <div class="text-xs text-[rgba(var(--text-base-rgb),0.45)] py-4 text-center">
+              <div class="text-xs text-[rgba(var(--text-base-rgb),0.55)] py-4 text-center">
                 {loading()
                   ? t('provider.localModelMarket.loading')
                   : t('provider.localModelMarket.empty')}
@@ -1245,7 +1245,7 @@ const LocalModelMarket: Component = () => {
         <Show
           when={installed().length > 0}
           fallback={
-            <div class="text-xs text-[rgba(var(--text-base-rgb),0.45)] py-4 text-center">
+            <div class="text-xs text-[rgba(var(--text-base-rgb),0.55)] py-4 text-center">
               {t('provider.localModelMarket.installedEmpty')}
             </div>
           }
@@ -1260,7 +1260,7 @@ const LocalModelMarket: Component = () => {
                   </span>
                   <span
                     class="text-[10px] shrink-0"
-                    style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+                    style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
                   >
                     {formatSize(m.sizeBytes)}
                   </span>

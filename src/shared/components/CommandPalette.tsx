@@ -135,7 +135,7 @@ const CommandPalette: Component = () => {
         groups.push({
           category,
           label: t(CATEGORY_LABELS[category]),
-          color: CATEGORY_COLORS[category] || 'rgba(var(--text-base-rgb),0.4)',
+          color: CATEGORY_COLORS[category] || 'rgba(var(--text-base-rgb),0.5)',
           items: [],
         });
       }
@@ -285,7 +285,7 @@ const CommandPalette: Component = () => {
           {/* Search input */}
           <div class="flex items-center gap-2.5 px-4 py-3.5 border-b border-b-[rgba(var(--border-rgb),0.06)]">
             <svg
-              class="text-[rgba(var(--text-base-rgb),0.25)] shrink-0"
+              class="text-[rgba(var(--text-base-rgb),0.35)] shrink-0"
               width="16"
               height="16"
               viewBox="0 0 24 24"
@@ -316,7 +316,7 @@ const CommandPalette: Component = () => {
             <Show
               when={flatIndex().length > 0}
               fallback={
-                <div class="py-8 px-4 text-center text-[13px] text-[rgba(var(--text-base-rgb),0.25)]">
+                <div class="py-8 px-4 text-center text-[13px] text-[rgba(var(--text-base-rgb),0.35)]">
                   {t('command.palette.empty')}
                 </div>
               }
@@ -349,12 +349,12 @@ const CommandPalette: Component = () => {
                               <span class="text-[13px] font-medium text-[rgba(var(--text-base-rgb),0.85)] leading-[1.3]">
                                 {getCommandDisplayLabel(cmd)}
                               </span>
-                              <span class="text-[11px] text-[rgba(var(--text-base-rgb),0.3)] leading-[1.3] mt-px whitespace-nowrap overflow-hidden text-ellipsis">
+                              <span class="text-[11px] text-[rgba(var(--text-base-rgb),0.4)] leading-[1.3] mt-px whitespace-nowrap overflow-hidden text-ellipsis">
                                 {getCommandDisplayDescription(cmd)}
                               </span>
                             </div>
                             <Show when={keys()}>
-                              <span class="text-[11px] font-medium text-[rgba(var(--text-base-rgb),0.35)] bg-[rgba(var(--overlay-rgb),0.05)] border border-[rgba(var(--border-rgb),0.06)] rounded-[5px] px-[7px] py-0.5 whitespace-nowrap shrink-0 tracking-[0.02em]">
+                              <span class="text-[11px] font-medium text-[rgba(var(--text-base-rgb),0.45)] bg-[rgba(var(--overlay-rgb),0.05)] border border-[rgba(var(--border-rgb),0.06)] rounded-[5px] px-[7px] py-0.5 whitespace-nowrap shrink-0 tracking-[0.02em]">
                                 {formatShortcutForDisplay(keys())}
                               </span>
                             </Show>

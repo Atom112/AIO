@@ -78,7 +78,7 @@ const CollabRoomList: Component = () => {
                 <span class="text-[0.85rem] truncate">
                   {room.title || t('chat.untitledTopic', { time: '' })}
                 </span>
-                <span class="text-[11px] truncate text-[rgba(var(--text-base-rgb),0.4)]">
+                <span class="text-[11px] truncate text-[rgba(var(--text-base-rgb),0.5)]">
                   {`${t('chat.collab.host')}: ${room.hostName} · ${stateLabel(room)}`}
                 </span>
               </div>
@@ -86,7 +86,7 @@ const CollabRoomList: Component = () => {
           )}
         </For>
         <Show when={syncPending()}>
-          <div class="px-3 text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}>
+          <div class="px-3 text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}>
             {t('chat.collab.syncPending')}
           </div>
         </Show>

@@ -276,7 +276,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                       </Show>
                     }
                   >
-                    <div class="flex items-center gap-2 py-1 text-[rgba(var(--text-base-rgb),0.5)] italic text-[14px] select-none">
+                    <div class="flex items-center gap-2 py-1 text-[rgba(var(--text-base-rgb),0.6)] italic text-[14px] select-none">
                       <Icon
                         src="/icons/app-logo/loading.svg"
                         class="w-4 h-4 animate-spin opacity-50"
@@ -313,7 +313,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
               >
                 <div
                   style={{
-                    color: 'rgba(var(--text-base-rgb),0.3)',
+                    color: 'rgba(var(--text-base-rgb),0.4)',
                     'font-family': 'monospace',
                     'font-size': '11px',
                     'margin-left': '4px',
@@ -662,7 +662,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                     class="flex items-center gap-2 px-3 py-1.5"
                     style={{
                       'border-bottom': '1px solid var(--border-dim)',
-                      color: 'rgba(var(--text-base-rgb),0.4)',
+                      color: 'rgba(var(--text-base-rgb),0.5)',
                       'font-size': '14px',
                     }}
                   >
@@ -689,7 +689,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                         {t('agent.diff.title')}
                       </span>
                     </Show>
-                    <span style={{ color: 'rgba(var(--text-base-rgb),0.25)' }}>
+                    <span style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}>
                       {t('agent.diff.files', {
                         count: formatNumber(fileChanges().length),
                       })}

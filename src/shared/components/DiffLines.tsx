@@ -106,7 +106,7 @@ const DiffLines = (props: { diff: string }) => {
               'bg-emerald-500/[0.08]': dl.type === 'add',
               'bg-red-500/[0.08]': dl.type === 'del',
               'text-[rgba(var(--text-base-rgb),0.2)] font-medium': dl.type === 'hdr',
-              'text-[rgba(var(--text-base-rgb),0.4)]': dl.type === 'ctx',
+              'text-[rgba(var(--text-base-rgb),0.5)]': dl.type === 'ctx',
             }}
             style={{
               color: dl.type === 'add' ? addColor : dl.type === 'del' ? delColor : undefined,

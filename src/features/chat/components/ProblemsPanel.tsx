@@ -94,7 +94,7 @@ const ProblemsPanel: Component = () => {
             {/* Close button */}
             <button
               class={
-                'p-1 text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] ' +
+                'p-1 text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] ' +
                 btnIcon
               }
               onClick={() => setProblemsPanelVisible(false)}
@@ -110,7 +110,7 @@ const ProblemsPanel: Component = () => {
           <Show
             when={filteredFiles().length > 0}
             fallback={
-              <div class="flex items-center justify-center py-8 text-[rgba(var(--text-base-rgb),0.5)] text-sm">
+              <div class="flex items-center justify-center py-8 text-[rgba(var(--text-base-rgb),0.6)] text-sm">
                 <Show when={hasDiagnostics()} fallback={`✓ ${t('chat.noProblems')}`}>
                   {t('chat.noMatchingDiagnostics')}
                 </Show>
@@ -128,7 +128,7 @@ const ProblemsPanel: Component = () => {
                   >
                     <Icon name="file" size={14} />
                     <span class="truncate">{file.filePath}</span>
-                    <span class="text-[rgba(var(--text-base-rgb),0.5)] ml-auto">
+                    <span class="text-[rgba(var(--text-base-rgb),0.6)] ml-auto">
                       {file.diagnostics.length}
                     </span>
                   </button>
@@ -159,16 +159,16 @@ const ProblemsPanel: Component = () => {
                                 {diag.message}
                               </span>
                               <div class="flex items-center gap-2 mt-0.5">
-                                <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.5)] font-mono">
+                                <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.6)] font-mono">
                                   Ln {lineNum}, Col {colNum}
                                 </span>
                                 <Show when={diag.source}>
-                                  <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.4)]">
+                                  <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.5)]">
                                     {diag.source}
                                   </span>
                                 </Show>
                                 <Show when={diag.code}>
-                                  <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.4)] font-mono">
+                                  <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.5)] font-mono">
                                     {diag.code}
                                   </span>
                                 </Show>

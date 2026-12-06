@@ -1059,7 +1059,7 @@ const ChatPage: Component = () => {
                         fallback={
                           <Suspense
                             fallback={
-                              <div class="p-4 text-sm text-[rgba(var(--text-base-rgb),0.4)]">
+                              <div class="p-4 text-sm text-[rgba(var(--text-base-rgb),0.5)]">
                                 {t('common.loading')}
                               </div>
                             }
@@ -1139,7 +1139,7 @@ const ChatPage: Component = () => {
             {(providerId) => (
               <Suspense
                 fallback={
-                  <div class="p-4 text-sm text-[rgba(var(--text-base-rgb),0.4)]">
+                  <div class="p-4 text-sm text-[rgba(var(--text-base-rgb),0.5)]">
                     {t('common.loading')}
                   </div>
                 }

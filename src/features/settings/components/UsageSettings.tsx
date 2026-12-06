@@ -121,7 +121,7 @@ const UsageSettings: Component = () => {
         <Show when={loading()}>
           <div
             class="flex items-center justify-center py-16"
-            style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+            style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
           >
             <span class="text-sm font-mono">{t('common.loading')}</span>
           </div>
@@ -209,7 +209,7 @@ const UsageSettings: Component = () => {
                     >
                       <span>{t('usage.selectedModelBreakdown', { date: selectedDate()! })}</span>
                       <button
-                        class={'w-4 h-4 text-[rgba(var(--text-base-rgb),0.4)] ' + btnIcon}
+                        class={'w-4 h-4 text-[rgba(var(--text-base-rgb),0.5)] ' + btnIcon}
                         style={{ 'font-size': '10px', 'line-height': '1' }}
                         onClick={() => {
                           setSelectedDate(null);

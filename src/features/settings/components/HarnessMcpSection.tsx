@@ -120,7 +120,7 @@ const HarnessMcpSection: Component<{ toolId: string }> = (props) => {
   };
 
   const inputClass =
-    'w-full rounded-lg bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.25)] outline-none focus:border-pri-50 transition-colors font-mono';
+    'w-full rounded-lg bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.35)] outline-none focus:border-pri-50 transition-colors font-mono';
 
   return (
     <div
@@ -137,7 +137,7 @@ const HarnessMcpSection: Component<{ toolId: string }> = (props) => {
             <Icon
               name={entry.type === 'http' ? 'globe' : 'terminal'}
               size={13}
-              class="text-[rgba(var(--text-base-rgb),0.3)] shrink-0"
+              class="text-[rgba(var(--text-base-rgb),0.4)] shrink-0"
             />
             <button
               class="flex-1 min-w-0 text-left cursor-pointer border-none bg-transparent p-0"
@@ -146,19 +146,19 @@ const HarnessMcpSection: Component<{ toolId: string }> = (props) => {
               <div class="text-xs text-[rgba(var(--text-base-rgb),0.75)] truncate">
                 {entry.name}
               </div>
-              <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.35)] truncate font-mono">
+              <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.45)] truncate font-mono">
                 {entry.type === 'http'
                   ? entry.url
                   : [entry.command, ...(entry.args ?? [])].join(' ')}
               </div>
             </button>
             <Show when={entry.enabled === false}>
-              <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.25)] shrink-0">
+              <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.35)] shrink-0">
                 {t('harness.mcp.disabled')}
               </span>
             </Show>
             <button
-              class="opacity-0 group-hover:opacity-100 text-[rgba(var(--text-base-rgb),0.3)] hover:text-danger transition-all duration-200 cursor-pointer border-none bg-transparent p-1 shrink-0"
+              class="opacity-0 group-hover:opacity-100 text-[rgba(var(--text-base-rgb),0.4)] hover:text-danger transition-all duration-200 cursor-pointer border-none bg-transparent p-1 shrink-0"
               title={t('common.delete')}
               onClick={() => void remove(entry.name)}
             >
@@ -168,7 +168,7 @@ const HarnessMcpSection: Component<{ toolId: string }> = (props) => {
         )}
       </For>
       <Show when={entries().length === 0}>
-        <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.3)] py-1.5">
+        <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.4)] py-1.5">
           {t('harness.mcp.empty')}
         </div>
       </Show>
@@ -176,7 +176,7 @@ const HarnessMcpSection: Component<{ toolId: string }> = (props) => {
       {/* Create */}
       <div class="flex items-center gap-2 mt-2">
         <input
-          class="flex-1 min-w-[120px] max-w-[240px] rounded-lg bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.25)] outline-none focus:border-pri-50 transition-colors"
+          class="flex-1 min-w-[120px] max-w-[240px] rounded-lg bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.35)] outline-none focus:border-pri-50 transition-colors"
           placeholder={t('harness.mcp.namePlaceholder')}
           value={newName()}
           onInput={(e) => setNewName(e.currentTarget.value)}
@@ -222,7 +222,7 @@ const HarnessMcpSection: Component<{ toolId: string }> = (props) => {
                 class={`px-3 py-1.5 text-xs rounded-md border cursor-pointer transition-all duration-200 ${
                   edit()!.transport === 'stdio'
                     ? 'border-pri-50 text-pri bg-pri-10'
-                    : 'border-[rgba(var(--border-rgb),0.1)] text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgba(var(--text-base-rgb),0.8)]'
+                    : 'border-[rgba(var(--border-rgb),0.1)] text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgba(var(--text-base-rgb),0.8)]'
                 }`}
                 onClick={() => setEdit({ ...edit()!, transport: 'stdio' })}
               >
@@ -232,7 +232,7 @@ const HarnessMcpSection: Component<{ toolId: string }> = (props) => {
                 class={`px-3 py-1.5 text-xs rounded-md border cursor-pointer transition-all duration-200 ${
                   edit()!.transport === 'http'
                     ? 'border-pri-50 text-pri bg-pri-10'
-                    : 'border-[rgba(var(--border-rgb),0.1)] text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgba(var(--text-base-rgb),0.8)]'
+                    : 'border-[rgba(var(--border-rgb),0.1)] text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgba(var(--text-base-rgb),0.8)]'
                 }`}
                 onClick={() => setEdit({ ...edit()!, transport: 'http' })}
               >

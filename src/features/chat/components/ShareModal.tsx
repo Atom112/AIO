@@ -503,7 +503,7 @@ const ShareModal: Component<ShareModalProps> = (props) => {
                 <Match when={tab() === 'screenshot'}>
                   <div class="flex flex-col flex-1 min-h-0">
                     {/* options */}
-                    <div class="flex items-center gap-4 px-6 py-3 shrink-0 text-xs text-[rgba(var(--text-base-rgb),0.5)] flex-wrap">
+                    <div class="flex items-center gap-4 px-6 py-3 shrink-0 text-xs text-[rgba(var(--text-base-rgb),0.6)] flex-wrap">
                       <FilterOptions />
                       <span class="mx-1 text-[rgba(var(--text-base-rgb),0.2)]">|</span>
                       <span>{t('export.format')}</span>
@@ -596,7 +596,7 @@ const ShareModal: Component<ShareModalProps> = (props) => {
                         <div
                           style={{
                             'font-size': '12px',
-                            color: 'rgba(var(--text-base-rgb),0.55)',
+                            color: 'rgba(var(--text-base-rgb),0.65)',
                             'margin-bottom': '16px',
                           }}
                         >
@@ -645,7 +645,7 @@ const ShareModal: Component<ShareModalProps> = (props) => {
                 {/* ======== Markdown Tab ======== */}
                 <Match when={tab() === 'markdown'}>
                   <div class="flex flex-col flex-1 min-h-0">
-                    <div class="flex items-center gap-4 px-6 py-3 shrink-0 text-xs text-[rgba(var(--text-base-rgb),0.5)]">
+                    <div class="flex items-center gap-4 px-6 py-3 shrink-0 text-xs text-[rgba(var(--text-base-rgb),0.6)]">
                       <FilterOptions />
                     </div>
                     <div class="flex-1 min-h-0 px-6 pb-2">
@@ -682,7 +682,7 @@ const ShareModal: Component<ShareModalProps> = (props) => {
                 {/* ======== JSON Tab ======== */}
                 <Match when={tab() === 'json'}>
                   <div class="flex flex-col flex-1 min-h-0">
-                    <div class="flex items-center gap-4 px-6 py-3 shrink-0 text-xs text-[rgba(var(--text-base-rgb),0.5)]">
+                    <div class="flex items-center gap-4 px-6 py-3 shrink-0 text-xs text-[rgba(var(--text-base-rgb),0.6)]">
                       <span>{t('export.exportMode')}</span>
                       <button
                         class={`${btnTabXs} ${jsonMode() === 'full' ? tabActive : tabInactive}`}
@@ -728,7 +728,7 @@ const ShareModal: Component<ShareModalProps> = (props) => {
                 {/* ======== PDF Tab ======== */}
                 <Match when={tab() === 'pdf'}>
                   <div class="flex flex-col flex-1 min-h-0">
-                    <div class="flex items-center gap-4 px-6 py-3 shrink-0 text-xs text-[rgba(var(--text-base-rgb),0.5)]">
+                    <div class="flex items-center gap-4 px-6 py-3 shrink-0 text-xs text-[rgba(var(--text-base-rgb),0.6)]">
                       <FilterOptions />
                     </div>
                     {/* HTML preview */}

@@ -94,7 +94,7 @@ const ModelBreakdown: Component<Props> = (props) => {
               </span>
               <span
                 class="text-xs font-mono shrink-0 w-12 text-right"
-                style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
+                style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
               >
                 {item.pct.toFixed(1)}%
               </span>
@@ -116,13 +116,13 @@ const ModelBreakdown: Component<Props> = (props) => {
             {/* Secondary row: input/output + cost */}
             <div
               class="flex items-center gap-3 mt-1.5 text-[10px] font-mono"
-              style={{ color: 'rgba(var(--text-base-rgb),0.25)' }}
+              style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
             >
               <span class="flex-1" />
               <span>↗ {fmt(item.inputTokens)}</span>
               <span>↘ {fmt(item.outputTokens)}</span>
               <Show when={item.cost > 0}>
-                <span style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}>
+                <span style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
                   ${item.cost.toFixed(2)}
                 </span>
               </Show>

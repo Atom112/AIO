@@ -372,10 +372,10 @@ const McpServerList: Component = () => {
             <Icon
               name="search"
               size={13}
-              class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[rgba(var(--text-base-rgb),0.4)] pointer-events-none"
+              class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[rgba(var(--text-base-rgb),0.5)] pointer-events-none"
             />
             <input
-              class="w-[280px] max-w-full bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.3)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none pl-8 pr-3 py-2 text-sm"
+              class="w-[280px] max-w-full bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.4)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none pl-8 pr-3 py-2 text-sm"
               value={query()}
               onInput={(event) => onQueryInput(event.currentTarget.value)}
               placeholder={t('mcp.search')}
@@ -399,7 +399,7 @@ const McpServerList: Component = () => {
       <Show when={view() === 'market' || notice()}>
         <div
           class="flex items-center gap-3 text-[10px] -mt-2"
-          style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
+          style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
         >
           <Show when={view() === 'market'}>
             <span>{t('mcp.results', { count: formatNumber(resultCount()) })}</span>
@@ -426,7 +426,7 @@ const McpServerList: Component = () => {
         <Show when={loading()}>
           <div
             class="py-16 flex items-center justify-center text-sm"
-            style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+            style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
           >
             {t('mcp.loadingRegistry')}
           </div>
@@ -439,7 +439,7 @@ const McpServerList: Component = () => {
               fallback={
                 <div
                   class="col-span-full py-12 text-center text-sm"
-                  style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                  style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                 >
                   {t('mcp.noMatch')}
                 </div>
@@ -477,7 +477,7 @@ const McpServerList: Component = () => {
                     </div>
                     <p
                       class="text-xs leading-relaxed line-clamp-3 min-h-[3rem]"
-                      style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
+                      style={{ color: 'rgba(var(--text-base-rgb),0.65)' }}
                     >
                       {server.description || t('mcp.noDescription')}
                     </p>
@@ -493,7 +493,7 @@ const McpServerList: Component = () => {
                     <div class="flex items-center justify-between gap-3">
                       <button
                         class="text-[11px] hover:underline"
-                        style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+                        style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
                         disabled={!server.repositoryUrl && !server.websiteUrl}
                         onClick={() => void openSafeUrl(server.repositoryUrl || server.websiteUrl)}
                       >
@@ -532,7 +532,7 @@ const McpServerList: Component = () => {
               fallback={
                 <div
                   class="py-12 text-center text-sm"
-                  style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                  style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                 >
                   {t('mcp.noInstalled')}
                 </div>
@@ -570,7 +570,7 @@ const McpServerList: Component = () => {
                             class="text-[10px] px-1.5 py-0.5 rounded"
                             style={{
                               background: 'rgba(var(--text-base-rgb),0.07)',
-                              color: 'rgba(var(--text-base-rgb),0.55)',
+                              color: 'rgba(var(--text-base-rgb),0.65)',
                             }}
                           >
                             {t('mcp.scopeBadgeProject')}
@@ -579,7 +579,7 @@ const McpServerList: Component = () => {
                       </div>
                       <div
                         class="text-xs truncate mt-1"
-                        style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
+                        style={{ color: 'rgba(var(--text-base-rgb),0.6)' }}
                       >
                         {transportLabel(config.transport)}
                         {status() === 'connected'
@@ -636,7 +636,7 @@ const McpServerList: Component = () => {
               <h3 class="font-semibold">
                 {t('mcp.installTitle', { name: installing()!.displayName })}
               </h3>
-              <p class="text-xs mt-1" style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}>
+              <p class="text-xs mt-1" style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}>
                 {t('mcp.securityNotice')}
               </p>
             </div>

@@ -425,10 +425,10 @@ const SkillList: Component = () => {
             <Icon
               name="search"
               size={13}
-              class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[rgba(var(--text-base-rgb),0.4)] pointer-events-none"
+              class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[rgba(var(--text-base-rgb),0.5)] pointer-events-none"
             />
             <input
-              class="w-[280px] max-w-full bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.3)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none pl-8 pr-3 py-2 text-sm"
+              class="w-[280px] max-w-full bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.4)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none pl-8 pr-3 py-2 text-sm"
               value={query()}
               onInput={(e) => onQueryInput(e.currentTarget.value)}
               placeholder={t('skill.searchPlaceholder')}
@@ -437,7 +437,7 @@ const SkillList: Component = () => {
               <Icon
                 name="spinner"
                 size={13}
-                class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[rgba(var(--text-base-rgb),0.4)] animate-spin pointer-events-none"
+                class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[rgba(var(--text-base-rgb),0.5)] animate-spin pointer-events-none"
               />
             </Show>
           </div>
@@ -459,7 +459,7 @@ const SkillList: Component = () => {
       <Show when={view() === 'market' && (lastRefreshedAt() || refreshResult())}>
         <div
           class="flex items-center gap-3 text-[10px] -mt-2"
-          style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
+          style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
         >
           <Show when={lastRefreshedAt()}>
             <span>{t('skill.updatedAt', { time: lastRefreshedAt()!.toLocaleTimeString() })}</span>
@@ -493,7 +493,7 @@ const SkillList: Component = () => {
         <Show when={loading()}>
           <div
             class="py-16 flex items-center justify-center text-sm"
-            style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+            style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
           >
             {t('skill.loadingMarket')}
           </div>
@@ -506,7 +506,7 @@ const SkillList: Component = () => {
               fallback={
                 <div
                   class="col-span-full py-12 text-center text-sm"
-                  style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                  style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                 >
                   {t('skill.noMatch')}
                 </div>
@@ -541,7 +541,7 @@ const SkillList: Component = () => {
                         </div>
                         <div
                           class="text-[10px]"
-                          style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
+                          style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
                         >
                           {t('skill.installs')}
                         </div>
@@ -549,12 +549,12 @@ const SkillList: Component = () => {
                     </div>
                     <p
                       class="text-xs leading-relaxed line-clamp-3 min-h-[3rem]"
-                      style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
+                      style={{ color: 'rgba(var(--text-base-rgb),0.65)' }}
                     >
                       {skill.description || t('skill.noDescription')}
                     </p>
                     <div class="flex items-center justify-between gap-3">
-                      <span class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}>
+                      <span class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
                         {weekly() > 0
                           ? t('skill.weeklyInstalls', { count: formatInstalls(weekly()) })
                           : t('skill.communityContent')}
@@ -585,7 +585,7 @@ const SkillList: Component = () => {
               fallback={
                 <div
                   class="py-12 text-center text-sm"
-                  style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                  style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                 >
                   {t('skill.noInstalled')}
                 </div>
@@ -611,7 +611,7 @@ const SkillList: Component = () => {
                     </div>
                     <div
                       class="text-xs truncate mt-1"
-                      style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
+                      style={{ color: 'rgba(var(--text-base-rgb),0.6)' }}
                     >
                       {skill.description || skill.content}
                     </div>
@@ -643,7 +643,7 @@ const SkillList: Component = () => {
               fallback={
                 <div
                   class="py-12 text-center text-sm"
-                  style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                  style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                 >
                   {t('skill.scanningNpx')}
                 </div>
@@ -655,7 +655,7 @@ const SkillList: Component = () => {
                   fallback={
                     <div
                       class="py-12 text-center text-sm"
-                      style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                      style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                     >
                       {t('skill.npxEmpty')}
                     </div>
@@ -672,7 +672,7 @@ const SkillList: Component = () => {
                       <div class="flex-1 min-w-0">
                         <div class="flex items-center gap-2">
                           <span class="font-medium truncate text-sm">{item.packageName}</span>
-                          <span class="text-[10px] px-1.5 py-0.5 rounded bg-[rgba(var(--overlay-rgb),0.1)] text-[rgba(var(--text-base-rgb),0.5)]">
+                          <span class="text-[10px] px-1.5 py-0.5 rounded bg-[rgba(var(--overlay-rgb),0.1)] text-[rgba(var(--text-base-rgb),0.6)]">
                             v{item.version}
                           </span>
                           <span class="text-[10px] px-1.5 py-0.5 rounded bg-pri-10 text-pri">
@@ -682,7 +682,7 @@ const SkillList: Component = () => {
                         <Show when={item.description}>
                           <div
                             class="text-xs truncate mt-1"
-                            style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
+                            style={{ color: 'rgba(var(--text-base-rgb),0.6)' }}
                           >
                             {item.description}
                           </div>
@@ -707,7 +707,7 @@ const SkillList: Component = () => {
                             class="text-xs px-2 py-1 rounded"
                             style={{
                               background: 'rgba(var(--text-base-rgb),0.05)',
-                              color: 'rgba(var(--text-base-rgb),0.5)',
+                              color: 'rgba(var(--text-base-rgb),0.6)',
                             }}
                           >
                             {t('skill.imported')}

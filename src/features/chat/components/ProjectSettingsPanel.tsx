@@ -502,7 +502,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
         <div class="w-full max-w-[900px] mx-auto flex flex-col gap-4">
           {/* Model */}
           <div class="flex flex-col gap-1.5">
-            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold">
+            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)] uppercase tracking-[1.5px] font-semibold">
               {t('project.bindModel')}
             </label>
             <div class="flex flex-row h-[240px] rounded-lg overflow-hidden border border-[var(--border-dim)]">
@@ -511,7 +511,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                 <div
                   class="px-3 py-2 text-[11px] font-bold uppercase tracking-widest"
                   style={{
-                    color: 'rgba(var(--text-base-rgb),0.35)',
+                    color: 'rgba(var(--text-base-rgb),0.45)',
                     background: 'rgba(var(--text-base-rgb),0.04)',
                     'border-bottom': '1px solid var(--border-dim)',
                   }}
@@ -527,7 +527,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                       return (
                         <div
                           class="flex flex-row items-center gap-2.5 p-2 text-sm rounded-lg cursor-pointer select-none transition-all"
-                          style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
+                          style={{ color: 'rgba(var(--text-base-rgb),0.6)' }}
                           classList={{
                             '!bg-[rgba(var(--primary-rgb),0.12)] !border-l-[3px] !border-[rgba(var(--primary-rgb),0.2)]':
                               selected(),
@@ -542,7 +542,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                           onMouseLeave={(e) => {
                             if (!selected()) {
                               e.currentTarget.style.background = 'transparent';
-                              e.currentTarget.style.color = 'rgba(var(--text-base-rgb),0.5)';
+                              e.currentTarget.style.color = 'rgba(var(--text-base-rgb),0.6)';
                             }
                           }}
                         >
@@ -614,7 +614,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                       <div>{t('chat.model.noCloud')}</div>
                       <div
                         class="text-[10px] mt-1.5 leading-relaxed"
-                        style={{ color: 'rgba(var(--text-base-rgb),0.25)' }}
+                        style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
                       >
                         {t('chat.model.noCloudGoTo')}{' '}
                         <span
@@ -644,7 +644,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                 <div
                   class="px-3 py-2 text-[11px] font-bold uppercase tracking-widest"
                   style={{
-                    color: 'rgba(var(--text-base-rgb),0.35)',
+                    color: 'rgba(var(--text-base-rgb),0.45)',
                     background: 'rgba(var(--text-base-rgb),0.04)',
                     'border-bottom': '1px solid var(--border-dim)',
                   }}
@@ -658,7 +658,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                       return (
                         <div
                           class="flex flex-row items-center gap-2.5 p-2 text-sm rounded-lg cursor-pointer select-none transition-all"
-                          style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
+                          style={{ color: 'rgba(var(--text-base-rgb),0.6)' }}
                           classList={{
                             '!bg-[rgba(var(--primary-rgb),0.12)] !border-l-[3px] !border-[rgba(var(--primary-rgb),0.2)]':
                               selected(),
@@ -673,7 +673,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                           onMouseLeave={(e) => {
                             if (!selected()) {
                               e.currentTarget.style.background = 'transparent';
-                              e.currentTarget.style.color = 'rgba(var(--text-base-rgb),0.5)';
+                              e.currentTarget.style.color = 'rgba(var(--text-base-rgb),0.6)';
                             }
                           }}
                         >
@@ -716,7 +716,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
 
           {/* Project memory */}
           <div class="flex flex-col gap-1.5">
-            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold">
+            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)] uppercase tracking-[1.5px] font-semibold">
               {t('project.memory.title')}
             </label>
             <div class="flex flex-col gap-2 rounded-lg border border-[var(--border-dim)] p-2.5">
@@ -725,13 +725,13 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                   <div class="text-sm text-[rgb(var(--text-base-rgb))] truncate">
                     {t('project.memory.enabled')}
                   </div>
-                  <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}>
+                  <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
                     {memoryReady()
                       ? t('project.memory.statusReady')
                       : t('project.memory.statusNotReady')}
                   </div>
                   <Show when={memoryStatsText()}>
-                    <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}>
+                    <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}>
                       {memoryStatsText()}
                     </div>
                   </Show>
@@ -752,11 +752,11 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
 
           {/* MCP servers */}
           <div class="flex flex-col gap-1.5">
-            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold">
+            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)] uppercase tracking-[1.5px] font-semibold">
               {t('mcp.title')}
               <span
                 class="ml-2 text-[11px] font-normal"
-                style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
               >
                 {t('project.skillHint')}
               </span>
@@ -774,7 +774,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                         </div>
                         <div
                           class="text-[11px] truncate"
-                          style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                          style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                         >
                           {transportLabel(server.transport)}
                         </div>
@@ -800,7 +800,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
               <Show when={sortedMcpServers().length === 0}>
                 <div
                   class="px-3 py-5 text-center text-xs"
-                  style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
+                  style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
                 >
                   {t('project.mcpEmpty')}
                 </div>
@@ -810,11 +810,11 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
 
           {/* Skills */}
           <div class="flex flex-col gap-1.5">
-            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold">
+            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)] uppercase tracking-[1.5px] font-semibold">
               {t('project.skill')}
               <span
                 class="ml-2 text-[11px] font-normal"
-                style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
               >
                 {t('project.skillHint')}
               </span>
@@ -831,7 +831,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                         </div>
                         <div
                           class="text-[11px] line-clamp-2"
-                          style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                          style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                         >
                           {skill.description || skill.content}
                         </div>
@@ -848,7 +848,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
               <Show when={sortedSkills().length === 0}>
                 <div
                   class="px-3 py-5 text-center text-xs"
-                  style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
+                  style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
                 >
                   {t('project.skillEmpty')}
                 </div>
@@ -859,11 +859,11 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
           {/* Repo-shipped permission rules confirmation (security gate) */}
           <Show when={permStatus()?.hasRules && !permStatus()!.confirmed}>
             <div class="flex flex-col gap-1.5">
-              <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold">
+              <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)] uppercase tracking-[1.5px] font-semibold">
                 {t('project.permissions.title')}
               </label>
               <div class="flex flex-col gap-2 rounded-lg border border-[var(--border-dim)] p-2.5">
-                <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
+                <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.6)' }}>
                   {t('project.permissions.pending', {
                     count: String(permStatus()!.pendingAllowRules.length),
                   })}
@@ -883,7 +883,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                           {rule.commandPrefix ? ` (${rule.commandPrefix})` : ''}
                           {rule.pathPattern ? ` (${rule.pathPattern})` : ''}
                         </span>
-                        <span style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}>
+                        <span style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
                           {t('project.permissions.ruleMeta', {
                             priority: String(rule.priority),
                             modes:
@@ -913,7 +913,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
 
           {/* Graphical trust points for full permission (writes .aio/permissions.json) */}
           <div class="flex flex-col gap-1.5">
-            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold">
+            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)] uppercase tracking-[1.5px] font-semibold">
               {t('project.permissions.trustTitle')}
             </label>
             <div class="flex flex-col gap-2.5 rounded-lg border border-[var(--border-dim)] p-2.5">
@@ -947,7 +947,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                   class="flex flex-col gap-2 rounded-md p-2"
                   style={{ background: 'rgba(var(--text-base-rgb),0.03)' }}
                 >
-                  <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)]">
+                  <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)]">
                     {t('project.permissions.dirPattern')}
                   </label>
                   <div class="relative">
@@ -1075,7 +1075,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                   class="flex flex-col gap-2 rounded-md p-2"
                   style={{ background: 'rgba(var(--text-base-rgb),0.03)' }}
                 >
-                  <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)]">
+                  <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)]">
                     {t('project.permissions.cmdPrefix')}
                   </label>
                   <div class="relative">
@@ -1181,7 +1181,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
               <Show
                 when={trustGroups().length > 0}
                 fallback={
-                  <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}>
+                  <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}>
                     {t('project.permissions.trustEmpty')}
                   </div>
                 }
@@ -1207,7 +1207,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                           </div>
                           <div
                             class="text-[10px]"
-                            style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                            style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                           >
                             {group.kind === 'dir'
                               ? t('project.permissions.dirGroupMeta', {
@@ -1230,7 +1230,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
 
               <Show when={otherRules().length > 0}>
                 <div class="flex flex-col gap-1">
-                  <div class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)]">
+                  <div class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)]">
                     {t('project.permissions.otherRules')}
                   </div>
                   <For each={otherRules()}>
@@ -1244,7 +1244,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                           classList={{
                             'text-success': rule.action === 'allow',
                             'text-danger': rule.action === 'deny',
-                            'text-[rgba(var(--text-base-rgb),0.55)]': rule.action === 'ask',
+                            'text-[rgba(var(--text-base-rgb),0.65)]': rule.action === 'ask',
                           }}
                         >
                           {rule.action}
@@ -1260,7 +1260,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                         </div>
                         <span
                           class="text-[10px] shrink-0"
-                          style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
+                          style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
                         >
                           {modesLabel(rule.modes)}
                         </span>
@@ -1274,7 +1274,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
               </Show>
 
               <Show when={permSaving()}>
-                <div class="text-[10px]" style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}>
+                <div class="text-[10px]" style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
                   {t('common.loading')}
                 </div>
               </Show>

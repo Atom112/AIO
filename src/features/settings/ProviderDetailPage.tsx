@@ -513,7 +513,7 @@ const ProviderDetail: Component<ProviderDetailProps> = (props) => {
       <div class="max-w-5xl mx-auto p-4 sm:p-6">
         <Show when={!catalogReady()}>
           <div class="flex items-center gap-3 mb-5 animate-row-in">
-            <span class="text-xs text-[rgba(var(--text-base-rgb),0.55)] flex items-center gap-1.5">
+            <span class="text-xs text-[rgba(var(--text-base-rgb),0.65)] flex items-center gap-1.5">
               <span class="w-1.5 h-1.5 rounded-full bg-pri animate-pulse" />
               {t('provider.loadingCatalog')}
             </span>
@@ -542,7 +542,7 @@ const ProviderDetail: Component<ProviderDetailProps> = (props) => {
             <h1 class="text-xl font-bold text-[rgb(var(--text-base-rgb))] truncate tracking-tight">
               {userCfg()?.displayName ?? providerMeta()?.name ?? providerId()}
             </h1>
-            <div class="text-xs text-[rgba(var(--text-base-rgb),0.55)] font-mono mt-1 flex items-center gap-2 flex-wrap">
+            <div class="text-xs text-[rgba(var(--text-base-rgb),0.65)] font-mono mt-1 flex items-center gap-2 flex-wrap">
               <Show when={isCustom()}>
                 <span
                   class="inline-flex items-center px-[7px] py-px rounded-full text-[9px] font-semibold tracking-[0.5px] uppercase leading-[1.6]"
@@ -641,7 +641,7 @@ const ProviderDetail: Component<ProviderDetailProps> = (props) => {
               </label>
               <input
                 type="text"
-                class="bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.3)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none w-full px-3 py-2 text-sm"
+                class="bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.4)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none w-full px-3 py-2 text-sm"
                 value={userCfg()?.displayName ?? ''}
                 onInput={(e) => updateField('displayName', e.currentTarget.value)}
               />
@@ -652,7 +652,7 @@ const ProviderDetail: Component<ProviderDetailProps> = (props) => {
               </label>
               <input
                 type="text"
-                class="bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.3)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none w-full px-3 py-2 text-sm font-mono"
+                class="bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.4)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none w-full px-3 py-2 text-sm font-mono"
                 value={userCfg()?.apiUrl ?? ''}
                 placeholder={localEngineDef()?.defaultApiUrl ?? ''}
                 onInput={(e) => updateField('apiUrl', e.currentTarget.value)}
@@ -666,7 +666,7 @@ const ProviderDetail: Component<ProviderDetailProps> = (props) => {
                 <input
                   type="password"
                   placeholder="sk-..."
-                  class="bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.3)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none w-full px-3 py-2 text-sm font-mono"
+                  class="bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.4)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none w-full px-3 py-2 text-sm font-mono"
                   value={userCfg()?.apiKey ?? ''}
                   onInput={(e) => updateField('apiKey', e.currentTarget.value)}
                 />
@@ -683,7 +683,7 @@ const ProviderDetail: Component<ProviderDetailProps> = (props) => {
                 <input
                   type="text"
                   placeholder={t('provider.proxyPlaceholder')}
-                  class="bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.3)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none w-full px-3 py-2 text-sm font-mono"
+                  class="bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.4)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none w-full px-3 py-2 text-sm font-mono"
                   value={userCfg()?.proxyUrl ?? ''}
                   onInput={(e) => updateField('proxyUrl', e.currentTarget.value || undefined)}
                 />
@@ -868,7 +868,7 @@ const ProviderDetail: Component<ProviderDetailProps> = (props) => {
             </Show>
             <span class="flex-1">{testState().msg}</span>
             <Show when={testState().sampleModels && testState().sampleModels!.length > 0}>
-              <span class="text-[rgba(var(--text-base-rgb),0.55)] font-mono">
+              <span class="text-[rgba(var(--text-base-rgb),0.65)] font-mono">
                 ({testState().sampleModels!.slice(0, 3).join(', ')}...)
               </span>
             </Show>
@@ -952,7 +952,7 @@ const ProviderDetail: Component<ProviderDetailProps> = (props) => {
                       <button
                         type="button"
                         class={
-                          'w-5 h-5 text-[rgba(var(--text-base-rgb),0.55)] hover:text-red-400 ' +
+                          'w-5 h-5 text-[rgba(var(--text-base-rgb),0.65)] hover:text-red-400 ' +
                           btnIcon
                         }
                         onClick={() => removeLocalModelFile(modelId)}
@@ -984,7 +984,7 @@ const ProviderDetail: Component<ProviderDetailProps> = (props) => {
                 })}
               </div>
             </div>
-            <div class="text-xs text-[rgba(var(--text-base-rgb),0.55)] italic mb-3 px-1">
+            <div class="text-xs text-[rgba(var(--text-base-rgb),0.65)] italic mb-3 px-1">
               {t('provider.customModelsHint')}
             </div>
             <Show when={(userCfg()?.fetchedModels?.length ?? 0) > 0}>
@@ -1047,7 +1047,7 @@ const ProviderDetail: Component<ProviderDetailProps> = (props) => {
                   <input
                     type="text"
                     placeholder={t('provider.searchModels')}
-                    class="bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.3)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none pl-7 pr-3 py-1 text-xs"
+                    class="bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.4)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none pl-7 pr-3 py-1 text-xs"
                     style={{ width: '180px' }}
                     value={search()}
                     onInput={(e) => setSearch(e.currentTarget.value)}

@@ -29,7 +29,7 @@ const BtwResponseBox: Component<BtwResponseBoxProps> = (props) => {
         class="flex items-center gap-2 px-3 py-2"
         style={{
           'border-bottom': '1px solid var(--border-dim)',
-          color: 'rgba(var(--text-base-rgb),0.5)',
+          color: 'rgba(var(--text-base-rgb),0.6)',
           'font-size': '13px',
         }}
       >
@@ -49,7 +49,7 @@ const BtwResponseBox: Component<BtwResponseBoxProps> = (props) => {
         <button
           onClick={() => props.onDismiss(props.item.id)}
           class={
-            'w-5 h-5 text-[rgba(var(--text-base-rgb),0.4)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] ' +
+            'w-5 h-5 text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] ' +
             btnIcon
           }
           title={t('chat.btw.close')}
@@ -65,12 +65,12 @@ const BtwResponseBox: Component<BtwResponseBoxProps> = (props) => {
             <Show
               when={props.item.loading}
               fallback={
-                <span style={{ color: 'rgba(var(--text-base-rgb),0.3)', 'font-style': 'italic' }}>
+                <span style={{ color: 'rgba(var(--text-base-rgb),0.4)', 'font-style': 'italic' }}>
                   {t('chat.btw.awaitingAnswer')}
                 </span>
               }
             >
-              <span style={{ color: 'rgba(var(--text-base-rgb),0.4)' }} class="animate-pulse">
+              <span style={{ color: 'rgba(var(--text-base-rgb),0.5)' }} class="animate-pulse">
                 {t('chat.btw.thinking')}
               </span>
             </Show>

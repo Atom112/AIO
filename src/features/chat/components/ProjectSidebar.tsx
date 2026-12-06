@@ -59,11 +59,11 @@ interface ProjectSidebarProps {
 
 /** Muted one-line placeholder for an empty topic submenu. */
 const sidebarEmptyHint =
-  'px-2.5 py-2 text-[0.75rem] select-none leading-relaxed text-[rgba(var(--text-base-rgb),0.3)]';
+  'px-2.5 py-2 text-[0.75rem] select-none leading-relaxed text-[rgba(var(--text-base-rgb),0.4)]';
 
 /** Larger section heading used by the topics / projects panes (the shared label stays compact for other sidebars). */
 const sidebarSectionTitle =
-  'flex items-center h-7 px-2.5 text-[0.9rem] font-medium text-[rgba(var(--text-base-rgb),0.5)] select-none';
+  'flex items-center h-7 px-2.5 text-[0.9rem] font-medium text-[rgba(var(--text-base-rgb),0.6)] select-none';
 
 /** Round icon button used for the section "+" actions. */
 const sectionAddButton =
@@ -412,7 +412,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                 <div class="flex-1 h-full [app-region:drag]" />
                 <button
                   type="button"
-                  class="flex items-center justify-center w-8 h-8 rounded-md text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors [app-region:no-drag]"
+                  class="flex items-center justify-center w-8 h-8 rounded-md text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors [app-region:no-drag]"
                   title={t('nav.apps')}
                   onClick={() => navigate('/apps')}
                 >
@@ -420,7 +420,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                 </button>
                 <button
                   type="button"
-                  class="flex items-center justify-center w-8 h-8 rounded-md text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors [app-region:no-drag]"
+                  class="flex items-center justify-center w-8 h-8 rounded-md text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors [app-region:no-drag]"
                   title={t('nav.harness')}
                   onClick={() => navigate('/harness')}
                 >
@@ -518,7 +518,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                           >
                             <button
                               type="button"
-                              class="flex items-center justify-center shrink-0 w-5 h-5 -ml-1 rounded-md border-none bg-transparent cursor-pointer text-[rgba(var(--text-base-rgb),0.4)] hover:text-[rgba(var(--text-base-rgb),0.85)] hover:bg-[var(--hover-bg)] transition-colors duration-150"
+                              class="flex items-center justify-center shrink-0 w-5 h-5 -ml-1 rounded-md border-none bg-transparent cursor-pointer text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgba(var(--text-base-rgb),0.85)] hover:bg-[var(--hover-bg)] transition-colors duration-150"
                               title={
                                 isExpanded()
                                   ? t('project.sidebar.collapseProject')
@@ -639,21 +639,21 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
           </div>
           <div class="flex-1 w-full" />
           <button
-            class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.5)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
+            class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
             onClick={() => navigate('/apps')}
             title={t('nav.apps') as string}
           >
             <Icon src="/icons/app-logo/app-grid.svg" class="w-5 h-5" />
           </button>
           <button
-            class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.5)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
+            class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
             onClick={() => navigate('/harness')}
             title={t('nav.harness') as string}
           >
             <Icon src="/icons/app-logo/terminal.svg" class="w-5 h-5" />
           </button>
           <button
-            class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.5)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
+            class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
             onClick={() => openSettingsTab()}
             title={t('nav.settings') as string}
           >

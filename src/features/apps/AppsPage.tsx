@@ -102,7 +102,7 @@ const AppsPage: Component = () => {
                 </span>
                 <span
                   class="text-[11px] truncate"
-                  style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                  style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                 >
                   {`${app().uiMode} · ${app().id}`}
                 </span>
@@ -181,7 +181,7 @@ const AppsPage: Component = () => {
                     <span
                       class="text-[10px]"
                       classList={{ 'text-danger': !app.enabled }}
-                      style={{ color: app.enabled ? 'rgba(var(--text-base-rgb),0.4)' : undefined }}
+                      style={{ color: app.enabled ? 'rgba(var(--text-base-rgb),0.5)' : undefined }}
                     >
                       {app.enabled ? app.version : t('apps.disabled')}
                     </span>
@@ -251,7 +251,7 @@ const AppsPage: Component = () => {
               <span class="text-xs text-[rgba(var(--text-base-rgb),0.75)] truncate">
                 {appDisplayName(app(), localeSignal())}
               </span>
-              <span class="text-[10px]" style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}>
+              <span class="text-[10px]" style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
                 inline
               </span>
               <button

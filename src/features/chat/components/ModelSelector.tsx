@@ -108,7 +108,7 @@ const ModelSelector: Component = () => {
           <div
             class="px-3 py-2 text-[11px] font-bold uppercase tracking-widest sticky top-0"
             style={{
-              color: 'rgba(var(--text-base-rgb),0.35)',
+              color: 'rgba(var(--text-base-rgb),0.45)',
               background: 'rgba(var(--text-base-rgb),0.04)',
               'border-bottom': '1px solid var(--border-dim)',
             }}
@@ -168,7 +168,7 @@ const ModelSelector: Component = () => {
             <Show when={cloudModels().length === 0}>
               <div
                 class="p-3 text-center text-[12px]"
-                style={{ color: 'rgba(var(--text-base-rgb),0.25)' }}
+                style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
               >
                 {t('chat.model.noCloud')}
               </div>
@@ -179,7 +179,7 @@ const ModelSelector: Component = () => {
           <div
             class="px-3 py-2 text-[11px] font-bold uppercase tracking-widest"
             style={{
-              color: 'rgba(var(--text-base-rgb),0.35)',
+              color: 'rgba(var(--text-base-rgb),0.45)',
               background: 'rgba(var(--text-base-rgb),0.04)',
               'border-top': '1px solid var(--border-dim)',
               'border-bottom': '1px solid var(--border-dim)',
@@ -240,7 +240,7 @@ const ModelSelector: Component = () => {
             <Show when={localModels().length === 0}>
               <div
                 class="p-3 text-center text-[12px]"
-                style={{ color: 'rgba(var(--text-base-rgb),0.25)' }}
+                style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
               >
                 {t('chat.model.noLocal')}
               </div>

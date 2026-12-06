@@ -470,7 +470,7 @@ const ChatTabs: Component = () => {
                   class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] min-w-[120px] max-w-[220px] pl-3 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
                     isTopicActive(tab)
                       ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
-                      : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
+                      : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
                   } ${dragIndex() === index() ? 'opacity-60' : ''}`}
                   title={info().project ? `${info().project} · ${info().title}` : info().title}
                   draggable={true}
@@ -495,7 +495,7 @@ const ChatTabs: Component = () => {
                   <Show when={recentTopicTabs().length > 1}>
                     <button
                       type="button"
-                      class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
+                      class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
                         isTopicActive(tab)
                           ? 'opacity-70 hover:opacity-100'
                           : 'opacity-0 group-hover:opacity-100'
@@ -527,7 +527,7 @@ const ChatTabs: Component = () => {
                   class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] min-w-[120px] max-w-[220px] pl-3 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
                     isSubagentTabActive(tab)
                       ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
-                      : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
+                      : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
                   }`}
                   title={info().project ? `${info().project} · ${info().label}` : info().label}
                   onClick={() => {
@@ -537,7 +537,7 @@ const ChatTabs: Component = () => {
                   <span class="truncate flex-1">{info().label}</span>
                   <button
                     type="button"
-                    class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
+                    class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
                       isSubagentTabActive(tab)
                         ? 'opacity-70 hover:opacity-100'
                         : 'opacity-0 group-hover:opacity-100'
@@ -567,7 +567,7 @@ const ChatTabs: Component = () => {
           } ${
             isSettingsActive()
               ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
-              : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
+              : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
           }`}
           title={t('nav.settings')}
           onClick={() => {
@@ -582,7 +582,7 @@ const ChatTabs: Component = () => {
           <span>{t('nav.settings')}</span>
           <button
             type="button"
-            class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
+            class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
               isSettingsActive()
                 ? 'opacity-70 hover:opacity-100'
                 : 'opacity-0 group-hover:opacity-100'
@@ -605,7 +605,7 @@ const ChatTabs: Component = () => {
           } ${
             isProjectSettingsActive()
               ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
-              : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
+              : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
           }`}
           title={
             projectSettingsInfo()
@@ -627,7 +627,7 @@ const ChatTabs: Component = () => {
           </span>
           <button
             type="button"
-            class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
+            class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
               isProjectSettingsActive()
                 ? 'opacity-70 hover:opacity-100'
                 : 'opacity-0 group-hover:opacity-100'
@@ -652,7 +652,7 @@ const ChatTabs: Component = () => {
           } ${
             isToolSettingsActive()
               ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
-              : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
+              : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
           }`}
           title={
             toolSettingsInfo()
@@ -674,7 +674,7 @@ const ChatTabs: Component = () => {
           </span>
           <button
             type="button"
-            class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
+            class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
               isToolSettingsActive()
                 ? 'opacity-70 hover:opacity-100'
                 : 'opacity-0 group-hover:opacity-100'
@@ -704,7 +704,7 @@ const ChatTabs: Component = () => {
             } ${
               activeProviderSettingsTabId() === tab.providerId
                 ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
-                : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
+                : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
             }`}
             title={`${providerSettingsLabel(tab.providerId)}-${t('nav.settings')}`}
             onClick={() => {
@@ -720,7 +720,7 @@ const ChatTabs: Component = () => {
             </span>
             <button
               type="button"
-              class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
+              class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
                 activeProviderSettingsTabId() === tab.providerId
                   ? 'opacity-70 hover:opacity-100'
                   : 'opacity-0 group-hover:opacity-100'

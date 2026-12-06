@@ -113,7 +113,7 @@ const TopicBreadcrumb: Component<TopicBreadcrumbProps> = (props) => {
                     role="presentation"
                     aria-hidden="true"
                     class="shrink-0"
-                    style={{ color: 'rgba(var(--text-base-rgb),0.28)' }}
+                    style={{ color: 'rgba(var(--text-base-rgb),0.38)' }}
                   >
                     <Icon name="chevron-right" size={12} />
                   </li>

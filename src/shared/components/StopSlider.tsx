@@ -128,7 +128,7 @@ const StopSlider: Component<StopSliderProps> = (props) => {
               class="absolute top-0 -translate-x-1/2 whitespace-nowrap rounded px-1 py-0.5 text-[11px] leading-none cursor-pointer border-none bg-transparent transition-colors duration-150"
               classList={{
                 'font-semibold text-[rgba(var(--text-base-rgb),0.85)]': stop.value === props.value,
-                'text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgba(var(--text-base-rgb),0.75)]':
+                'text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgba(var(--text-base-rgb),0.75)]':
                   stop.value !== props.value,
               }}
               style={{ left: `${pos(i())}%` }}

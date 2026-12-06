@@ -128,7 +128,7 @@ const SlashHighlightedTextarea: Component<SlashHighlightedTextareaProps> = (prop
           textarea = el;
           props.textareaRef?.(el);
         }}
-        class={`relative z-10 bg-transparent border-none placeholder:text-[rgba(var(--text-base-rgb),0.25)] font-inherit text-base leading-relaxed min-h-[40px] max-h-[20vh] outline-none overflow-y-hidden px-[5px] pb-[5px] resize-none w-full focus:overflow-y-auto ${props.class ?? ''}`}
+        class={`relative z-10 bg-transparent border-none placeholder:text-[rgba(var(--text-base-rgb),0.35)] font-inherit text-base leading-relaxed min-h-[40px] max-h-[20vh] outline-none overflow-y-hidden px-[5px] pb-[5px] resize-none w-full focus:overflow-y-auto ${props.class ?? ''}`}
         classList={{
           'text-transparent': !composing(),
           'text-[rgb(var(--text-base-rgb))]': composing(),

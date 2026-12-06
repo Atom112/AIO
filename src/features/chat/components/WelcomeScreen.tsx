@@ -59,7 +59,7 @@ const WelcomeScreen: Component<WelcomeScreenProps> = (props) => {
         >
           {t('chat.welcome.title')}
         </h1>
-        <p class="text-sm" style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}>
+        <p class="text-sm" style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}>
           {t('chat.welcome.subtitle')}
         </p>
       </div>

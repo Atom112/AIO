@@ -235,7 +235,7 @@ const Layout: Component<ParentProps> = (props) => {
         <Show when={isAuxRoute()}>
           <div class="h-10 shrink-0 flex items-center gap-1 px-3 [app-region:drag]">
             <button
-              class="w-8 h-8 flex items-center justify-center rounded-md text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] [app-region:no-drag]"
+              class="w-8 h-8 flex items-center justify-center rounded-md text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] [app-region:no-drag]"
               title={t('nav.chat')}
               onClick={() => {
                 setSettingsTabActive(false);
@@ -245,7 +245,7 @@ const Layout: Component<ParentProps> = (props) => {
               <Icon name="chat" size={16} />
             </button>
             <button
-              class="w-8 h-8 flex items-center justify-center rounded-md text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] [app-region:no-drag]"
+              class="w-8 h-8 flex items-center justify-center rounded-md text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] [app-region:no-drag]"
               title={t('nav.settings')}
               onClick={() => {
                 navigate('/chat');

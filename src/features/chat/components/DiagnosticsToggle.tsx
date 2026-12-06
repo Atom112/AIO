@@ -23,7 +23,7 @@ const DiagnosticsToggle: Component = () => {
     <Show when={hasDiagnostics()}>
       <button
         class={'relative p-1.5 ' + btnIcon}
-        style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+        style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
         title={t('chat.diagnostics', {
           errors: formatNumber(totalErrors()),
           warnings: formatNumber(totalWarnings()),
@@ -35,7 +35,7 @@ const DiagnosticsToggle: Component = () => {
         }}
         onMouseLeave={(e) => {
           e.currentTarget.style.background = 'transparent';
-          e.currentTarget.style.color = 'rgba(var(--text-base-rgb),0.4)';
+          e.currentTarget.style.color = 'rgba(var(--text-base-rgb),0.5)';
         }}
       >
         <Icon name="clipboard" size={14} />

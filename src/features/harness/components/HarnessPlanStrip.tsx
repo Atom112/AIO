@@ -22,8 +22,8 @@ const HarnessPlanStrip: Component = () => {
       : status === 'in_progress'
         ? 'rgba(var(--primary-rgb),0.9)'
         : status === 'cancelled'
-          ? 'rgba(var(--text-base-rgb),0.3)'
-          : 'rgba(var(--text-base-rgb),0.35)';
+          ? 'rgba(var(--text-base-rgb),0.4)'
+          : 'rgba(var(--text-base-rgb),0.45)';
 
   return (
     <Show when={entries() && entries()!.length > 0}>
@@ -56,7 +56,7 @@ const HarnessPlanStrip: Component = () => {
             size={11}
             class="shrink-0 ml-auto transition-transform duration-200"
             classList={{ '-rotate-90': collapsed() }}
-            style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+            style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
           />
         </button>
 

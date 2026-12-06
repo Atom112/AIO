@@ -81,7 +81,7 @@ const DiffView = (props: DiffViewProps) => {
                       style={
                         seg.color
                           ? { color: seg.color }
-                          : { color: 'rgba(var(--text-base-rgb),0.35)' }
+                          : { color: 'rgba(var(--text-base-rgb),0.45)' }
                       }
                     >
                       {seg.text}
@@ -91,7 +91,7 @@ const DiffView = (props: DiffViewProps) => {
               </span>
               <Show when={!props.allReverted}>
                 <span
-                  class="flex items-center justify-center w-5 h-5 rounded hover:bg-[var(--hover-bg)] shrink-0 text-[rgba(var(--text-base-rgb),0.25)] hover:text-red-400 transition-colors cursor-pointer"
+                  class="flex items-center justify-center w-5 h-5 rounded hover:bg-[var(--hover-bg)] shrink-0 text-[rgba(var(--text-base-rgb),0.35)] hover:text-red-400 transition-colors cursor-pointer"
                   title={t('diff.revert')}
                   onClick={(e) => {
                     e.stopPropagation();

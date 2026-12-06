@@ -258,7 +258,7 @@ const FileMentionMenu: Component<FileMentionMenuProps> = (props) => {
         }}
       >
         <Show when={loading()}>
-          <div class="px-2.5 py-[7px] text-[11px] text-[rgba(var(--text-base-rgb),0.35)]">
+          <div class="px-2.5 py-[7px] text-[11px] text-[rgba(var(--text-base-rgb),0.45)]">
             {t('chat.fileMention.loading')}
           </div>
         </Show>
@@ -268,7 +268,7 @@ const FileMentionMenu: Component<FileMentionMenuProps> = (props) => {
           </div>
         </Show>
         <Show when={!loading() && !loadFailed() && matchedFiles().length === 0}>
-          <div class="px-2.5 py-[7px] text-[11px] text-[rgba(var(--text-base-rgb),0.35)]">
+          <div class="px-2.5 py-[7px] text-[11px] text-[rgba(var(--text-base-rgb),0.45)]">
             {t('chat.fileMention.noResults')}
           </div>
         </Show>
@@ -289,7 +289,7 @@ const FileMentionMenu: Component<FileMentionMenuProps> = (props) => {
                   {mentionBasename(path)}
                 </span>
                 <Show when={dir}>
-                  <span class="text-[11px] text-[rgba(var(--text-base-rgb),0.3)] whitespace-nowrap overflow-hidden text-ellipsis min-w-0">
+                  <span class="text-[11px] text-[rgba(var(--text-base-rgb),0.4)] whitespace-nowrap overflow-hidden text-ellipsis min-w-0">
                     {dir}
                   </span>
                 </Show>

@@ -66,12 +66,14 @@ const MODES: ModeOption[] = [
   },
 ];
 
+// Mode accent colors follow theme-aware CSS vars (index.css): light mode carries
+// text-tuned dark values, dark mode brighter hues — both readable on their bg.
 const MODE_COLORS: Record<string, string> = {
-  off: 'rgba(var(--primary-rgb),0.4)',
-  normal: 'rgba(124,217,160,0.7)',
-  auto: 'rgba(224,192,96,0.7)',
-  danger: 'rgba(224,96,96,0.8)',
-  plan: 'rgba(160,124,217,0.7)',
+  off: 'var(--accent-mode-off)',
+  normal: 'var(--accent-mode-normal)',
+  auto: 'var(--accent-mode-auto)',
+  danger: 'var(--accent-mode-danger)',
+  plan: 'var(--accent-mode-plan)',
 };
 
 /** Per-mode risk-dialog copy keys (auto and danger each have their own warning). */
@@ -273,12 +275,19 @@ const AgentModeSelector: Component = () => {
                 <Icon
                   name="alert-triangle"
                   size={24}
-                  style={{ color: pendingMode() === 'danger' ? 'rgba(224,96,96,0.9)' : undefined }}
+                  style={{
+                    color:
+                      pendingMode() === 'danger'
+                        ? 'var(--accent-mode-danger)'
+                        : 'var(--accent-mode-auto)',
+                  }}
                 />
                 <h2
                   style={{
                     color:
-                      pendingMode() === 'danger' ? 'rgba(224,96,96,0.95)' : 'rgba(224,192,96,0.9)',
+                      pendingMode() === 'danger'
+                        ? 'var(--accent-mode-danger)'
+                        : 'var(--accent-mode-auto)',
                     'font-size': '1.1rem',
                     'font-weight': '600',
                     margin: '0',
@@ -320,13 +329,17 @@ const AgentModeSelector: Component = () => {
                   class="px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 cursor-pointer border-solid"
                   style={{
                     background:
-                      pendingMode() === 'danger' ? 'rgba(224,96,96,0.1)' : 'rgba(224,192,96,0.1)',
+                      pendingMode() === 'danger'
+                        ? 'color-mix(in srgb, var(--accent-mode-danger) 10%, transparent)'
+                        : 'color-mix(in srgb, var(--accent-mode-auto) 10%, transparent)',
                     color:
-                      pendingMode() === 'danger' ? 'rgba(224,96,96,0.95)' : 'rgba(224,192,96,0.95)',
+                      pendingMode() === 'danger'
+                        ? 'var(--accent-mode-danger)'
+                        : 'var(--accent-mode-auto)',
                     border:
                       pendingMode() === 'danger'
-                        ? '1.5px solid rgba(224,96,96,0.5)'
-                        : '1.5px solid rgba(224,192,96,0.5)',
+                        ? '1.5px solid color-mix(in srgb, var(--accent-mode-danger) 50%, transparent)'
+                        : '1.5px solid color-mix(in srgb, var(--accent-mode-auto) 50%, transparent)',
                   }}
                   onClick={async () => {
                     if (pendingMode() === 'danger') {

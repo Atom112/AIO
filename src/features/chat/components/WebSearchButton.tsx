@@ -16,7 +16,8 @@ const WebSearchButton: Component = () => {
     persistWebSearch(!webSearchEnabled());
   };
 
-  const color = () => (isActive() ? 'var(--primary-color)' : 'rgba(var(--text-base-rgb),0.5)');
+  const color = () =>
+    isActive() ? 'var(--accent-websearch-on)' : 'rgba(var(--text-base-rgb),0.5)';
 
   return (
     <button

@@ -31,10 +31,20 @@
   /* ── Warning color ── */
   --color-warn: #facc15;
 
-  /* ── Reasoning-intensity level accents (chat input slider) ── */
-  --color-reasoning-low: #6fd3a0;
-  --color-reasoning-medium: #e8b26a;
-  --color-reasoning-high: #b48ce8;
+  /* ── Reasoning-intensity level accents (chat input slider; light-mode values
+       are darkened for text legibility on light bg — dark keeps bright hues) ── */
+  --color-reasoning-low: #1f8a55;
+  --color-reasoning-medium: #9a6b1f;
+  --color-reasoning-high: #7d55c4;
+
+  /* ── Composer control accents (agent-mode risk ladder / reasoning / web search).
+       Light-mode values are tuned for text-on-light contrast; dark values below. ── */
+  --accent-mode-off: rgba(var(--primary-rgb), 0.65);
+  --accent-mode-normal: #1f8a55;
+  --accent-mode-auto: #9a6b1f;
+  --accent-mode-danger: #c4383f;
+  --accent-mode-plan: #7d55c4;
+  --accent-websearch-on: var(--primary-color);
 
   /* ── Shadows ── */
   --shadow-theme-inner: inset 0 0 20px rgba(0, 0, 0, 0.3);
@@ -160,6 +170,17 @@
   --on-primary: #1e1e2e;
   /* Light green reads fine on dark; light mode needs a darker green for text (see :root below). */
   --color-success: #50dc64;
+  /* Dark-theme reasoning accents: keep the bright hues (light mode darkens them above). */
+  --color-reasoning-low: #6fd3a0;
+  --color-reasoning-medium: #e8b26a;
+  --color-reasoning-high: #b48ce8;
+  /* Dark-theme composer control accents: brighter than the light-mode text-tuned values. */
+  --accent-mode-off: rgba(var(--primary-rgb), 0.85);
+  --accent-mode-normal: #7cd9a0;
+  --accent-mode-auto: #e0c060;
+  --accent-mode-danger: #e06060;
+  --accent-mode-plan: #a07cd9;
+  --accent-websearch-on: var(--primary-color);
   --on-semantic: #ffffff;
 
   --acrylic-bg: rgba(var(--surface-bg), 0.85);

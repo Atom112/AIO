@@ -184,9 +184,10 @@ const AgentModeSelector: Component = () => {
         <span class="leading-none">{t(activeOption().labelKey)}</span>
       </button>
 
-      {/* Dropdown panel */}
+      {/* Dropdown panel — shadcn dropdown-menu styling: plain-medium label,
+          DropdownMenuItem geometry (px-2 py-1.5 rounded-sm), pure-CSS hover. */}
       <div
-        class="menu-surface absolute bottom-full left-0 mb-2 z-[41] w-[190px] rounded-xl overflow-hidden transition-all duration-150 ease-out origin-bottom"
+        class="menu-surface absolute bottom-full left-0 mb-2 z-[41] w-[210px] rounded-xl overflow-hidden transition-all duration-150 ease-out origin-bottom"
         style={{
           background: 'var(--popup-bg)',
           border: '1px solid var(--border-dim)',
@@ -200,21 +201,17 @@ const AgentModeSelector: Component = () => {
         onClick={(e) => e.stopPropagation()}
       >
         <div
-          class="px-3 py-2 text-[11px] font-bold uppercase tracking-widest"
-          style={{
-            color: 'rgba(var(--text-base-rgb),0.45)',
-            background: 'rgba(var(--text-base-rgb),0.04)',
-            'border-bottom': '1px solid var(--border-dim)',
-          }}
+          class="px-2 py-1.5 text-[13px] font-medium"
+          style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
         >
           {t('agent.mode.title')}
         </div>
-        <div class="py-1">
+        <div class="px-1 pb-1">
           <For each={MODES}>
             {(opt) => (
               <button
                 type="button"
-                class="w-full flex items-center gap-2.5 px-3 py-2 text-left transition-colors cursor-pointer border-none hover:bg-[var(--hover-bg)]"
+                class="w-full flex items-center gap-2 px-2 py-1.5 rounded-sm text-left transition-colors cursor-pointer border-none hover:bg-[var(--hover-bg)]"
                 style={{ color: 'rgba(var(--text-base-rgb),0.75)' }}
                 classList={{ '!bg-[rgba(var(--primary-rgb),0.12)]': currentMode() === opt.value }}
                 onClick={() => choose(opt.value)}
@@ -225,13 +222,13 @@ const AgentModeSelector: Component = () => {
                   class="shrink-0"
                   style={{ color: MODE_COLORS[opt.value] }}
                 />
-                <div class="flex-1 min-w-0 text-sm font-medium">{t(opt.labelKey)}</div>
+                <div class="flex-1 min-w-0 text-[13px] font-medium truncate">{t(opt.labelKey)}</div>
                 <Show when={currentMode() === opt.value}>
                   <Icon
                     name="check"
                     size={13}
                     class="shrink-0"
-                    style={{ color: 'rgba(var(--primary-rgb),0.8)' }}
+                    style={{ color: 'rgba(var(--primary-rgb),0.9)' }}
                   />
                 </Show>
               </button>

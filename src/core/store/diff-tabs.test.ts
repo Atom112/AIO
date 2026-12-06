@@ -3,7 +3,14 @@ import { beforeEach, describe, expect, it } from 'vitest';
 // File-diff tabs of the chat tab strip: opening dedupes by file, closing the
 // active tab falls back to a neighbouring file and finally to the chat view —
 // the rules that decide which diff (or the chat) the main tab surface shows.
-import { activeDiffTabId, closeDiffTab, diffTabs, openDiffTab, resetDiffTabs } from './diff-tabs';
+import {
+  activeDiffTabId,
+  closeDiffTab,
+  diffTabs,
+  markDiffTabReverted,
+  openDiffTab,
+  resetDiffTabs,
+} from './diff-tabs';
 
 const change = (filePath: string, diff = '@@ -1 +1 @@') => ({
   filePath,
@@ -48,6 +55,17 @@ describe('diff tabs', () => {
     closeDiffTab(c.id);
     expect(activeDiffTabId()).toBeNull();
     expect(diffTabs()).toEqual([]);
+  });
+
+  it('撤销成功后标记标签为已撤销，内容仍保留', () => {
+    openDiffTab(change('a.ts'));
+    openDiffTab(change('b.ts'));
+    const [a, b] = diffTabs();
+    markDiffTabReverted(a.id);
+    expect(diffTabs()[0].allReverted).toBe(true);
+    expect(diffTabs()[0].diff).toBe(a.diff);
+    expect(diffTabs()[1].allReverted).toBe(false);
+    expect(activeDiffTabId()).toBe(b.id);
   });
 
   it('关闭非激活标签不改变当前选择', () => {

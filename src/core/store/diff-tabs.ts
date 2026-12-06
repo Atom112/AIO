@@ -87,6 +87,17 @@ export const closeDiffTab = (id: string): void => {
   }
 };
 
+/**
+ * Mark a diff tab as reverted after a successful per-file revert: the diff stays
+ * viewable but dimmed and the revert action disappears.
+ * @param id tab id to mark
+ */
+export const markDiffTabReverted = (id: string): void => {
+  setDiffTabs((prev) =>
+    prev.map((tab) => (tab.id === id && !tab.allReverted ? { ...tab, allReverted: true } : tab)),
+  );
+};
+
 /** Drop every diff tab (topic/assistant switch); the main view falls back to chat. */
 export const resetDiffTabs = (): void => {
   setDiffTabs([]);

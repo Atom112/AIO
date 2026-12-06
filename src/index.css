@@ -758,7 +758,7 @@ body {
     --cb-punctuation: var(--code-light-punctuation);
     --cb-tag: var(--code-light-tag);
     background: var(--cb-bg);
-    border: 1px solid color-mix(in srgb, var(--cb-fg) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--cb-fg) 22%, transparent);
     color: var(--cb-fg);
   }
 
@@ -780,7 +780,7 @@ body {
 
   .code-block-header {
     background: color-mix(in srgb, var(--cb-fg) 4%, var(--cb-bg));
-    border-bottom: 1px solid color-mix(in srgb, var(--cb-fg) 10%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--cb-fg) 22%, transparent);
     color: color-mix(in srgb, var(--cb-fg) 55%, transparent);
   }
 

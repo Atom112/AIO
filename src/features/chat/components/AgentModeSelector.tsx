@@ -214,17 +214,10 @@ const AgentModeSelector: Component = () => {
             {(opt) => (
               <button
                 type="button"
-                class="w-full flex items-center gap-2.5 px-3 py-2 text-left transition-colors cursor-pointer border-none"
+                class="w-full flex items-center gap-2.5 px-3 py-2 text-left transition-colors cursor-pointer border-none hover:bg-[var(--hover-bg)]"
                 style={{ color: 'rgba(var(--text-base-rgb),0.75)' }}
                 classList={{ '!bg-[rgba(var(--primary-rgb),0.12)]': currentMode() === opt.value }}
                 onClick={() => choose(opt.value)}
-                onMouseEnter={(e) => {
-                  if (currentMode() !== opt.value)
-                    e.currentTarget.style.background = 'var(--hover-bg)';
-                }}
-                onMouseLeave={(e) => {
-                  if (currentMode() !== opt.value) e.currentTarget.style.background = 'transparent';
-                }}
               >
                 <Icon
                   name={opt.icon}

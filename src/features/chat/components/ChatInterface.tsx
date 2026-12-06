@@ -845,24 +845,20 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                           onClick={(e) => e.stopPropagation()}
                         >
                           <div
-                            class="px-3 py-2 text-[11px] font-bold uppercase tracking-widest"
-                            style={{
-                              color: 'rgba(var(--text-base-rgb),0.45)',
-                              background: 'rgba(var(--text-base-rgb),0.04)',
-                              'border-bottom': '1px solid var(--border-dim)',
-                            }}
+                            class="px-2 py-1.5 text-[13px] font-medium"
+                            style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
                           >
                             {t('chat.switchBranch')}
                           </div>
-                          <div class="py-1 max-h-[200px] overflow-y-auto">
+                          <div class="px-1 pb-1 max-h-[200px] overflow-y-auto">
                             <For each={gitBranches()}>
                               {(branch) => (
                                 <button
                                   type="button"
-                                  class="w-full flex items-center gap-2 px-3 py-2 text-left transition-colors cursor-pointer border-none text-[13px]"
+                                  class="w-full flex items-center gap-2 px-2 py-1.5 rounded-sm text-left transition-colors cursor-pointer border-none text-[13px] hover:bg-[var(--hover-bg)]"
                                   style={{ color: 'rgba(var(--text-base-rgb),0.75)' }}
                                   classList={{
-                                    '!bg-[rgba(var(--surface-bg),0.5)]': branch === gitBranch(),
+                                    '!bg-[rgba(var(--primary-rgb),0.12)]': branch === gitBranch(),
                                   }}
                                   onClick={async () => {
                                     if (branch === gitBranch()) {
@@ -878,15 +874,6 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                                       setTimeout(() => setBranchToast(null), 3000);
                                     }
                                   }}
-                                  onMouseEnter={(e) => {
-                                    if (branch !== gitBranch())
-                                      e.currentTarget.style.background =
-                                        'rgba(var(--text-base-rgb),0.05)';
-                                  }}
-                                  onMouseLeave={(e) => {
-                                    if (branch !== gitBranch())
-                                      e.currentTarget.style.background = 'transparent';
-                                  }}
                                 >
                                   <span class="flex-1 truncate">{branch}</span>
                                   <Show when={branch === gitBranch()}>
@@ -894,7 +881,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                                       name="check"
                                       size={13}
                                       class="shrink-0"
-                                      style={{ color: 'rgba(var(--text-base-rgb),0.7)' }}
+                                      style={{ color: 'rgba(var(--primary-rgb),0.9)' }}
                                     />
                                   </Show>
                                 </button>

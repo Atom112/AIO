@@ -222,10 +222,14 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
 
   return (
     <div class="flex flex-col flex-grow items-stretch rounded-[12px] box-border overflow-hidden p-[15px] pb-5 relative h-full">
-      {/* Header: breadcrumb (project > topic > branch > subagent) + profile/status */}
+      {/* Header — same card surface as the main topic's status bar
+          (rounded-2xl, surface-bg tint, border) instead of a bare border-b strip. */}
       <div
-        class="flex items-center gap-2 px-3 h-10 shrink-0 border-b"
-        style={{ 'border-color': 'var(--border-dim)' }}
+        class="flex items-center gap-2 px-3 h-10 shrink-0 rounded-2xl text-xs"
+        style={{
+          background: 'rgba(var(--surface-bg), 0.5)',
+          border: '1px solid rgba(var(--border-rgb), 0.15)',
+        }}
       >
         <TopicBreadcrumb topic={props.topic} class="flex-1" />
 
@@ -288,7 +292,7 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
           past the fold) narrows the box and reflows every line. */}
       <div
         ref={bodyRef}
-        class="flex-1 overflow-y-auto min-h-0 [scrollbar-gutter:stable]"
+        class="flex-1 overflow-y-auto min-h-0 mt-3 [scrollbar-gutter:stable]"
         onScroll={handleScroll}
         onWheel={handleWheel}
       >

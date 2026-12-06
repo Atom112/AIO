@@ -124,6 +124,13 @@ const ChatTabs: Component = () => {
   /** Activate a subagent tab: switch the topic context to the tab's own topic, then show it. */
   const openSubagentTab = async (tab: SubagentViewTab) => {
     if (location.pathname !== '/chat') navigate('/chat');
+    // The chat page renders settings tabs with priority over the chat column;
+    // activating a subagent tab must clear them (switchToTopic does this too,
+    // but the same-topic case skips it, e.g. returning from a settings tab).
+    setSettingsTabActive(false);
+    setProjectSettingsTabActive(false);
+    setToolSettingsTabActive(false);
+    setActiveProviderSettingsTabId(null);
     if (currentAssistantId() !== tab.assistantId || currentTopicId() !== tab.topicId) {
       await switchToTopic(tab.assistantId, tab.projectId ?? null, tab.topicId);
     }

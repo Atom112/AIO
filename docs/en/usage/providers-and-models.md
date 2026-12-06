@@ -73,9 +73,9 @@ The settings interface currently provides llama.cpp:
 
 Model files can be selected by the user (they are not copied to the application data directory; after deleting or moving the original file, the path must be re-selected), or downloaded in one click from the built-in model market (see the next section).
 
-## Local Model Market
+## Local model management
 
-The settings page ships a standalone "Local Model Market" sub-page (with a llama.cpp / Ollama engine selector) embedding GGUF model search and download, so local models can be fetched without opening a browser:
+The settings page ships a standalone "Local model management" sub-page (with a llama.cpp / Ollama engine selector) embedding GGUF model search and download, so local models can be fetched without opening a browser:
 
 - **Two-source discovery**: GGUF models from HuggingFace and ModelScope are merged in Auto mode and ranked by download counts (following the sites' own default rankings); search is the primary entry point, querying live. The list switches with the download-source selection (ModelScope / HuggingFace show that platform's models only), each source keeps an independent 6-hour list cache, and the refresh button refreshes both platforms' lists and caches at once.
 - **Parameter-size segments**: the list is classified by parameter count (≤1B / 1-3B / 3-7B / 7-14B / 14-32B / 32B+) for hardware-oriented filtering.

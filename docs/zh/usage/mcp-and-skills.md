@@ -163,7 +163,7 @@ Catalog 页面读取官方 MCP Registry：
 
 ## Skill
 
-“设置 → Skill 管理”提供：
+“设置 → Skill 设置”提供：
 
 - Skill 市场；
 - 已下载的全局或项目 Skill；

@@ -54,12 +54,6 @@ const Settings: Component = () => {
       content: () => <SkillList />,
     },
     {
-      id: 'usage',
-      labelKey: 'settings.usage',
-      icon: () => <Icon src="/icons/app-logo/chart.svg" class="w-5 h-5" />,
-      content: () => <UsageSettings />,
-    },
-    {
       id: 'subagent-models',
       labelKey: 'settings.subagents',
       icon: () => <Icon name="sparkles" class="w-5 h-5" />,
@@ -76,6 +70,12 @@ const Settings: Component = () => {
       labelKey: 'settings.localModels',
       icon: () => <Icon name="download" class="w-5 h-5" />,
       content: () => <LocalModelMarket />,
+    },
+    {
+      id: 'usage',
+      labelKey: 'settings.usage',
+      icon: () => <Icon src="/icons/app-logo/chart.svg" class="w-5 h-5" />,
+      content: () => <UsageSettings />,
     },
     {
       id: 'team',

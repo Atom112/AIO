@@ -23,6 +23,13 @@
     "check:apps": "node scripts/check-app-bundle.mjs"
   },
   "license": "Apache-2.0",
+  "prettier": {
+    "printWidth": 100,
+    "proseWrap": "preserve",
+    "semi": true,
+    "singleQuote": true,
+    "trailingComma": "all"
+  },
   "engines": {
     "node": ">=20.19"
   },
@@ -46,7 +53,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@tailwindcss/postcss": "^4.0.0",
+    "@tailwindcss/vite": "^4.3.5",
     "@tauri-apps/cli": "^2.11.3",
     "@types/node": "^26.0.0",
     "baseline-browser-mapping": "^2.10.38",
@@ -54,8 +61,8 @@
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-solid": "^0.14.5",
     "globals": "^16.5.0",
+    "happy-dom": "^21.0.4",
     "prettier": "^3.9.6",
-    "tailwindcss": "^4.0.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.65.0",
     "vite": "^8.0.16",

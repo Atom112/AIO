@@ -1,11 +1,28 @@
 import { defineConfig } from 'vite';
 import solid from 'vite-plugin-solid';
+import tailwindcss from '@tailwindcss/vite';
 
 const host = process.env.TAURI_DEV_HOST;
+// vitest reuses this config: solid-refresh's virtual HMR module resolves to an
+// invalid file:// URL under vitest and crashes before any test runs, so the
+// plugin runs without hot wiring there (app dev keeps HMR).
+const isTest = !!process.env.VITEST;
 
 // https://vite.dev/config/
 export default defineConfig(async () => ({
-  plugins: [solid()],
+  plugins: [
+    solid({ hot: !isTest }),
+    // Tailwind v4 via its dedicated Vite plugin (no PostCSS layer; postcss.config.js is gone).
+    tailwindcss(),
+  ],
+
+  // Unit tests cover pure-logic modules AND one DOM-render suite
+  // (SubagentConversationView.dom.test.tsx opts into happy-dom via a docblock;
+  // node remains the default so the other tests keep the zero-setup stack).
+  test: {
+    environment: 'node',
+    include: ['src/**/*.{test,spec}.{ts,tsx}'],
+  },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //

@@ -754,11 +754,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                     </Show>
                   </div>
                   <div class="p-2">
-                    <DiffView
-                      changes={fileChanges()}
-                      allReverted={isReverted()}
-                      detailMode="side-panel"
-                    />
+                    <DiffView changes={fileChanges()} allReverted={isReverted()} detailMode="tab" />
                   </div>
                 </div>
               );

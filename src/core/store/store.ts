@@ -15,6 +15,6 @@ export * from './subagent-view';
 export * from './background-tasks';
 export * from './stream';
 export * from './layout';
-export * from './chat-side-panel';
+export * from './diff-tabs';
 export * from './tabs';
 export * from './harness';

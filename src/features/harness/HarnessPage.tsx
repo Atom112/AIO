@@ -114,12 +114,10 @@ const HarnessPage: Component = () => {
       setLeftPanelWidth(v);
       savePanelWidth('left', v);
     },
-    rightPanelWidth,
     setRightPanelWidth: (v: number) => {
       setRightPanelWidth(v);
       savePanelWidth('right', v);
     },
-    isRightCollapsed,
   });
 
   const displayLeftWidth = () => leftDragWidth() ?? leftPanelWidth();

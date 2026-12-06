@@ -1,9 +1,10 @@
 /**
  * @file ChatTabs.tsx
- * @description VSCode-style conversation tabs at the top-left of the chat main area:
- * recently opened topics (closeable, drag-and-drop reorderable) plus the settings
- * tab. Clicking a tab never reorders the strip; the active tab shares the page
- * background and merges into the content through concave fillets (index.css).
+ * @description VSCode-style tabs at the top-left of the chat main area: recently
+ * opened topics (closeable, drag-and-drop reorderable), subagent views, file diffs,
+ * and the settings tabs. Clicking a tab never reorders the strip; the active tab
+ * shares the page background and merges into the content through concave fillets
+ * (index.css).
  */
 import { Component, For, Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
 import { useLocation, useNavigate } from '@solidjs/router';
@@ -49,6 +50,11 @@ import {
   pruneSubagentViewTabs,
   setActiveSubagentView,
   subagentViewTabs,
+  activeDiffTabId,
+  setActiveDiffTabId,
+  closeDiffTab,
+  diffTabs,
+  type DiffTab,
   type RecentTopicTab,
   type SubagentViewTab,
 } from '../../../core/store/store';
@@ -122,7 +128,8 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
       settingsTabActive() ||
       projectSettingsTabActive() ||
       toolSettingsTabActive() ||
-      activeProviderSettingsTabId()
+      activeProviderSettingsTabId() ||
+      activeDiffTabId()
     ) {
       return false;
     }
@@ -141,6 +148,7 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     setProjectSettingsTabActive(false);
     setToolSettingsTabActive(false);
     setActiveProviderSettingsTabId(null);
+    setActiveDiffTabId(null);
     // switchToTopic resets the active view to the main conversation, so the
     // subagent view must be re-asserted after the switch — and the switch must
     // not record the topic as a topic tab (subagent tabs are independent peers
@@ -185,20 +193,40 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     });
   });
 
-  // Either conversation-tab kind (topic or subagent) can precede the settings
-  // tabs in the strip; the seam merge below must count both, not just topics.
-  const hasConversationTabs = () => recentTopicTabs().length > 0 || subagentViewTabs().length > 0;
+  // Topics, subagents and diff tabs share the scroller and can all precede the
+  // settings tabs in the strip; the seam merge below must count every kind.
+  const hasConversationTabs = () =>
+    recentTopicTabs().length > 0 || subagentViewTabs().length > 0 || diffTabs().length > 0;
   const isTopicActive = (tab: RecentTopicTab) =>
     !settingsTabActive() &&
     !projectSettingsTabActive() &&
     !toolSettingsTabActive() &&
     !activeProviderSettingsTabId() &&
+    !activeDiffTabId() &&
     // A subagent view of THIS topic is the visible page: its tab is active, not the topic's.
     !isSubagentViewActiveFor(tab.assistantId, tab.topicId) &&
     location.pathname === '/chat' &&
     currentAssistantId() === tab.assistantId &&
     currentTopicId() === tab.topicId;
   const isSettingsActive = () => settingsTabActive();
+  const isDiffTabActive = (tab: DiffTab) =>
+    !settingsTabActive() &&
+    !projectSettingsTabActive() &&
+    !toolSettingsTabActive() &&
+    !activeProviderSettingsTabId() &&
+    location.pathname === '/chat' &&
+    activeDiffTabId() === tab.id;
+
+  /** Show a diff tab in the main tab surface, clearing the other tab views. */
+  const openDiffTabView = (tab: DiffTab) => {
+    if (location.pathname !== '/chat') navigate('/chat');
+    setSettingsTabActive(false);
+    setProjectSettingsTabActive(false);
+    setToolSettingsTabActive(false);
+    setActiveProviderSettingsTabId(null);
+    setActiveSubagentView(null);
+    setActiveDiffTabId(tab.id);
+  };
   const isProjectSettingsActive = () => projectSettingsTabActive();
   const isToolSettingsActive = () => toolSettingsTabActive();
 
@@ -215,8 +243,9 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
   const openTopicTab = async (tab: RecentTopicTab) => {
     if (location.pathname !== '/chat') navigate('/chat');
     // Clicking a topic tab makes the main conversation the visible view; open
-    // subagent tabs stay in the strip and can be re-activated at any time.
+    // subagent and diff tabs stay in the strip and can be re-activated at any time.
     setActiveSubagentView(null);
+    setActiveDiffTabId(null);
     await switchToTopic(tab.assistantId, tab.projectId ?? null, tab.topicId);
   };
 
@@ -444,6 +473,8 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     void toolSettingsTab();
     void activeSubagentView();
     void subagentViewTabs();
+    void diffTabs();
+    void activeDiffTabId();
     void location.pathname;
     scheduleIndicator();
   });
@@ -587,6 +618,44 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
                 </div>
               )}
             </Show>
+          )}
+        </For>
+        {/* File-diff tabs: opened from a file-change row in the transcript.
+            They are peers of conversation tabs; closing the active one returns
+            to the chat view (or the neighbouring diff). */}
+        <For each={diffTabs()}>
+          {(tab) => (
+            <div
+              class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] min-w-[120px] max-w-[220px] pl-3 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
+                isDiffTabActive(tab)
+                  ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
+                  : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
+              }`}
+              title={tab.filePath}
+              onClick={() => openDiffTabView(tab)}
+            >
+              <Icon name="file" size={12} class="shrink-0 text-[rgba(var(--text-base-rgb),0.5)]" />
+              <span class="truncate flex-1">
+                {tab.filePath.split(/[\\/]/).pop() || tab.filePath}
+              </span>
+              <button
+                type="button"
+                class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
+                  isDiffTabActive(tab)
+                    ? 'opacity-70 hover:opacity-100'
+                    : 'opacity-0 group-hover:opacity-100'
+                }`}
+                title={t('common.close')}
+                aria-label={t('common.close')}
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  closeDiffTab(tab.id);
+                }}
+              >
+                <Icon name="x" size={11} />
+              </button>
+            </div>
           )}
         </For>
       </div>

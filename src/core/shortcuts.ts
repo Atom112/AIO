@@ -55,10 +55,6 @@ const COMMAND_TRANSLATIONS: Record<string, CommandTranslation> = {
     label: 'command.toggleLeftSidebar.label',
     description: 'command.toggleLeftSidebar.description',
   },
-  'toggle-right-sidebar': {
-    label: 'command.toggleRightSidebar.label',
-    description: 'command.toggleRightSidebar.description',
-  },
   'go-to-settings': {
     label: 'command.goToSettings.label',
     description: 'command.goToSettings.description',
@@ -481,14 +477,6 @@ registerCommand({
   description: '',
   category: 'navigation',
   defaultKeys: 'Ctrl+B',
-  handler: NOOP_HANDLER,
-});
-registerCommand({
-  id: 'toggle-right-sidebar',
-  label: 'toggle-right-sidebar',
-  description: '',
-  category: 'navigation',
-  defaultKeys: 'Ctrl+Alt+B',
   handler: NOOP_HANDLER,
 });
 registerCommand({

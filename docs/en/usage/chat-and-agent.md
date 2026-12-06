@@ -53,10 +53,9 @@ Components are located in `src/features/chat/components/` (`SessionStats.tsx`, `
 
 ### Sidebar Collapse
 
-Both sidebars support collapsing to expand the message area:
+The left sidebar supports collapsing to expand the message area:
 
 - **Left Sidebar** (`ProjectSidebar`): Collapses to a 48px icon bar. Hovering reveals the project list and conversation entries. Toggle with the collapse button or the `Ctrl+B` shortcut. The `isCollapsed` property controls the collapsed state.
-- **Right Sidebar** (`TopicSidebar`): `isCollapsed` controls a transition animation from `0%` to `${width}%`. Toggle with the collapse button or the `Ctrl+Alt+B` shortcut.
 
 ## Agent Modes
 
@@ -104,7 +103,7 @@ Agent replies display steps including reasoning, tool calls, subagents, and elap
 
 The "Background Tasks" pull-up menu on the right of the Agent status bar (left of the subagent menu) tracks the app's own background async jobs live: automatic memory extraction and consolidation (fired asynchronously after each turn, scheduled daily in the background), index rebuilds, code indexing, embedding / local GGUF model downloads, and commands still running after 5 seconds (builds, tests and other shell scripts the app is waiting on, including ones launched by subagents — they show the command text and elapsed time, and stop together with their turn, so no separate control is needed). Each entry shows the kind, the owning project / model / command text, and a progress bar or elapsed time — download progress stays visible after leaving the settings page, and entries vanish automatically once their job settles. The jobs themselves are still controlled from their own surfaces (the project memory panel and the model settings pages).
 
-Before file tool execution, a unified Diff can be shown in the approval bubble. After execution, a summary below the reply shows added/deleted lines per file. The file bubbles stay in the conversation; clicking a file row opens the full Diff as a tab in the right-hand panel — file tabs ("File 1", "File 2", ...) sit next to the "Topics" tab and can be switched and closed. The panel widens while a file is shown and animates back to its narrower width when you return to "Topics".
+Before file tool execution, a unified Diff can be shown in the approval bubble. After execution, a summary below the reply shows added/deleted lines per file. The file bubbles stay in the conversation; clicking a file row opens the full Diff as its own tab in the main tab strip — diff tabs sit at the same level as conversation and settings tabs, labelled with the file name, and can be switched and closed among them. Closing the active diff tab returns to the conversation.
 
 In Git projects, you can revert changes for individual files or the entire batch. Revert works by restoring the target files to `HEAD`:
 
@@ -115,9 +114,9 @@ When a tool fails, the app configuration enables automatic retries by default: u
 
 ### DiffView Component
 
-`DiffView` (`src/shared/components/DiffView.tsx`) parses Diff content with unified formatting and color-coded hunk headers. In the conversation, file bubbles keep only the summary row; clicking one opens the full Diff in the right-hand panel (`detailMode="side-panel"`), while approval bubbles still expand/collapse inline. It shows added/deleted line counts per file and includes a file-level revert button.
+`DiffView` (`src/shared/components/DiffView.tsx`) parses Diff content with unified formatting and color-coded hunk headers. In the conversation, file bubbles keep only the summary row; clicking one opens the full Diff as a peer tab in the main tab strip (`detailMode="tab"`), while approval bubbles still expand/collapse inline. It shows added/deleted line counts per file and includes a file-level revert button.
 
-Tab state lives in `src/core/store/chat-side-panel.ts` (session-only; cleared when the assistant/topic switches), the panel shell and width transition live in `SidePanelShell`, and Diff rendering lives in `DiffLines`.
+Diff-tab state lives in `src/core/store/diff-tabs.ts` (session-only; cleared when the assistant/topic switches); the tab strip is `ChatTabs`, the tab content is `DiffTabView`, and Diff rendering lives in `DiffLines`.
 
 ## Git and LSP
 

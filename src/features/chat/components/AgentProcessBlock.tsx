@@ -500,7 +500,7 @@ const StepCard: Component<{
             {/* File-change diff preview */}
             {props.step.type === 'tool_call' && props.step.toolCall?.fileChanges?.length && (
               <div class="mt-1.5">
-                <DiffView changes={props.step.toolCall.fileChanges} detailMode="side-panel" />
+                <DiffView changes={props.step.toolCall.fileChanges} detailMode="tab" />
               </div>
             )}
           </div>

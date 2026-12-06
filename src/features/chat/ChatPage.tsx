@@ -87,9 +87,9 @@ import {
   setPendingApprovals,
   pendingQuestions,
   setPendingQuestions,
-  activeSidePanelTab,
-  diffPanelTabs,
-  resetDiffPanelTabs,
+  activeDiffTabId,
+  diffTabs,
+  resetDiffTabs,
   settingsTabActive,
   setSettingsTabActive,
   projectSettingsTab,
@@ -107,10 +107,8 @@ import {
 import { ToastBubble, useToast } from '../../shared/components/Toast';
 // Panel layout persistence goes through the core/store/layout domain API, not raw localStorage.
 import {
-  loadDiffPanelWidth,
   loadPanelCollapsed,
   loadPanelWidth,
-  saveDiffPanelWidth,
   savePanelCollapsed,
   savePanelWidth,
 } from '../../core/store/layout';
@@ -124,9 +122,7 @@ import ProjectMcpTrustModal from './components/ProjectMcpTrustModal';
 import ChatInterface from './components/ChatInterface';
 import ChatTabs from './components/ChatTabs';
 import SubagentConversationView from './components/SubagentConversationView';
-import SidePanelShell from './components/SidePanelShell';
-import SidePanelTabs from './components/SidePanelTabs';
-import DiffPanel from './components/DiffPanel';
+import DiffTabView from './components/DiffTabView';
 import { Portal } from 'solid-js/web';
 // ShareModal pulls jspdf + html-to-image (hundreds of KB) for a rarely-used modal;
 // lazy keeps them off the chat route's critical bundle.
@@ -183,9 +179,7 @@ const ProviderDetailLazy = lazy(() => import('../settings/ProviderDetailPage'));
 const ChatPage: Component = () => {
   const settingsActive = () => settingsTabActive();
   const [leftPanelWidth, setLeftPanelWidth] = createSignal(loadPanelWidth('left')); // left Panel width percentage (topics + projects), default 18%, range 15%-30%
-  const [diffPanelWidth, setDiffPanelWidth] = createSignal(loadDiffPanelWidth()); // width of the diff-only right panel, default 42%, range 15%-55%
-  const [isLeftCollapsed, setIsLeftCollapsed] = createSignal(loadPanelCollapsed('left')); // left/right panel width adjustment logic
-  const [isRightCollapsed, setIsRightCollapsed] = createSignal(loadPanelCollapsed('right'));
+  const [isLeftCollapsed, setIsLeftCollapsed] = createSignal(loadPanelCollapsed('left')); // left panel collapsed state
   const [inputMessage, setInputMessage] = createSignal(''); // message text currently in the input box
   const [pendingFiles, setPendingFiles] = createSignal<PendingAttachment[]>([]); // files staged for sending (copied into the app attachment dir, not yet linked to a message)
   // CHAT-12: isThinking / typingIndex / pendingApprovals / pendingQuestions now live in
@@ -249,38 +243,19 @@ const ChatPage: Component = () => {
     }
   };
 
-  const {
-    isResizing,
-    leftDragWidth,
-    leftRevealMinPx,
-    rightDragWidth,
-    startLeftResize,
-    startResizeRight,
-  } = usePanelResize({
+  const { isResizing, leftDragWidth, leftRevealMinPx, startLeftResize } = usePanelResize({
     chatPageRef: () => chatPageRef,
     isLeftCollapsed,
     setLeftCollapsed,
     leftPanelWidth,
     setLeftPanelWidth,
-    isRightCollapsed,
   });
 
-  /** Active diff tab of the right-hand panel; the panel is diff-only and hides when no tab is open. */
+  /** Active diff tab in the main tab surface; undefined means the chat/settings view shows instead. */
   const activeDiffTab = () => {
-    const tabs = diffPanelTabs();
-    return tabs.find((tab) => tab.id === activeSidePanelTab()) ?? tabs[tabs.length - 1];
+    const id = activeDiffTabId();
+    return id ? diffTabs().find((tab) => tab.id === id) : undefined;
   };
-  /** Whether the right-hand panel is showing a file diff (wider width, drag max 55%). */
-  const showingDiff = () => activeDiffTab() !== undefined;
-
-  /**
-   * Compute the right panel display width.
-   * @returns {number} live tracking width while dragging (H-3: preview signal,
-   *   persistence commits only on release), otherwise the width remembered for the
-   *   active tab kind (topics = narrow, file diff = wide); 0 when collapsed
-   */
-  const displayRightWidth = () =>
-    isRightCollapsed() || !showingDiff() ? 0 : (rightDragWidth() ?? diffPanelWidth());
 
   /**
    * Toggle the left panel collapsed state.
@@ -289,17 +264,6 @@ const ChatPage: Component = () => {
   const toggleLeft = (e: MouseEvent) => {
     e.stopPropagation(); // prevent triggering the drag
     setLeftCollapsed(!isLeftCollapsed());
-  };
-
-  /**
-   * Toggle the right panel collapsed state.
-   * @param {MouseEvent} e - mouse event
-   */
-  const toggleRight = (e: MouseEvent) => {
-    e.stopPropagation();
-    const newState = !isRightCollapsed();
-    setIsRightCollapsed(newState);
-    savePanelCollapsed('right', newState);
   };
 
   /**
@@ -751,12 +715,10 @@ const ChatPage: Component = () => {
   onMount(() => {
     const navigate = useNavigate();
 
-    // register all keyboard/slash commands (19 registerCommand calls, extracted to hooks/chatCommands.ts).
+    // register all keyboard/slash commands (18 registerCommand calls, extracted to hooks/chatCommands.ts).
     const commandIds = registerChatCommands({
       isLeftCollapsed,
       setLeftCollapsed,
-      isRightCollapsed,
-      setIsRightCollapsed,
       addTopic: async () => {
         setSettingsTabActive(false);
         startNewTopicDraft();
@@ -908,23 +870,9 @@ const ChatPage: Component = () => {
   createEffect(() => {
     savePanelWidth('left', leftPanelWidth());
   });
-  createEffect(() => {
-    saveDiffPanelWidth(diffPanelWidth());
-  });
-
-  // Activating a diff tab must reveal the panel even if the topic sidebar was
-  // collapsed; collapsing it afterwards stays collapsed (the effect only tracks the
-  // active tab id, not the collapsed flag).
-  createEffect(
-    on([activeSidePanelTab, diffPanelTabs], ([tab, tabs]) => {
-      if (tab === 'topics' || !tabs.some((item) => item.id === tab) || !isRightCollapsed()) return;
-      setIsRightCollapsed(false);
-      savePanelCollapsed('right', false);
-    }),
-  );
 
   // Diff tabs belong to the conversation: switching assistant/topic clears them and
-  // returns the panel to the topic list (width animates back to the narrow width).
+  // returns the main tab surface to the chat view.
   let prevPanelScope = '';
   createEffect(() => {
     const scope = `${currentAssistantId()}|${currentTopicId()}`;
@@ -933,7 +881,7 @@ const ChatPage: Component = () => {
       return;
     }
     prevPanelScope = scope;
-    resetDiffPanelTabs();
+    resetDiffTabs();
   });
 
   // auto-detect and start language servers when the project switches
@@ -1074,53 +1022,72 @@ const ChatPage: Component = () => {
                           </Suspense>
                         }
                       >
-                        {/* Subagent standalone conversation view: replaces the whole chat column (incl. status bar and input); the back button top-left returns to the main conversation. Rendered only while the active tab's topic is the current topic (sidebar navigation elsewhere falls back to the main view; the tab itself stays open). */}
                         <Show
-                          when={
-                            !activeSubagentView() ||
-                            activeSubagentView()!.topicId !== currentTopicId()
+                          when={activeDiffTab()}
+                          fallback={
+                            <>
+                              {/* Subagent standalone conversation view: replaces the whole chat column (incl. status bar and input); the back button top-left returns to the main conversation. Rendered only while the active tab's topic is the current topic (sidebar navigation elsewhere falls back to the main view; the tab itself stays open). */}
+                              <Show
+                                when={
+                                  !activeSubagentView() ||
+                                  activeSubagentView()!.topicId !== currentTopicId()
+                                }
+                                fallback={
+                                  <SubagentConversationView topic={activeSubagentTopic()} />
+                                }
+                              >
+                                <ChatInterface
+                                  activeTopic={activeTopic()}
+                                  isDraft={draftTopic()?.id === currentTopicId()}
+                                  isThinking={isThinking()}
+                                  isProcessing={isProcessing()}
+                                  isDragging={isDragging()}
+                                  typingIndex={typingIndex()}
+                                  inputMessage={inputMessage()}
+                                  setInputMessage={setInputMessage}
+                                  pendingFiles={pendingFiles()}
+                                  setPendingFiles={setPendingFiles}
+                                  handleSendMessage={handleSendMessage}
+                                  handleStopGeneration={handleStopGeneration}
+                                  handleFileUpload={handleFileUpload}
+                                  pendingApprovals={pendingApprovals()}
+                                  checkpointAvailable={!!activeCheckpoint()}
+                                  onResumeCheckpoint={() => void handleResumeTurn()}
+                                  onResolveApproval={(id) =>
+                                    setPendingApprovals((prev) =>
+                                      prev.filter((a) => a.approvalId !== id),
+                                    )
+                                  }
+                                  pendingQuestions={pendingQuestions()}
+                                  onResolveQuestion={(id) =>
+                                    setPendingQuestions((prev) =>
+                                      prev.filter((q) => q.requestId !== id),
+                                    )
+                                  }
+                                  canShare={
+                                    !!activeTopic() && draftTopic()?.id !== currentTopicId()
+                                  }
+                                  onOpenShare={() => enterSelectionMode(null)}
+                                  isSelectingMessages={isSelectingMessages()}
+                                  selectedMessageIds={selectedMessageIds()}
+                                  onToggleMessage={handleToggleMessage}
+                                  onSelectAll={handleSelectAll}
+                                  onCancelSelection={handleCancelSelection}
+                                  onConfirmSelection={handleConfirmSelection}
+                                  onBranchFromMessage={branchFromMessage}
+                                  btwOverlays={btwOverlays()}
+                                  onDismissBtw={dismissBtwOverlay}
+                                  onApproveCollabPrompt={(request) =>
+                                    void approveGuestPrompt(request)
+                                  }
+                                  onDenyCollabPrompt={(request) => void rejectGuestPrompt(request)}
+                                  onCollabApprovalDecision={publishApprovalDecision}
+                                />
+                              </Show>
+                            </>
                           }
-                          fallback={<SubagentConversationView topic={activeSubagentTopic()} />}
                         >
-                          <ChatInterface
-                            activeTopic={activeTopic()}
-                            isDraft={draftTopic()?.id === currentTopicId()}
-                            isThinking={isThinking()}
-                            isProcessing={isProcessing()}
-                            isDragging={isDragging()}
-                            typingIndex={typingIndex()}
-                            inputMessage={inputMessage()}
-                            setInputMessage={setInputMessage}
-                            pendingFiles={pendingFiles()}
-                            setPendingFiles={setPendingFiles}
-                            handleSendMessage={handleSendMessage}
-                            handleStopGeneration={handleStopGeneration}
-                            handleFileUpload={handleFileUpload}
-                            pendingApprovals={pendingApprovals()}
-                            checkpointAvailable={!!activeCheckpoint()}
-                            onResumeCheckpoint={() => void handleResumeTurn()}
-                            onResolveApproval={(id) =>
-                              setPendingApprovals((prev) => prev.filter((a) => a.approvalId !== id))
-                            }
-                            pendingQuestions={pendingQuestions()}
-                            onResolveQuestion={(id) =>
-                              setPendingQuestions((prev) => prev.filter((q) => q.requestId !== id))
-                            }
-                            canShare={!!activeTopic() && draftTopic()?.id !== currentTopicId()}
-                            onOpenShare={() => enterSelectionMode(null)}
-                            isSelectingMessages={isSelectingMessages()}
-                            selectedMessageIds={selectedMessageIds()}
-                            onToggleMessage={handleToggleMessage}
-                            onSelectAll={handleSelectAll}
-                            onCancelSelection={handleCancelSelection}
-                            onConfirmSelection={handleConfirmSelection}
-                            onBranchFromMessage={branchFromMessage}
-                            btwOverlays={btwOverlays()}
-                            onDismissBtw={dismissBtwOverlay}
-                            onApproveCollabPrompt={(request) => void approveGuestPrompt(request)}
-                            onDenyCollabPrompt={(request) => void rejectGuestPrompt(request)}
-                            onCollabApprovalDecision={publishApprovalDecision}
-                          />
+                          {(tab) => <DiffTabView tab={tab()} />}
                         </Show>
                       </Show>
                     }
@@ -1156,24 +1123,6 @@ const ChatPage: Component = () => {
           </Show>
         </div>
       </div>
-
-      {/* Right panel is diff-only now: topics live in the left sidebar, so the
-          panel exists only while at least one file-diff tab is open. */}
-      <Show when={activeDiffTab()}>
-        {(tab) => (
-          <SidePanelShell
-            width={displayRightWidth()}
-            isCollapsed={isRightCollapsed()}
-            isResizing={isResizing()}
-            scrollMode="always"
-            onResize={(e) => !isRightCollapsed() && startResizeRight(e, 55, setDiffPanelWidth)}
-            onToggle={toggleRight}
-            header={<SidePanelTabs />}
-          >
-            <DiffPanel tab={tab()} />
-          </SidePanelShell>
-        )}
-      </Show>
 
       <Portal>
         <Suspense>

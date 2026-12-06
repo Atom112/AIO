@@ -12,7 +12,7 @@
  */
 import { createSignal, onCleanup, onMount, type Accessor } from 'solid-js';
 
-/** Deps the ChatPage component provides (persisted widths/collapse state stay in the component). */
+/** Deps the hosting page component provides (persisted widths/collapse state stay in the component). */
 export interface PanelResizeDeps {
   /** Layout root ref (clientWidth = percent basis; offsetWidth for the right panel). */
   chatPageRef: Accessor<HTMLDivElement | undefined>;
@@ -22,9 +22,7 @@ export interface PanelResizeDeps {
   leftPanelWidth: Accessor<number>;
   setLeftPanelWidth: (v: number) => void;
   /** Fallback commit target for the right panel when the caller passes no onCommit. */
-  rightPanelWidth?: Accessor<number>;
   setRightPanelWidth?: (v: number) => void;
-  isRightCollapsed: Accessor<boolean>;
 }
 
 /** Collapsed rail width of the left panel (kept in sync with ProjectSidebar). */
@@ -165,8 +163,7 @@ export function usePanelResize(deps: PanelResizeDeps) {
 
     const handleMove = (moveEvent: MouseEvent) => {
       const pct = (moveEvent.clientX / totalW) * 100;
-      // Preview only: no persistence writes until mouseup (H-3). File-diff tabs pass
-      // a larger max so the panel can grow past the topic sidebar's 30% ceiling.
+      // Preview only: no persistence writes until mouseup (H-3).
       setRightDragWidth(Math.min(Math.max(100 - pct, 15), maxPct));
     };
 

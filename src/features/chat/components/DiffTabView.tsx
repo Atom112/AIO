@@ -1,21 +1,21 @@
 /**
- * @file DiffPanel.tsx
- * @description Content of one file-diff tab in the chat right-hand panel: the file
- * path, action chip, line summary and the full unified diff. The bubble in the
+ * @file DiffTabView.tsx
+ * @description Content of one file-diff tab in the main tab strip: the file path,
+ * action chip, line summary and the full unified diff. The bubble in the
  * transcript keeps only the compact file row; detail lives here.
  */
 import { For, Show } from 'solid-js';
 import { t } from '../../../core/i18n';
-import type { DiffPanelTab } from '../../../core/store/store';
+import type { DiffTab } from '../../../core/store/store';
 import DiffLines, {
   ACTION_COLORS,
   actionLabel,
   parseSummary,
 } from '../../../shared/components/DiffLines';
 
-const DiffPanel = (props: { tab: DiffPanelTab }) => {
+const DiffTabView = (props: { tab: DiffTab }) => {
   return (
-    <div class="flex flex-col h-full min-h-0">
+    <div class="flex flex-col h-full min-h-0 p-4">
       <div class="flex items-center gap-2 pb-3 shrink-0 min-w-0">
         <span class="truncate font-mono text-[13px] text-[rgba(var(--text-base-rgb),0.75)] flex-1 min-w-0">
           {props.tab.filePath}
@@ -67,4 +67,4 @@ const DiffPanel = (props: { tab: DiffPanelTab }) => {
   );
 };
 
-export default DiffPanel;
+export default DiffTabView;

@@ -185,6 +185,9 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     });
   });
 
+  // Either conversation-tab kind (topic or subagent) can precede the settings
+  // tabs in the strip; the seam merge below must count both, not just topics.
+  const hasConversationTabs = () => recentTopicTabs().length > 0 || subagentViewTabs().length > 0;
   const isTopicActive = (tab: RecentTopicTab) =>
     !settingsTabActive() &&
     !projectSettingsTabActive() &&
@@ -592,7 +595,7 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
       <Show when={settingsTabOpen()}>
         <div
           class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] pl-3.5 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
-            recentTopicTabs().length > 0 ? '-ml-2' : ''
+            hasConversationTabs() ? '-ml-2' : ''
           } ${
             isSettingsActive()
               ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
@@ -630,7 +633,7 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
       <Show when={projectSettingsTab()}>
         <div
           class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] max-w-[260px] pl-3.5 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
-            recentTopicTabs().length > 0 && !settingsTabOpen() ? '-ml-2' : ''
+            hasConversationTabs() && !settingsTabOpen() ? '-ml-2' : ''
           } ${
             isProjectSettingsActive()
               ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
@@ -675,9 +678,7 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
       <Show when={toolSettingsTab()}>
         <div
           class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] max-w-[260px] pl-3.5 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
-            recentTopicTabs().length > 0 && !settingsTabOpen() && !projectSettingsTab()
-              ? '-ml-2'
-              : ''
+            hasConversationTabs() && !settingsTabOpen() && !projectSettingsTab() ? '-ml-2' : ''
           } ${
             isToolSettingsActive()
               ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
@@ -724,7 +725,7 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
           <div
             class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] max-w-[260px] pl-3.5 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
               index() === 0 &&
-              recentTopicTabs().length > 0 &&
+              hasConversationTabs() &&
               !settingsTabOpen() &&
               !projectSettingsTab() &&
               !toolSettingsTab()

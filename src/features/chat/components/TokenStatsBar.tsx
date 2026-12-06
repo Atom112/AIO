@@ -304,71 +304,71 @@ const TokenStatsBar: Component = () => {
           />
         </button>
 
-        <Show when={open()}>
+        {/* Kept mounted so closing plays the same 200ms scale/opacity exit as opening;
+            `invisible` applies visibility at the transition end, so the panel stays
+            visible while fading out. */}
+        <div
+          class="menu-surface absolute bottom-full right-0 mb-2 z-[1500] w-[252px] rounded-xl p-1.5 transition-all duration-200 ease-out origin-bottom"
+          classList={{
+            'invisible opacity-0 scale-95 pointer-events-none': !open(),
+            'visible opacity-100 scale-100 pointer-events-auto': open(),
+          }}
+          aria-hidden={!open()}
+          style={{
+            background: 'var(--popup-bg)',
+            border: '1px solid var(--border-dim)',
+            'backdrop-filter': 'var(--popup-blur)',
+            'box-shadow': '0 -8px 30px rgba(0,0,0,0.4)',
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
           <div
-            ref={(el) =>
-              requestAnimationFrame(() => {
-                el.classList.remove('opacity-0', 'scale-95');
-                el.classList.add('opacity-100', 'scale-100');
-              })
-            }
-            class="menu-surface absolute bottom-full right-0 mb-2 z-[1500] w-[252px] rounded-xl p-1.5 opacity-0 scale-95 transition-all duration-200 ease-out origin-bottom"
-            style={{
-              background: 'var(--popup-bg)',
-              border: '1px solid var(--border-dim)',
-              'backdrop-filter': 'var(--popup-blur)',
-              'box-shadow': '0 -8px 30px rgba(0,0,0,0.4)',
-            }}
-            onClick={(e) => e.stopPropagation()}
+            class="flex items-center gap-1.5 px-1.5 pt-1 pb-1.5 text-[12px] font-semibold"
+            style={{ color: 'rgba(var(--text-base-rgb),0.8)' }}
           >
-            <div
-              class="flex items-center gap-1.5 px-1.5 pt-1 pb-1.5 text-[12px] font-semibold"
-              style={{ color: 'rgba(var(--text-base-rgb),0.8)' }}
-            >
-              <Icon name="chart-bar" size={13} />
-              <span>{t('chat.statsPanelTitle')}</span>
-            </div>
-
-            {/* Context window occupancy: numbers + the same progress bar as the trigger */}
-            <div
-              class="mx-1.5 mb-1 rounded-md px-1.5 py-1.5"
-              style={{ background: 'rgba(var(--text-base-rgb),0.04)' }}
-            >
-              <div class="flex items-center justify-between gap-3 text-[11px]">
-                <span style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
-                  {t('chat.statsContextWindow')}
-                </span>
-                <span class="font-mono whitespace-nowrap" style={{ color: color() }}>
-                  {contextValue()}
-                </span>
-              </div>
-              <div
-                class="mt-1.5 h-1 rounded-full overflow-hidden"
-                style={{ background: 'rgba(var(--text-base-rgb),0.08)' }}
-              >
-                <div
-                  class="h-full rounded-full transition-all duration-500"
-                  style={{ width: `${Math.max(pct() * 100, 2)}%`, background: color() }}
-                />
-              </div>
-            </div>
-
-            <StatsRow label={t('chat.statsInputTokens')} value={fmt(stats().input)} />
-            <StatsRow label={t('chat.statsOutputTokens')} value={fmt(stats().output)} />
-            <StatsRow
-              label={t('chat.statsCacheHitRate')}
-              value={cacheValue()}
-              color={hasCacheStats() ? 'var(--color-success)' : undefined}
-            />
-            <StatsRow label={t('chat.statsMessages')} value={String(stats().messages)} />
-            <StatsRow label={t('chat.statsToolCalls')} value={String(stats().tools)} />
-            <StatsRow
-              label={t('chat.statsTtft')}
-              value={stats().ttft > 0 ? fmtMs(stats().ttft) : '—'}
-            />
-            <StatsRow label={t('chat.statsCost')} value={fmtPrice(stats().price)} />
+            <Icon name="chart-bar" size={13} />
+            <span>{t('chat.statsPanelTitle')}</span>
           </div>
-        </Show>
+
+          {/* Context window occupancy: numbers + the same progress bar as the trigger */}
+          <div
+            class="mx-1.5 mb-1 rounded-md px-1.5 py-1.5"
+            style={{ background: 'rgba(var(--text-base-rgb),0.04)' }}
+          >
+            <div class="flex items-center justify-between gap-3 text-[11px]">
+              <span style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
+                {t('chat.statsContextWindow')}
+              </span>
+              <span class="font-mono whitespace-nowrap" style={{ color: color() }}>
+                {contextValue()}
+              </span>
+            </div>
+            <div
+              class="mt-1.5 h-1 rounded-full overflow-hidden"
+              style={{ background: 'rgba(var(--text-base-rgb),0.08)' }}
+            >
+              <div
+                class="h-full rounded-full transition-all duration-500"
+                style={{ width: `${Math.max(pct() * 100, 2)}%`, background: color() }}
+              />
+            </div>
+          </div>
+
+          <StatsRow label={t('chat.statsInputTokens')} value={fmt(stats().input)} />
+          <StatsRow label={t('chat.statsOutputTokens')} value={fmt(stats().output)} />
+          <StatsRow
+            label={t('chat.statsCacheHitRate')}
+            value={cacheValue()}
+            color={hasCacheStats() ? 'var(--color-success)' : undefined}
+          />
+          <StatsRow label={t('chat.statsMessages')} value={String(stats().messages)} />
+          <StatsRow label={t('chat.statsToolCalls')} value={String(stats().tools)} />
+          <StatsRow
+            label={t('chat.statsTtft')}
+            value={stats().ttft > 0 ? fmtMs(stats().ttft) : '—'}
+          />
+          <StatsRow label={t('chat.statsCost')} value={fmtPrice(stats().price)} />
+        </div>
       </div>
     </Show>
   );

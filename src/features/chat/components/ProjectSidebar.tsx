@@ -540,8 +540,8 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                                 }
                               />
                             </button>
-                            <Icon name="folder" size={15} class="shrink-0" />
-                            <span class="flex-1 min-w-0 truncate">{project.name}</span>
+                            <Icon name="folder" size={15} class="shrink-0 -ml-1" />
+                            <span class="flex-1 min-w-0 truncate -ml-1">{project.name}</span>
 
                             <button
                               class={sidebarRowAction}
@@ -555,7 +555,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                               <Icon name="plus" size={12} stroke-width={2.6} />
                             </button>
                             <button
-                              class={sidebarRowAction}
+                              class={sidebarRowAction + ' -ml-1 -mr-1'}
                               onClick={(e) => openMenu(e as MouseEvent, project.id)}
                               title={t('common.more')}
                             >

@@ -228,7 +228,7 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
       <div class="flex h-8 items-center justify-between gap-3 px-1 pb-1.5 shrink-0">
         <TopicBreadcrumb topic={props.topic} class="flex-1" />
 
-        <div class="flex items-center shrink-0">
+        <div class="flex items-center gap-2 shrink-0">
           <span
             class="flex items-center justify-center w-5 h-5 rounded shrink-0"
             classList={{ 'agent-step-icon-running': isRunning() }}

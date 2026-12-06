@@ -1,6 +1,6 @@
 /**
  * @file ProjectCreateModal.tsx
- * @description New-project modal: name input + directory picker. Supports enter/exit transition animations.
+ * @description New-project modal: directory picker only (the project name is the folder name).
  */
 import { createSignal, onMount } from 'solid-js';
 import { createProject, validateProjectPath } from '../../../core/api/project';
@@ -14,7 +14,6 @@ interface Props {
 }
 
 export default function ProjectCreateModal(props: Props) {
-  const [name, setName] = createSignal('');
   const [path, setPath] = createSignal('');
   const [error, setError] = createSignal('');
   const [loading, setLoading] = createSignal(false);
@@ -39,9 +38,6 @@ export default function ProjectCreateModal(props: Props) {
       const selected = await open({ directory: true, multiple: false });
       if (selected && typeof selected === 'string') {
         setPath(selected);
-        // Auto-fill the name with the directory name
-        const dirName = selected.split(/[/\\]/).filter(Boolean).pop() || '';
-        if (!name()) setName(dirName);
 
         // Validate the path
         try {
@@ -63,10 +59,6 @@ export default function ProjectCreateModal(props: Props) {
   };
 
   const handleCreate = async () => {
-    if (!name().trim()) {
-      setError(t('project.requiredName'));
-      return;
-    }
     if (!path()) {
       setError(t('project.requiredPath'));
       return;
@@ -74,7 +66,8 @@ export default function ProjectCreateModal(props: Props) {
     setLoading(true);
     setError('');
     try {
-      const project = await createProject(name().trim(), path());
+      const folderName = path().split(/[/\\]/).filter(Boolean).pop() ?? '';
+      const project = await createProject(folderName, path());
       props.onCreated(project.id);
     } catch (e) {
       setError(reportError('error.save', e));
@@ -107,29 +100,15 @@ export default function ProjectCreateModal(props: Props) {
           {t('project.new')}
         </h2>
 
-        {/* Project name */}
-        <label class="block text-sm text-[rgba(var(--text-base-rgb),0.6)] mb-1.5">
-          {t('project.name')}
-        </label>
-        <input
-          type="text"
-          class="w-full px-3 py-2 bg-[rgba(var(--overlay-rgb),0.05)] border border-[rgba(var(--border-rgb),0.1)] rounded-lg text-[rgb(var(--text-base-rgb))]
-                           text-sm placeholder-white/30 focus:outline-none focus:border-[var(--color-pri)] mb-4"
-          placeholder={t('project.namePlaceholder')}
-          value={name()}
-          onInput={(e) => setName(e.currentTarget.value)}
-          onKeyDown={(e) => e.key === 'Enter' && handleCreate()}
-        />
-
         {/* Project directory */}
-        <label class="block text-sm text-[rgba(var(--text-base-rgb),0.6)] mb-1.5">
+        <label class="block text-sm text-[rgba(var(--text-base-rgb),0.75)] mb-1.5">
           {t('project.path')}
         </label>
-        <div class="flex gap-2 mb-1">
+        <div class="flex gap-2 mb-4">
           <input
             type="text"
             class="flex-1 px-3 py-2 bg-[rgba(var(--overlay-rgb),0.05)] border border-[rgba(var(--border-rgb),0.1)] rounded-lg text-[rgb(var(--text-base-rgb))]
-                               text-sm placeholder-white/30 focus:outline-none focus:border-[var(--color-pri)]"
+                               text-sm placeholder:text-[rgba(var(--text-base-rgb),0.45)] focus:outline-none focus:border-[var(--color-pri)]"
             placeholder={t('project.pathPlaceholder')}
             value={path()}
             readOnly
@@ -141,10 +120,6 @@ export default function ProjectCreateModal(props: Props) {
 
         {/* Error message */}
         {error() && <p class="text-red-400 text-xs mb-3">{error()}</p>}
-
-        <p class="text-[rgba(var(--text-base-rgb),0.3)] text-xs mb-4">
-          {t('project.aioFolderNotice')}
-        </p>
 
         {/* Buttons */}
         <div class="flex justify-end gap-3">

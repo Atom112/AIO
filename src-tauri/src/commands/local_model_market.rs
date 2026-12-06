@@ -53,7 +53,7 @@ pub struct MarketModel {
     pub likes: u64,
     /// ModelScope stars
     pub stars: u64,
-    /// ModelScope Chinese display name (e.g. "千问3-14B")
+    /// ModelScope Chinese display name (e.g. "Qwen3-14B")
     pub chinese_name: Option<String>,
     /// Where this model can be downloaded from: "huggingface" and/or "modelscope"
     pub sources: Vec<String>,
@@ -132,8 +132,9 @@ fn params_from_name(name: &str) -> Option<f64> {
 
 /// Builds a short-lived HTTP client for metadata queries.
 ///
-/// ENG-20: 带默认 User-Agent（HuggingFace Hub 使用条款要求可识别 UA；hf-mirror
-/// 与 ModelScope 的 WAF 也可能拒绝无 UA 请求——与下载器同源问题，见 `core::http`）。
+/// ENG-20: send a default User-Agent (the HuggingFace Hub terms of use require
+/// an identifiable UA; hf-mirror and ModelScope WAFs may also reject UA-less
+/// requests — same root cause as the downloader, see `core::http`).
 fn market_client() -> Result<reqwest::Client, String> {
     crate::core::http::client_builder()
         .timeout(Duration::from_secs(20))
@@ -178,8 +179,9 @@ async fn hf_market_list(query: &str, limit: u32, token: Option<&str>) -> Option<
     for base in HF_ENDPOINTS {
         let url = url.replacen(HF_ENDPOINTS[0], base, 1);
         let mut req = client.get(&url);
-        // ENG-02: 用户 HF Token 只发给 huggingface.co 官方域——hf-mirror.com 是
-        // 第三方镜像（公开仓库匿名即可用），令牌外送无收益纯增风险。
+        // ENG-02: the user's HF token is sent to huggingface.co only —
+        // hf-mirror.com is a third-party mirror (public repos work anonymously),
+        // so leaking the token there is pure added risk with no benefit.
         if let Some(t) = token.filter(|_| base.contains("huggingface.co")) {
             req = req.bearer_auth(t);
         }
@@ -509,7 +511,7 @@ pub async fn local_model_market_files(
                 for rev in ["main", "master"] {
                     let path = format!("/api/models/{}/tree/{rev}", encode_repo_path(&repo));
                     let mut req = client.get(format!("{base}{path}"));
-                    // ENG-02: 用户 HF Token 只发给 huggingface.co 官方域
+                    // ENG-02: the user's HF token goes to huggingface.co only
                     if let Some(t) = token.as_deref().filter(|_| base.contains("huggingface.co")) {
                         req = req.bearer_auth(t);
                     }
@@ -644,8 +646,10 @@ pub fn local_model_hf_token_set(app: AppHandle, token: String) -> Result<(), Str
         secure_store::delete(&app, &account)
             .map_err(|e| ierr!("清除 Token 失败: {}", "Failed to clear token: {}", e))
     } else {
-        // ENG-13: set_reported 失败必须上抛——此前返回值被丢弃，keyring 双双
-        // 失败时用户以为已保存（secure_store 文档明确警告过这个反模式）
+        // ENG-13: a failed set_reported must surface — the return value used
+        // to be dropped, so on double keyring failure the user believed the
+        // token was saved (the secure_store docs explicitly warn about this
+        // anti-pattern)
         if !secure_store::set_reported(&app, &account, token) {
             return Err(ierr!(
                 "保存 Token 失败（密钥存储不可用）",

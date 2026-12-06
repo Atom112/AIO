@@ -188,6 +188,10 @@ export function getCatalogMeta(): {
 }
 
 export async function refreshModelsCatalog(): Promise<Catalog> {
+  // Drop the memoized catalog: `update_models_catalog` rewrites the AppData
+  // file, and keeping `cachedCatalog` would make every caller (including the
+  // startup background update) keep the pre-sync catalog until an app restart.
+  cachedCatalog = null;
   loadPromise = null;
   return loadModelsCatalog();
 }

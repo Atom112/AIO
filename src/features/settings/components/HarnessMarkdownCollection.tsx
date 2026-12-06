@@ -111,7 +111,7 @@ const HarnessMarkdownCollection: Component<HarnessMarkdownCollectionProps> = (pr
             <Icon
               name="document"
               size={13}
-              class="text-[rgba(var(--text-base-rgb),0.3)] shrink-0"
+              class="text-[rgba(var(--text-base-rgb),0.4)] shrink-0"
             />
             <button
               class="flex-1 min-w-0 text-left cursor-pointer border-none bg-transparent p-0"
@@ -122,13 +122,13 @@ const HarnessMarkdownCollection: Component<HarnessMarkdownCollectionProps> = (pr
                 {entry.name}
               </div>
               <Show when={entry.summary}>
-                <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.3)] truncate">
+                <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.4)] truncate">
                   {entry.summary}
                 </div>
               </Show>
             </button>
             <button
-              class="opacity-0 group-hover:opacity-100 text-[rgba(var(--text-base-rgb),0.3)] hover:text-danger transition-all duration-200 cursor-pointer border-none bg-transparent p-1 shrink-0"
+              class="opacity-0 group-hover:opacity-100 text-[rgba(var(--text-base-rgb),0.4)] hover:text-danger transition-all duration-200 cursor-pointer border-none bg-transparent p-1 shrink-0"
               title={t('common.delete')}
               onClick={() => void remove(entry.name)}
             >
@@ -138,7 +138,7 @@ const HarnessMarkdownCollection: Component<HarnessMarkdownCollectionProps> = (pr
         )}
       </For>
       <Show when={entries().length === 0}>
-        <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.3)] py-1.5">
+        <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.4)] py-1.5">
           {t('harness.md.empty')}
         </div>
       </Show>
@@ -146,7 +146,7 @@ const HarnessMarkdownCollection: Component<HarnessMarkdownCollectionProps> = (pr
       {/* Create */}
       <div class="flex items-center gap-2 mt-2">
         <input
-          class="flex-1 min-w-[120px] max-w-[240px] rounded-lg bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.25)] outline-none focus:border-pri-50 transition-colors"
+          class="flex-1 min-w-[120px] max-w-[240px] rounded-lg bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.35)] outline-none focus:border-pri-50 transition-colors"
           placeholder={t('harness.md.namePlaceholder')}
           value={newName()}
           onInput={(e) => setNewName(e.currentTarget.value)}
@@ -185,14 +185,14 @@ const HarnessMarkdownCollection: Component<HarnessMarkdownCollectionProps> = (pr
             <div class="text-sm font-medium text-[rgba(var(--text-base-rgb),0.85)] mb-3">
               {props.label} — {edit()!.name}
               <Show when={edit()!.isNew}>
-                <span class="text-[11px] text-[rgba(var(--text-base-rgb),0.35)]">
+                <span class="text-[11px] text-[rgba(var(--text-base-rgb),0.45)]">
                   {' '}
                   · {t('harness.md.willCreate')}
                 </span>
               </Show>
             </div>
             <textarea
-              class="w-full rounded-lg bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] px-3 py-2 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.25)] outline-none focus:border-pri-50 transition-colors resize-y min-h-[260px] font-mono leading-relaxed"
+              class="w-full rounded-lg bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] px-3 py-2 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.35)] outline-none focus:border-pri-50 transition-colors resize-y min-h-[260px] font-mono leading-relaxed"
               spellcheck={false}
               placeholder={t('harness.md.placeholder')}
               value={draft()}

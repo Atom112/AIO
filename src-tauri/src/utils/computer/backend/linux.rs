@@ -1,11 +1,13 @@
-//! Linux 无障碍后端（AT-SPI2 / zbus）。
+//! Linux accessibility backend (AT-SPI2 / zbus).
 //!
-//! 前提：桌面无障碍必须开启（GNOME: `gsettings set org.gnome.desktop.interface
-//! toolkit-accessibility true`），且 `at-spi-bus-launcher` 在运行；否则连总线都连不上。
+//! Prerequisite: desktop accessibility must be enabled (GNOME: `gsettings set
+//! org.gnome.desktop.interface toolkit-accessibility true`) and `at-spi-bus-launcher`
+//! must be running; otherwise even connecting to the bus fails.
 //!
-//! Wayland 限制：AT-SPI 的**动作与文本插入**走 D-Bus，原生 Wayland 客户端照样可用；
-//! 但物理输入注入（enigo/x11rb）只能到达 X11/XWayland 客户端——`input` 会在
-//! 没有 `DISPLAY` 时显式报错，绝不静默 no-op。
+//! Wayland limitation: AT-SPI **actions and text insertion** go over D-Bus and work for
+//! native Wayland clients too, but physical input injection (enigo/x11rb) only reaches
+//! X11/XWayland clients — `input` reports an explicit error when `DISPLAY` is missing,
+//! never a silent no-op.
 
 use std::collections::HashMap;
 
@@ -17,7 +19,7 @@ use super::{cap, normalize_role, TreeNode, MAX_DEPTH, REF_SCAN_CAP};
 use crate::ierr;
 use crate::utils::computer::{stale_ref_error, Rect, RefIdent, RefTarget, UiNode, UiWindow};
 
-/// 连 AT-SPI 总线（每次调用一次；zbus 连接开销远小于一次 UI 遍历）。
+/// Connect to the AT-SPI bus (once per call; zbus connection overhead is far below one UI tree walk).
 async fn connect() -> Result<AccessibilityConnection, String> {
     AccessibilityConnection::new().await.map_err(|e| {
         ierr!(
@@ -28,7 +30,7 @@ async fn connect() -> Result<AccessibilityConnection, String> {
     })
 }
 
-/// 由总线唯一名 + 对象路径构造 `AccessibleProxy`。
+/// Build an `AccessibleProxy` from a bus unique name + object path.
 async fn accessible<'a>(
     conn: &'a zbus::Connection,
     bus: &str,
@@ -49,7 +51,7 @@ async fn accessible<'a>(
         .map_err(|e| e.to_string())
 }
 
-/// 元素矩形：屏幕坐标系的 extents；接口缺失时为 0 矩形。
+/// Element rect: extents in screen coordinates; a zero rect when the interface is missing.
 async fn rect_of(proxy: &AccessibleProxy<'_>) -> Rect {
     let Ok(proxies) = proxy.proxies().await else {
         return super::EMPTY_RECT;
@@ -68,7 +70,7 @@ async fn rect_of(proxy: &AccessibleProxy<'_>) -> Rect {
     }
 }
 
-/// 值：优先 `valuetext`，其次 `value`（AT-SPI 把两者都放在属性表里）。
+/// Value: `valuetext` preferred, then `value` (AT-SPI exposes both in the attribute map).
 async fn value_of(proxy: &AccessibleProxy<'_>) -> Option<String> {
     let attributes: HashMap<String, String> = proxy.get_attributes().await.ok()?;
     attributes
@@ -78,7 +80,7 @@ async fn value_of(proxy: &AccessibleProxy<'_>) -> Option<String> {
         .filter(|text| !text.is_empty())
 }
 
-/// 是否处于启用状态。
+/// Whether in the enabled state.
 async fn enabled_of(proxy: &AccessibleProxy<'_>) -> bool {
     proxy
         .get_state()
@@ -87,7 +89,7 @@ async fn enabled_of(proxy: &AccessibleProxy<'_>) -> bool {
         .unwrap_or(true)
 }
 
-/// 采集一个元素的节点数据。
+/// Collect one element's node data.
 async fn node_of(proxy: &AccessibleProxy<'_>, depth: usize) -> UiNode {
     let role = proxy
         .get_role_name()
@@ -111,7 +113,7 @@ async fn node_of(proxy: &AccessibleProxy<'_>, depth: usize) -> UiNode {
     }
 }
 
-/// 遍历应用树找目标窗口（frame/window 且名称匹配标题）。
+/// Walk the app tree to find the target window (frame/window with a name matching the title).
 async fn find_window<'a>(
     conn: &'a AccessibilityConnection,
     app_bus: &str,
@@ -158,7 +160,7 @@ async fn find_window<'a>(
     ))
 }
 
-/// 定位窗口树根：先按应用名找应用对象，再在其子树里找窗口。
+/// Locate the window tree root: find the app object by app name first, then its subtree for the window.
 async fn window_root<'a>(
     conn: &'a AccessibilityConnection,
     window: &UiWindow,
@@ -195,7 +197,7 @@ async fn window_root<'a>(
     ))
 }
 
-/// 快照入口：遍历目标窗口的 AT-SPI 树。
+/// Snapshot entry point: walk the target window's AT-SPI tree.
 pub(crate) async fn window_tree(
     window: &UiWindow,
     max_nodes: usize,
@@ -229,7 +231,7 @@ pub(crate) async fn window_tree(
                     built.push(child_proxy);
                 }
             }
-            // 反序压栈保持视觉顺序
+            // Push in reverse to keep visual order on the LIFO stack
             for child in built.into_iter().rev() {
                 stack.push((child, depth + 1));
             }
@@ -238,14 +240,14 @@ pub(crate) async fn window_tree(
     Ok(out)
 }
 
-/// 聚焦窗口：优先 `Component.GrabFocus`，缺失时退回动作列表。
+/// Focus the window: `Component.GrabFocus` preferred, falling back to the action list.
 pub(crate) async fn focus_window(window: &UiWindow) -> Result<(), String> {
     let conn = connect().await?;
     let proxy = window_root(&conn, window).await?;
     focus_proxy(&proxy).await
 }
 
-/// 聚焦一个 `AccessibleProxy`（Component.grab_focus → 动作兜底）。
+/// Focus an `AccessibleProxy` (Component.grab_focus → action fallback).
 async fn focus_proxy(proxy: &AccessibleProxy<'_>) -> Result<(), String> {
     if let Ok(proxies) = proxy.proxies().await {
         if let Ok(component) = proxies.component().await {
@@ -267,7 +269,7 @@ async fn focus_proxy(proxy: &AccessibleProxy<'_>) -> Result<(), String> {
     ))
 }
 
-/// 重新定位引用元素：按身份重建代理，失败再按角色+名称+位置扫描应用树。
+/// Re-locate a ref element: rebuild the proxy from identity, then scan the app tree by role+name+position on failure.
 async fn resolve_element<'a>(
     conn: &'a AccessibilityConnection,
     target: &RefTarget,
@@ -325,7 +327,7 @@ async fn resolve_element<'a>(
     Err(stale_ref_error(&target.ref_label))
 }
 
-/// 原生激活动作（Click/Press/Activate 优先，其次索引 0）；无动作返回 `Ok(false)`。
+/// Native activation action (Click/Press/Activate preferred, then index 0); returns `Ok(false)` when no action exists.
 pub(crate) async fn press(target: &RefTarget) -> Result<bool, String> {
     let conn = connect().await?;
     let proxy = resolve_element(&conn, target).await?;
@@ -351,14 +353,14 @@ pub(crate) async fn press(target: &RefTarget) -> Result<bool, String> {
     Ok(action.do_action(index as i32).await.unwrap_or(false))
 }
 
-/// 聚焦元素。
+/// Focus the element.
 pub(crate) async fn focus_element(target: &RefTarget) -> Result<(), String> {
     let conn = connect().await?;
     let proxy = resolve_element(&conn, target).await?;
     focus_proxy(&proxy).await
 }
 
-/// 无障碍文本插入（EditableText；CJK 文本无需 IME）。
+/// Accessibility text insertion (EditableText; CJK text needs no IME).
 pub(crate) async fn insert_text(target: &RefTarget, text: &str) -> Result<bool, String> {
     let conn = connect().await?;
     let proxy = resolve_element(&conn, target).await?;

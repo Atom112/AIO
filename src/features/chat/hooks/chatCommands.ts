@@ -1,4 +1,4 @@
-// Keyboard/slash command registration for ChatPage (19 registerCommand calls) — extracted from ChatPage.onMount.
+// Keyboard/slash command registration for ChatPage (18 registerCommand calls) — extracted from ChatPage.onMount.
 //
 // label/description strings go through t() (the command palette is user-facing).
 //
@@ -10,7 +10,6 @@ import {
   registerCommand,
 } from '../../../core/shortcuts';
 import { t } from '../../../core/i18n';
-import { savePanelCollapsed } from '../../../core/store/layout';
 import { persistReasoningLevel, persistWebSearch } from '../../../core/store/ui-prefs';
 import {
   openSettingsTab,
@@ -30,8 +29,6 @@ export interface ChatCommandDeps {
   isLeftCollapsed: () => boolean;
   /** Single entry point for the left-panel collapsed state (persistence plus width fallback restore) */
   setLeftCollapsed: (collapsed: boolean) => void;
-  isRightCollapsed: () => boolean;
-  setIsRightCollapsed: (v: boolean) => void;
   // Topic / project
   addTopic: () => Promise<void>;
   setShowProjectCreateModal: (v: boolean) => void;
@@ -43,7 +40,7 @@ export interface ChatCommandDeps {
   // Mode & search
   reasoningLevel: () => 'off' | 'low' | 'medium' | 'high';
   webSearchEnabled: () => boolean;
-  // P3（localStorage 收编）：setter 经 ui-prefs 的 persist*（信号+写盘一体），钩子不再取用
+  // Setters go through ui-prefs' persist* helpers (signal + persist combined); the hook no longer consumes them
   // Data access
   datas: DatasState;
   setDatas: typeof storeSetDatas;
@@ -66,8 +63,6 @@ export function registerChatCommands(deps: ChatCommandDeps): string[] {
   const {
     isLeftCollapsed,
     setLeftCollapsed,
-    isRightCollapsed,
-    setIsRightCollapsed,
     addTopic,
     setShowProjectCreateModal,
     switchToChat,
@@ -75,7 +70,6 @@ export function registerChatCommands(deps: ChatCommandDeps): string[] {
     isThinking,
     handleStopGeneration,
     reasoningLevel,
-    // P3（localStorage 收编）：setter 不再取用——persist* 已在 ui-prefs 内同时置信号与写盘
     webSearchEnabled,
     datas,
     setDatas,
@@ -94,15 +88,6 @@ export function registerChatCommands(deps: ChatCommandDeps): string[] {
     id: 'toggle-left-sidebar',
     handler: () => {
       setLeftCollapsed(!isLeftCollapsed());
-    },
-  });
-
-  const cmdToggleRight = registerCommand({
-    id: 'toggle-right-sidebar',
-    handler: () => {
-      const newState = !isRightCollapsed();
-      setIsRightCollapsed(newState);
-      savePanelCollapsed('right', newState);
     },
   });
 
@@ -372,7 +357,6 @@ export function registerChatCommands(deps: ChatCommandDeps): string[] {
   // Collect all command ids so the caller can unregister them in onCleanup
   ids.push(
     cmdToggleLeft,
-    cmdToggleRight,
     cmdNewTopic,
     cmdNewProject,
     cmdStopGen,

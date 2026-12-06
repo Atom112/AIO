@@ -35,7 +35,7 @@ import {
 } from './models';
 import { currentProjectId, projects } from './project';
 import { isDarkMode } from './ui-prefs';
-import { applyPalette, selectedPalette } from './theme-palettes';
+import { applyPalette, applyCodeTheme, selectedPalette } from './theme-palettes';
 import { selectAutoStartIds } from '../utils/mcp';
 export interface DatasState {
   /** All assistants, including their topics and message trees */
@@ -74,14 +74,15 @@ export const [mcpToolsCache, setMcpToolsCache] = createSignal<ToolSpec[]>([]);
 export const [skills, setSkills] = createSignal<Record<string, SkillConfig>>({});
 
 /**
- * 项目级 MCP 待确认队列（P0-1 信任门的前端侧）。
- * 打开/切换项目时填充来自 `.aio/mcp-servers.json` 且尚未信任的服务器；
- * autoStart 对它们一律跳过，直到用户确认（落盘信任标记）或忽略（仅本次会话）。
+ * Project-level MCP servers awaiting confirmation (frontend side of the P0-1 trust gate).
+ * Filled on project open/switch with untrusted servers from `.aio/mcp-servers.json`;
+ * autoStart always skips them until the user confirms (persisted trust mark) or ignores
+ * (this session only).
  */
 export const [pendingProjectMcpServers, setPendingProjectMcpServers] = createSignal<
   McpServerConfig[]
 >([]);
-/** 待确认队列归属的项目 ID。 */
+/** Project ID the pending-confirmation queue belongs to. */
 export const [pendingProjectMcpProjectId, setPendingProjectMcpProjectId] = createSignal<
   string | null
 >(null);
@@ -126,10 +127,12 @@ const installMcpListeners = async () => {
 };
 
 /**
- * 进行中的 autoStart（跨 initMcpServers 并发调用去重）。initMcpServers 有多个
- * 触发点（应用启动 / 项目选择 / ChatPage effect / 模式选择 / topic 操作），项目
- * 打开瞬间并发触发；各调用在首个 start 完成前快照 statusMap，看不到 connecting
- * 态，会对同一 server 重复 start（后端为重启语义：杀旧起新）。
+ * autoStarts currently in flight (dedupes concurrent initMcpServers calls).
+ * initMcpServers has several trigger points (app startup / project selection /
+ * ChatPage effect / mode selection / topic actions) that fire concurrently the moment
+ * a project opens; each call snapshots statusMap before the first start completes,
+ * cannot see the connecting state, and would start the same server again — the
+ * backend treats a start as restart semantics (kill old, spawn new).
  */
 const autoStartsInFlight = new Set<string>();
 
@@ -501,6 +504,10 @@ createEffect(() => {
   // Set a flag to globally disable transitions so a scheme switch is instant.
   document.documentElement.setAttribute('data-theme-changing', '');
   applyPalette(palette, document.documentElement);
+  // Keep both schemes' code-block syntax themes on the root: a block can switch
+  // between light and dark independently of the app theme (sun/moon button).
+  applyCodeTheme(selectedPalette('light'), 'light', document.documentElement);
+  applyCodeTheme(selectedPalette('dark'), 'dark', document.documentElement);
   try {
     localStorage.setItem('dark-mode', String(mode === 'dark'));
   } catch {

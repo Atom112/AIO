@@ -104,37 +104,21 @@ const ModelSelector: Component = () => {
         }}
       >
         <div class="flex flex-col overflow-y-auto scrollbar-thin">
-          {/* Cloud models */}
+          {/* Cloud models — shadcn DropdownMenuLabel styling: plain medium-weight
+              text, no uppercase/banner background (groups separate via spacing). */}
           <div
-            class="px-3 py-2 text-[11px] font-bold uppercase tracking-widest sticky top-0"
-            style={{
-              color: 'rgba(var(--text-base-rgb),0.35)',
-              background: 'rgba(var(--text-base-rgb),0.04)',
-              'border-bottom': '1px solid var(--border-dim)',
-            }}
+            class="px-2 py-1.5 text-[13px] font-medium"
+            style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
           >
             {t('chat.model.cloud')}
           </div>
-          <div class="p-1.5">
+          <div class="px-1 pb-1">
             <For each={cloudModels()}>
               {(model) => (
                 <div
-                  class="flex items-center gap-2 p-2 rounded-lg cursor-pointer select-none transition-all"
-                  style={{ color: 'rgba(var(--text-base-rgb),0.6)' }}
+                  class="flex items-center gap-2 px-2 py-1.5 rounded-sm cursor-pointer select-none transition-colors hover:bg-[var(--hover-bg)]"
                   classList={{ '!bg-[rgba(var(--primary-rgb),0.12)]': isCurrent(model) }}
                   onClick={() => handlePick(model)}
-                  onMouseEnter={(e) => {
-                    if (!isCurrent(model)) {
-                      e.currentTarget.style.background = 'var(--hover-bg)';
-                      e.currentTarget.style.color = 'rgb(var(--text-base-rgb))';
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    if (!isCurrent(model)) {
-                      e.currentTarget.style.background = 'transparent';
-                      e.currentTarget.style.color = 'rgba(var(--text-base-rgb),0.6)';
-                    }
-                  }}
                 >
                   <div class="w-6 h-6 bg-white rounded-full flex items-center justify-center shrink-0">
                     <img
@@ -149,7 +133,7 @@ const ModelSelector: Component = () => {
                     </div>
                     <div
                       class="text-[10px] truncate"
-                      style={{ color: 'rgba(var(--primary-rgb),0.5)' }}
+                      style={{ color: 'rgba(var(--primary-rgb),0.55)' }}
                     >
                       {model.owned_by}
                     </div>
@@ -168,45 +152,32 @@ const ModelSelector: Component = () => {
             <Show when={cloudModels().length === 0}>
               <div
                 class="p-3 text-center text-[12px]"
-                style={{ color: 'rgba(var(--text-base-rgb),0.25)' }}
+                style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
               >
                 {t('chat.model.noCloud')}
               </div>
             </Show>
           </div>
 
-          {/* Local models */}
+          {/* Local models — shadcn DropdownMenuLabel + separator styling. */}
           <div
-            class="px-3 py-2 text-[11px] font-bold uppercase tracking-widest"
-            style={{
-              color: 'rgba(var(--text-base-rgb),0.35)',
-              background: 'rgba(var(--text-base-rgb),0.04)',
-              'border-top': '1px solid var(--border-dim)',
-              'border-bottom': '1px solid var(--border-dim)',
-            }}
+            class="mx-1 my-1 h-px shrink-0"
+            style={{ background: 'var(--border-dim)' }}
+            aria-hidden="true"
+          />
+          <div
+            class="px-2 py-1.5 text-[13px] font-medium"
+            style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
           >
             {t('chat.model.local')}
           </div>
-          <div class="p-1.5">
+          <div class="px-1 pb-1">
             <For each={localModels()}>
               {(model) => (
                 <div
-                  class="flex items-center gap-2 p-2 rounded-lg cursor-pointer select-none transition-all"
-                  style={{ color: 'rgba(var(--text-base-rgb),0.6)' }}
+                  class="flex items-center gap-2 px-2 py-1.5 rounded-sm cursor-pointer select-none transition-colors hover:bg-[var(--hover-bg)]"
                   classList={{ '!bg-[rgba(var(--primary-rgb),0.12)]': isCurrent(model) }}
                   onClick={() => handlePick(model)}
-                  onMouseEnter={(e) => {
-                    if (!isCurrent(model)) {
-                      e.currentTarget.style.background = 'var(--hover-bg)';
-                      e.currentTarget.style.color = 'rgb(var(--text-base-rgb))';
-                    }
-                  }}
-                  onMouseLeave={(e) => {
-                    if (!isCurrent(model)) {
-                      e.currentTarget.style.background = 'transparent';
-                      e.currentTarget.style.color = 'rgba(var(--text-base-rgb),0.6)';
-                    }
-                  }}
                 >
                   <div class="w-6 h-6 bg-white rounded-full flex items-center justify-center shrink-0">
                     <img
@@ -240,7 +211,7 @@ const ModelSelector: Component = () => {
             <Show when={localModels().length === 0}>
               <div
                 class="p-3 text-center text-[12px]"
-                style={{ color: 'rgba(var(--text-base-rgb),0.25)' }}
+                style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
               >
                 {t('chat.model.noLocal')}
               </div>

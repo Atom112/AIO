@@ -48,6 +48,8 @@ import {
   findLeadingSlashCommand,
 } from '../../../core/shortcuts';
 import SlashCommandMenu from '../../../shared/components/SlashCommandMenu';
+import FileMentionMenu from './FileMentionMenu';
+import TopicBreadcrumb from './TopicBreadcrumb';
 import SlashHighlightedTextarea from '../../../shared/components/SlashHighlightedTextarea';
 import Icon from '../../../shared/components/Icon';
 import { formatNumber, t } from '../../../core/i18n';
@@ -150,7 +152,6 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
   // content growth changes scrollHeight but not its box size (RO on it only fires once, at
   // observe()); the wrapper grows with content, so each streaming expansion triggers RO.
   let streamContentRef: HTMLDivElement | undefined;
-  // 阶段4 第2项（拆分切片）：滚动跟随引擎抽至 useChatAutoScroll（报告点名路径）
   const { autoScroll, handleWheel, handleScroll, scrollBackToBottom } = useChatAutoScroll({
     scrollContainerRef: () => scrollContainerRef,
     streamContentRef: () => streamContentRef,
@@ -320,8 +321,8 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
   };
 
   /** On topic switch: reset auto-scroll and the history-length baseline, then snap to the latest conversation */
-  // 阶段4 第2项（拆分切片）：滚动跟随逻辑已抽至 useChatAutoScroll；此处只保留
-  // 动画记忆的清理（入场动画去重，非滚动职责）。
+  // The scroll-follow engine lives in useChatAutoScroll; only the entrance-animation
+  // memory cleanup (dedupe, not a scroll concern) is kept here.
   createEffect(
     on(
       () => props.activeTopic?.id,
@@ -512,27 +513,22 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
       <Show
         when={props.isSelectingMessages}
         fallback={
-          <div class="flex items-center justify-between px-1 pb-3 shrink-0">
-            <span
-              class="text-sm font-medium truncate"
-              style={{ color: 'rgba(var(--text-base-rgb),0.7)' }}
-            >
-              {props.isDraft
-                ? (currentProject()?.name ?? '')
-                : ((currentProject()?.name || props.activeTopic?.name) ?? '')}
-            </span>
-            <div class="flex items-center">
+          <div class="flex h-8 items-center justify-between gap-3 px-1 pb-1.5 shrink-0">
+            {/* pb biases the breadcrumb + share group upward inside the fixed h-8
+                row, keeping clearance to the content starting below it. */}
+            <TopicBreadcrumb topic={props.activeTopic} class="flex-1" />
+            <div class="flex items-center shrink-0">
               <CollabRoomStrip topic={() => props.activeTopic} />
               <Show when={props.canShare && props.activeTopic}>
                 <button
-                  class="group inline-flex items-center justify-center bg-transparent rounded-lg cursor-pointer w-8 h-8 hover:w-[68px] transition-all duration-200 hover:px-2 hover:bg-[rgba(var(--text-base-rgb),0.06)]"
+                  class="group inline-flex items-center justify-center bg-transparent rounded-lg cursor-pointer w-7 h-7 hover:w-[64px] transition-all duration-200 hover:px-2 hover:bg-[rgba(var(--text-base-rgb),0.06)]"
                   style={{
                     border: '1px solid var(--border-dim)',
-                    color: 'rgba(var(--text-base-rgb),0.45)',
+                    color: 'rgba(var(--text-base-rgb),0.55)',
                   }}
                   onClick={() => props.onOpenShare()}
                 >
-                  <Icon src="/icons/app-logo/share.svg" class="w-[15px] h-[15px] shrink-0" />
+                  <Icon src="/icons/app-logo/share.svg" class="w-[14px] h-[14px] shrink-0" />
                   <span class="overflow-hidden whitespace-nowrap text-[11px] max-w-0 opacity-0 transition-all duration-200 group-hover:max-w-[80px] group-hover:opacity-100 group-hover:ml-1">
                     {t('common.share')}
                   </span>
@@ -553,7 +549,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
             </button>
           </div>
           <div class="flex items-center gap-3">
-            <span class="text-xs text-[rgba(var(--text-base-rgb),0.5)]">
+            <span class="text-xs text-[rgba(var(--text-base-rgb),0.6)]">
               {t('chat.selectedMessages', { count: formatNumber(props.selectedMessageIds.size) })}
             </span>
             <button
@@ -675,7 +671,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                     stroke-linecap="round"
                   />
                 </svg>
-                <span class="text-xs" style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}>
+                <span class="text-xs" style={{ color: 'rgba(var(--text-base-rgb),0.65)' }}>
                   {t('chat.compacting')}
                 </span>
               </div>
@@ -804,11 +800,11 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                       <button
                         type="button"
                         class={'px-1.5 py-0.5 bg-[rgba(var(--surface-alt-bg),0.5)] ' + btnGhost}
-                        style={{ color: 'rgba(var(--text-base-rgb),0.5)', 'font-weight': '400' }}
+                        style={{ color: 'rgba(var(--text-base-rgb),0.6)', 'font-weight': '400' }}
                         classList={{
-                          // 全响应式：open 恒深背景（important 压过常态类）；
-                          // 非 open 才允许 hover 浅深背景。不做任何 JS 样式写入，
-                          // 杜绝 mouseleave 守卫漏恢复导致的深色残留。
+                          // Fully reactive: open is always dark (important beats the normal
+                          // class); only non-open allows the lighter hover background. No JS
+                          // style writes, so a missed mouseleave guard can't leave dark residue.
                           '!bg-[rgba(var(--surface-bg),0.7)]': branchOpen(),
                           'hover:bg-[rgba(var(--surface-bg),0.6)]': !branchOpen(),
                         }}
@@ -849,24 +845,20 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                           onClick={(e) => e.stopPropagation()}
                         >
                           <div
-                            class="px-3 py-2 text-[11px] font-bold uppercase tracking-widest"
-                            style={{
-                              color: 'rgba(var(--text-base-rgb),0.35)',
-                              background: 'rgba(var(--text-base-rgb),0.04)',
-                              'border-bottom': '1px solid var(--border-dim)',
-                            }}
+                            class="px-2 py-1.5 text-[13px] font-medium"
+                            style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
                           >
                             {t('chat.switchBranch')}
                           </div>
-                          <div class="py-1 max-h-[200px] overflow-y-auto">
+                          <div class="px-1 pb-1 max-h-[200px] overflow-y-auto">
                             <For each={gitBranches()}>
                               {(branch) => (
                                 <button
                                   type="button"
-                                  class="w-full flex items-center gap-2 px-3 py-2 text-left transition-colors cursor-pointer border-none text-[13px]"
+                                  class="w-full flex items-center gap-2 px-2 py-1.5 rounded-sm text-left transition-colors cursor-pointer border-none text-[13px] hover:bg-[var(--hover-bg)]"
                                   style={{ color: 'rgba(var(--text-base-rgb),0.75)' }}
                                   classList={{
-                                    '!bg-[rgba(var(--surface-bg),0.5)]': branch === gitBranch(),
+                                    '!bg-[rgba(var(--primary-rgb),0.12)]': branch === gitBranch(),
                                   }}
                                   onClick={async () => {
                                     if (branch === gitBranch()) {
@@ -882,15 +874,6 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                                       setTimeout(() => setBranchToast(null), 3000);
                                     }
                                   }}
-                                  onMouseEnter={(e) => {
-                                    if (branch !== gitBranch())
-                                      e.currentTarget.style.background =
-                                        'rgba(var(--text-base-rgb),0.05)';
-                                  }}
-                                  onMouseLeave={(e) => {
-                                    if (branch !== gitBranch())
-                                      e.currentTarget.style.background = 'transparent';
-                                  }}
                                 >
                                   <span class="flex-1 truncate">{branch}</span>
                                   <Show when={branch === gitBranch()}>
@@ -898,7 +881,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                                       name="check"
                                       size={13}
                                       class="shrink-0"
-                                      style={{ color: 'rgba(var(--text-base-rgb),0.7)' }}
+                                      style={{ color: 'rgba(var(--primary-rgb),0.9)' }}
                                     />
                                   </Show>
                                 </button>
@@ -925,7 +908,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                   <Show when={selectedModel()?.engine_type && localEngineName()}>
                     <span
                       class="inline-flex items-center gap-1 text-[11px] shrink-0"
-                      style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
+                      style={{ color: 'rgba(var(--text-base-rgb),0.6)' }}
                     >
                       <Show
                         when={isStartingLocalModel()}
@@ -1008,7 +991,11 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
               }
             }}
             placeholder={
-              collabRole() === 'controller' ? t('chat.collab.prompt') : t('chat.input.placeholder')
+              collabRole() === 'controller'
+                ? t('chat.collab.prompt')
+                : currentProject()
+                  ? t('chat.input.placeholderFiles')
+                  : t('chat.input.placeholder')
             }
             commandRange={findLeadingSlashCommand}
             textareaRef={(el) => {
@@ -1020,6 +1007,12 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
             textareaRef={textareaEl()}
             inputMessage={props.inputMessage}
             setInputMessage={props.setInputMessage}
+          />
+          <FileMentionMenu
+            textareaRef={textareaEl()}
+            inputMessage={props.inputMessage}
+            setInputMessage={props.setInputMessage}
+            projectPath={currentProject()?.path ?? null}
           />
 
           <div
@@ -1036,7 +1029,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
 
               <button
                 class={'p-1.5 ' + btnIcon}
-                style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                 title={t('chat.attachFile')}
                 onClick={async () => {
                   const selected = await open({ multiple: true });
@@ -1052,7 +1045,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                 }}
                 onMouseLeave={(e) => {
                   e.currentTarget.style.background = 'transparent';
-                  e.currentTarget.style.color = 'rgba(var(--text-base-rgb),0.4)';
+                  e.currentTarget.style.color = 'rgba(var(--text-base-rgb),0.5)';
                 }}
               >
                 <Icon src="/icons/app-logo/paperclip.svg" class="w-5 h-5" />
@@ -1060,7 +1053,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
 
               <button
                 class={'p-1.5 ' + btnIcon}
-                style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                 title={t('chat.uploadImage')}
                 onClick={async () => {
                   const selected = await open({
@@ -1079,7 +1072,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                 }}
                 onMouseLeave={(e) => {
                   e.currentTarget.style.background = 'transparent';
-                  e.currentTarget.style.color = 'rgba(var(--text-base-rgb),0.4)';
+                  e.currentTarget.style.color = 'rgba(var(--text-base-rgb),0.5)';
                 }}
               >
                 <Icon src="/icons/app-logo/image-photo.svg" class="w-5 h-5" />
@@ -1192,7 +1185,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
             </h2>
             <p
               style={{
-                color: 'rgba(var(--text-base-rgb),0.5)',
+                color: 'rgba(var(--text-base-rgb),0.6)',
                 'font-size': '0.875rem',
                 'max-width': '80%',
                 'z-index': '2',

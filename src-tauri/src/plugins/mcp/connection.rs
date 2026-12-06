@@ -242,9 +242,11 @@ mod tests {
         }
     }
 
-    /// MCP-19 回归：服务器以 JSON 字符串回显 id（"id":"1"）时必须能关联到
-    /// pending 请求——历史上严格 u64 反序列化失败后该行被静默丢弃，
-    /// 请求挂到超时。非数字字符串 id 仍然无法关联（保持丢弃语义）。
+    /// MCP-19 regression: when a server echoes the id as a JSON string
+    /// ("id":"1") it must still correlate with the pending request — strict
+    /// u64 deserialization historically failed and the line was silently
+    /// dropped, leaving the request to hang until timeout. Non-numeric string
+    /// ids still cannot correlate (drop semantics kept).
     #[tokio::test]
     async fn string_echoed_rpc_ids_are_correlated_on_stdio() {
         let conn = McpConnection::new("test", "stdio", Box::new(NoopTransport));

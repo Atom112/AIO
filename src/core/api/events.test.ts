@@ -21,7 +21,7 @@ describe('EVENTS', () => {
 });
 
 /**
- * Event registry parity gate (阶段5): every backend event constant must exist in
+ * Event registry parity gate: every backend event constant must exist in
  * the frontend EVENTS map and vice versa — a drift on either side means a listener
  * subscribing to an event the backend never emits (dead listener) or a backend
  * emitting an event nothing consumes (silent loss).

@@ -54,7 +54,7 @@ const HarnessCustomAgentModal: Component<HarnessCustomAgentModalProps> = (props)
   };
 
   const inputClass =
-    'w-full rounded-lg bg-[rgba(0,0,0,0.2)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.25)] outline-none focus:border-pri-50 transition-colors';
+    'w-full rounded-lg bg-[rgba(0,0,0,0.2)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.35)] outline-none focus:border-pri-50 transition-colors';
 
   return (
     <div

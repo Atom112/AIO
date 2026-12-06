@@ -151,7 +151,7 @@ A legacy `.aio/knowledge.json` is auto-migrated the first time memory is opened;
 
 - Batch delegation allows 1-10 subtasks; by default a maximum of 5 run concurrently, with the rest queued.
 - In non-auto mode, check if there is an unhandled batch approval dialog.
-- Sub-agent model overrides only list cloud models; local models are used by inheriting from the main Agent.
+- Subagent model overrides only list cloud models; local models are used by inheriting from the main Agent.
 - Failure of one subtask does not cancel other completed results; check the error in the corresponding step card.
 - If a custom role lacks the required tools, adjust its allow/deny list or switch to a suitable built-in role.
 

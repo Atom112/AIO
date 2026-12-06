@@ -227,7 +227,7 @@ fn language_server_install_hint(command: &str) -> Option<&'static str> {
 /// Resolves (or lazily starts) the `LspClient` for a project + language.
 ///
 /// The agent cannot call the frontend's `auto_detect_ls`/`start_lsp_server`
-/// commands — the old "请先使用 auto_detect_ls 启动" error was a dead end that
+/// commands — the old "run auto_detect_ls first" error was a dead end that
 /// made the whole LSP tool chain unusable whenever the server had not already
 /// been started at project open. Now the server is started on demand; only a
 /// start FAILURE (typically: not installed) is an error.

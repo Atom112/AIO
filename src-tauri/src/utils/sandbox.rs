@@ -322,7 +322,7 @@ mod imp {
                 // still cover this subtree. Degrade to warn + a taskkill-fallback
                 // guard instead of failing the command — the historic fail-closed
                 // here made every sandbox test red in the self-hosting environment
-                // (harness feedback round 1, P0-2: "tests are永远红").
+                // (harness feedback round 1, P0-2: "tests are always red").
                 if err.raw_os_error() == Some(50) {
                     tracing::warn!(
                         "[sandbox] 嵌套 Job 拒绝 assign（pid={}，已在祖先 Job 内——UI 限制/树回收由祖先 Job 继续承担），本执行降级为 taskkill 兜底回收",
@@ -460,7 +460,11 @@ pub fn resume_suspended_child(pid: u32) -> Result<(), String> {
 // attribute — no capability = no network egress (network=true injects internetClient).
 // Layered on top of the Job Object (process count / lifetime limits + whole-tree cleanup). See the module header.
 #[cfg(windows)]
+pub(crate) mod host_proxy;
+#[cfg(windows)]
 pub(crate) mod win_appcontainer;
+#[cfg(windows)]
+pub mod win_restricted_token;
 #[cfg(windows)]
 pub use win_appcontainer::{
     add_session_rx_grant, revoke_project_grants, session_rx_grants, spawn_in_appcontainer,
@@ -480,11 +484,13 @@ pub use win_appcontainer::{
 // Both are enabled only when the tool exists; otherwise execution falls back to native
 // (backstopped by `setpgid` process-group cleanup), so no environment regresses on a missing dependency.
 
-/// $HOME 下需要**只读回绑**的工具链子目录（命令运行需要它们）。
-/// 其余 home 内容被 tmpfs 遮蔽、对命令不可见——`~/.ssh`、云凭据、
-/// `~/.config` 里其他工具的 token 等一律读不到（SEC-01 读边界）。
-/// 注意刻意不包含 `.local`（`share` 下有多种工具的凭据）与整个 `.config`
-/// （gh / npm / gcloud 的 token 都在里面），git 配置只放行 `.config/git`。
+/// Toolchain subdirectories under $HOME that need **read-only re-binding**
+/// (commands need them to run). The rest of home is shadowed by a tmpfs and
+/// invisible to the command — `~/.ssh`, cloud credentials, and tokens of
+/// other tools under `~/.config` are unreadable (SEC-01 read boundary).
+/// Deliberately excludes `.local` (credentials of many tools under `share`)
+/// and all of `.config` (gh / npm / gcloud tokens live there); only
+/// `.config/git` is allowed for git config.
 const HOME_TOOLCHAIN_SUBDIRS: &[&str] = &[
     ".cargo",
     ".rustup",
@@ -500,7 +506,8 @@ const HOME_TOOLCHAIN_SUBDIRS: &[&str] = &[
     ".config/git",
 ];
 
-/// $HOME 下需要只读回绑的单个文件（git 全局配置）。
+/// Individual files under $HOME needing read-only re-binding (the git
+/// global config).
 const HOME_TOOLCHAIN_FILES: &[&str] = &[".gitconfig"];
 
 /// Builds the Linux bubblewrap wrapper argv (fully replaces the "sh -c cmd" launch argv). Pure function, unit-testable cross-platform.
@@ -537,8 +544,10 @@ pub fn build_bwrap_argv(
         root.clone(),
         root.clone(),
     ];
-    // Codex 式仓库历史保护：read-only 回绑盖在 RW 根绑定之上（argv 顺序即挂载
-    // 叠加顺序），.git 子树对沙箱内命令只读。--ro-bind-try：无 .git 的目录无害跳过。
+    // Codex-style repository history protection: a read-only re-bind layered
+    // on top of the RW root bind (argv order is the mount stacking order),
+    // making the .git subtree read-only for sandboxed commands. --ro-bind-try:
+    // directories without .git skip harmlessly.
     if protect_git_ro {
         let git_dir = format!("{root}/.git");
         argv.push("--ro-bind-try".to_string());
@@ -609,8 +618,9 @@ pub fn build_sandbox_exec_argv(
     } else {
         "(deny network*)\n".to_string()
     };
-    // Codex 式仓库历史保护：deny 追加在 allow 之后（SBPL 后匹配者胜），.git 子树
-    // 在「项目根可写」内被单独抠回只读。
+    // Codex-style repository history protection: the deny is appended after
+    // the allow (in SBPL the later match wins), carving the .git subtree back
+    // to read-only inside the "project root writable" rule.
     let git_rule = if protect_git_ro {
         format!("(deny file-write* (subpath \"{root}/.git\"))\n")
     } else {
@@ -653,7 +663,8 @@ pub fn build_sandbox_exec_argv(
 /// `allow_network`: false (default) = no network egress inside the sandbox (Linux `--unshare-net` /
 /// macOS SBPL `deny network*`); true = keep the host network (explicitly declared by the model, visible in approvals).
 /// `protect_git_ro`: Codex-style `<root>/.git` deny-write inside the sandbox.
-/// Windows 构建下无调用方（bwrap/SBPL 仅 Unix）——保留接口供 Unix 目标。
+/// No callers under Windows builds (bwrap/SBPL are Unix-only) — kept as the
+/// interface for Unix targets.
 #[allow(unused_variables)]
 #[cfg_attr(windows, allow(dead_code))]
 pub fn sandbox_command_prefix(
@@ -906,12 +917,15 @@ mod tests {
         );
     }
 
-    /// Codex 式仓库历史保护（Linux）：.git 以 read-only 回绑盖在 RW 根绑定之上；
-    /// 关闭保护时不出现该绑定。
+    /// Codex-style repository history protection (Linux): .git is layered
+    /// read-only on top of the RW root bind; the bind is absent when the
+    /// protection is off.
     #[test]
     fn bwrap_git_ro_protection() {
         let root = std::env::temp_dir().to_string_lossy().into_owned();
-        // 构建器内部 canonicalize（Windows 产出 \\?\ 前缀路径），期望值须同源
+        // The builder canonicalizes internally (Windows yields \\?-
+        // prefixed paths), so the expected value must come from the same
+        // source
         let root = std::path::Path::new(&root)
             .canonicalize()
             .expect("canon")
@@ -921,7 +935,8 @@ mod tests {
         let joined = protected.join(" ");
         let expected = format!("--ro-bind-try {root}/.git {root}/.git");
         assert!(joined.contains(&expected), "应有 .git 只读回绑: {joined}");
-        // 叠加顺序：RW 根绑定在前、.git 只读回绑在后（argv 顺序即挂载叠加顺序）
+        // Stacking order: the RW root bind comes first, the .git read-only
+        // re-bind after (argv order is the mount stacking order)
         let rw_pos = joined
             .find(&format!("--bind {root} {root}"))
             .expect("rw bind");
@@ -934,8 +949,10 @@ mod tests {
         );
     }
 
-    /// Codex 式仓库历史保护（macOS）：deny file-write* 追加在项目根 allow 之后
-    /// （SBPL 后匹配者胜），关闭保护时不含该规则。
+    /// Codex-style repository history protection (macOS): the
+    /// deny file-write* is appended after the project-root allow (in SBPL
+    /// the later match wins); the rule is absent when the protection is
+    /// off.
     #[test]
     fn sandbox_exec_git_ro_protection() {
         let root = std::env::temp_dir().to_string_lossy().into_owned();

@@ -85,7 +85,7 @@ const ThinkBlock: Component<ThinkBlockProps> = (props) => {
     >
       <button
         type="button"
-        class="flex items-center w-full gap-2 px-3 py-2 cursor-pointer select-none bg-transparent border-none text-[rgba(var(--text-base-rgb),0.5)] text-xs transition-colors duration-200 hover:text-[rgba(var(--text-base-rgb),0.75)]"
+        class="flex items-center w-full gap-2 px-3 py-2 cursor-pointer select-none bg-transparent border-none text-[rgba(var(--text-base-rgb),0.6)] text-xs transition-colors duration-200 hover:text-[rgba(var(--text-base-rgb),0.75)]"
         onClick={toggle}
         aria-expanded={isExpanded()}
       >
@@ -95,11 +95,11 @@ const ThinkBlock: Component<ThinkBlockProps> = (props) => {
         <span class="font-medium flex-none">
           {props.isStreaming ? t('chat.thinkingActive') : t('chat.thought')}
         </span>
-        <span class="font-mono text-[rgba(var(--text-base-rgb),0.3)] text-[11px] flex-none ml-0.5">
+        <span class="font-mono text-[rgba(var(--text-base-rgb),0.4)] text-[11px] flex-none ml-0.5">
           {formatDuration(elapsedMs())}
         </span>
         <span
-          class="flex items-center justify-center ml-auto text-[rgba(var(--text-base-rgb),0.3)] transition-[transform,color] duration-200"
+          class="flex items-center justify-center ml-auto text-[rgba(var(--text-base-rgb),0.4)] transition-[transform,color] duration-200"
           aria-hidden="true"
         >
           <Icon name="arrow-left" size={11} class="-rotate-90 transition-transform duration-200" />
@@ -110,7 +110,7 @@ const ThinkBlock: Component<ThinkBlockProps> = (props) => {
           ref={bodyRef}
           onWheel={handleBodyWheel}
           onScroll={handleBodyScroll}
-          class="text-[12.5px] leading-relaxed italic whitespace-pre-wrap break-words text-[rgba(var(--text-base-rgb),0.55)] px-2.5 py-2 max-h-[360px] overflow-y-auto"
+          class="text-[12.5px] leading-relaxed italic whitespace-pre-wrap break-words text-[rgba(var(--text-base-rgb),0.65)] px-2.5 py-2 max-h-[360px] overflow-y-auto"
         >
           {props.content}
         </div>

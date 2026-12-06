@@ -4,6 +4,60 @@
 
 ## [Unreleased]
 
+### 目录同步修复（供应商目录 / MCP 商店）
+
+- **供应商目录同步恒失败**：上游 `models.json` 已增长到 11.96MB（2026-11-29：327 供应商 / 10,129 模型），旧的 10MB 响应体上限让每次同步都以「响应体超过上限」失败（UI 只显示笼统的「失败」）。上限提升到 32MB，请求总超时 30s→60s（GitHub raw 在部分网络下 12MB 需要 >30s），失败时展示后端返回的具体原因
+- **同步成功后界面仍显示旧目录**：`refreshModelsCatalog` 只清了 `loadPromise`，没有清 `cachedCatalog`，`loadModelsCatalog()` 直接返回同步前的缓存；且设置页刷新的是 utils 缓存，没有写入 store 信号。现在同步成功会清空缓存并经 `reloadCatalogIntoStore()` 更新 store（启动后台更新同样走该路径），供应商列表与「更新于」立即反映新目录
+- **MCP 商店刷新可能写入残表且无反馈**：全量 Registry 已超过 10,000 条（旧 100 页上限），中途翻页失败会把已取到的残表当作全表落盘并缓存 6h；页数上限提升到 200，只有拿到 `next_cursor` 结束的完整抓取才写缓存，显式「刷新」失败直接报错（后台加载仍回退完整旧快照），成功时在工具栏显示「已更新 N 个服务器」
+- 验证：`tsc --noEmit`、`check:i18n`（1365 keys）、`check:gates`、`prettier --check`、eslint（改动文件）、`cargo clippy --lib -D warnings`、`cargo test --lib commands::mcp_catalog`（3 过）
+
+### 供应商列表按精选折叠
+
+- 设置 → 供应商默认只展示 34 个精选供应商（直连大厂 / 云聚合 / 国内主流，见 `src/core/utils/providerFeatured.ts`）以及所有已配置供应商，其余折叠；搜索始终覆盖完整目录，冷门供应商无需展开也能搜到，任意 OpenAI-compatible 端点仍可通过自定义供应商接入
+- 列表底部新增无边框的「展开所有供应商」/「收起」文字行（三角箭头，hover 高亮），选择持久化到 localStorage；搜索时该行隐藏（搜索始终覆盖完整目录），排序为已启用置顶 → 精选顺序 → 字母序
+- 测试/验证：新增 `providerFeatured.test.ts`（精选 id 必须存在于内置目录、无重复、非精选排序末位），vitest 3 过、`tsc --noEmit`、`check:i18n`（1367 keys）、`check:gates`、eslint、`prettier --check`、`vite build`
+
+### 供应商详情改为独立标签页
+
+- 点击供应商行不再打开弹窗：详情在聊天标签栏中新开独立标签（齿轮图标 + 「供应商名称-设置」），关闭标签回到「设置」标签的供应商列表
+- 支持同时打开多个供应商标签；重复打开同一个供应商只切换到已有标签（不重复创建）；关闭当前标签优先切到相邻供应商标签，全部关闭后回到「设置」标签。自定义供应商与本地引擎使用各自的显示名（如 `scnet-设置`、`llama.cpp-设置`），详情表单按需懒加载，不进入聊天首屏包
+- 验证：真实运行界面 CDP 检查（多标签并存、重复打开去重、关闭相邻切换 / 关闭非当前标签、关闭回退到设置页、无浮层）、`tsc --noEmit`、eslint、`check:i18n`（1366 keys）、`check:gates`、`prettier --check`、`vite build`
+
+### 全局 Tooltip（按钮 hover 提示）
+
+- 原生 `title` 气泡统一替换为 shadcn 风格 tooltip：悬停 350ms 出现、键盘聚焦立即出现，Esc / 滚动 / 点击 / 失焦关闭；空间不足时自动翻转到下方，并水平夹取在视口内
+- 配色跟随当前主题调色板：背景 `rgb(var(--primary-rgb))`、文字 `var(--on-primary)`，切换主题即时生效；保留多行文本与长文本换行
+- 实现为 `TooltipHost`（Layout 挂载）：悬停时临时摘除 `title` 以阻止原生气泡、离开后恢复，因此无需改动 150 处调用点，动态注入的 Markdown 链接也覆盖；`iframe`/`webview` 的结构性 title 不动
+- 验证：真实界面 CDP（出现/消失、title 摘除与恢复、上下翻转、主题色变量切换）、`tsc --noEmit`、eslint、`prettier --check`、`check:i18n`（1366 keys）、`check:gates`、`vite build`
+
+### 代码块语法主题 / 话题更多按钮 / 主界面左边框
+
+- 代码块改为**每种配色方案独立语法高亮**：20 套主题（深浅各 10）在 `theme-palettes.json` 各自定义代码背景、前景与 token 颜色（参考 Catppuccin / Rosé Pine / Solarized / Gruvbox / Nord / Everforest / Kanagawa / Tokyo Night / GitHub 的 VS Code 主题），代码块默认跟随应用深浅色，不再使用固定的 github-dark 样式表；`--code-light-*` / `--code-dark-*` 同时挂载，可按代码块单独切换
+- 代码块头部右上方新增太阳/月亮按钮：当前深色显示太阳（点击切到浅色），当前浅色显示月亮（点击切到深色）；只影响该代码块，按钮 title 由全局 TooltipHost 渲染
+- 话题行「更多」按钮补上 `title` / `aria-label`（此前没有悬停提示），由全局 TooltipHost 渲染为「更多」tooltip
+- 补回右侧主界面 `.chat-tab-page` 的左边框，页面轮廓四边闭合
+- 验证：`theme-palettes.test.ts` 6 过（20 套方案 syntax token 完整性）、真实界面 CDP（Latte 浅色代码面 `rgb(239,241,244)` / 正文 `rgb(76,79,105)` / keyword `rgb(136,57,239)`；切换后 Mocha 深色面 `rgb(30,30,46)` / 正文 `rgb(205,214,244)`，太阳图标显示，应用主题保持 light；更多按钮 tooltip「更多」；`.chat-tab-page` 左边框与其余三边一致）、`tsc --noEmit`、eslint、`check:i18n`（1362 keys）、`check:gates`、`prettier --check`、`vite build`
+
+### MCP / Skill 管理页顶栏统一
+
+- 两个市场页统一为：左侧「市场 / 已下载」（Skill 额外「npx」），右侧搜索框 + 刷新按钮；移除 Skill 的总热度 / 24 小时趋势 / Hot 排序行，市场固定加载默认榜单
+- Skill 市场卡片去掉热度序号，与 MCP 卡片统一为同一种圆角卡片网格；「npx 发现」改为「npx」；MCP 的「Catalog / 已安装」改为「市场 / 已下载」；刷新按钮按当前视图刷新（市场目录 / 已下载列表 / npx 扫描），结果数与更新时间移到顶栏下方的状态行
+- 验证：真实界面 CDP（两页顶栏结构、npx 文案、排序行消失、卡片无序号、刷新按钮存在）、`tsc --noEmit`、eslint、`check:i18n`（1361 keys）、`check:gates`、`prettier --check`、`vite build`
+
+### 对话页眉：面包屑层级导航 + 收紧
+
+- 话题页眉标题改为 shadcn 风格面包屑：项目 > 话题 > 分支话题 > 子智能体（如 `AIO > 助手表明可帮忙查看项目 > 助手表明可帮忙查看项目 - 分支 1`）；当前层级为文本，祖先层级可点击
+- 点击祖先话题 / 项目会切换上下文并激活对应标签；标签不存在时由现有记录逻辑新建，已打开的标签不关闭；子智能体视图复用面包屑，父话题层级承担返回
+- 页眉高度由约 44px 收紧到 32px，面包屑与分享按钮在页眉内垂直居中（上下留白一致），左右位置不变；分享按钮缩为 28px
+- 测试/验证：`buildTopicChain` 单测 4 过（根链 / 嵌套分支 / 草稿 / 环形保护）；真实界面 CDP（三层面包屑、点击祖先后面包屑切换且 5 个标签全部保留、页眉 32px、面包屑上下留白 9.5/9.5、分享按钮 2/2）、`tsc --noEmit`、eslint、`check:i18n`（1362 keys）、`check:gates`、`prettier --check`、`vite build`
+
+### 项目设置：完全权限信任点图形化配置
+
+- 项目设置标签页新增「信任点（完全权限）」：一键添加信任目录（只读 / 读写文件工具，支持 `*` 与 `**`）与信任命令（按首个词匹配），规则写入 `.aio/permissions.json`，只作用于「完全权限」模式（「本机全权」不受权限门控，不生成规则）
+- 目录信任按文件工具生成 Allow 规则并聚合成一行展示（目录 + 工具数 + 模式），命令信任保持无链式操作符的 SEC-02 防护；同时列出全部持久化规则（含历史「始终允许」派生规则）并支持删除
+- 新增 `get_project_permissions_config` / `save_project_permissions_config`（blocking pool）：保存时清理 session/空字段/重复 ID、裁剪优先级并重新记录规则指纹，Allow 规则立即生效
+- 验证：真实界面 CDP（信任目录 `src/**` 生成 4 条 read_file/list_directory/search_content/glob 规则、`modes=["auto"]` 并聚合显示；信任命令 `npm` 生成 execute_command 规则且 `auto=true`；删除后恢复原 5 条规则；原有规则全程保留）、rust 单测 2 过（sanitize）、`tsc --noEmit`、eslint、`check:i18n`（1379 keys）、`check:gates`、`prettier --check`、`vite build`
+
 ### 启动动画（splash screen）
 
 - **启动时先显示无边框置顶小窗**：完全透明背景（窗口与 WebView 基色均透明，logo/文字带阴影直接浮于桌面，与主窗口玻璃质感一致）、内联三层 A logo（与新任务栏图标同源）、标题与加载呼吸点动画，主窗口创建后保持隐藏，避免冷启动时的白屏/空窗

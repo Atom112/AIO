@@ -8,6 +8,7 @@ import AppBootstrap from './shared/components/AppBootstrap';
 import WindowControls from './shared/components/WindowControls';
 import { AnnouncementBanner } from './shared/components/AnnouncementBanner';
 import UpdateNotification from './shared/components/UpdateNotification';
+import TooltipHost from './shared/components/TooltipHost';
 import GlobalKeyboardHandler from './shared/components/GlobalKeyboardHandler';
 import CommandPalette from './shared/components/CommandPalette';
 import { Transition } from 'solid-transition-group';
@@ -46,6 +47,7 @@ import {
   setModelsCatalogPath,
   setModelsCatalogVersion,
   setModelsCatalogGeneratedAt,
+  reloadCatalogIntoStore,
   setProviderConfigs,
   appFont,
   appFontStack,
@@ -157,15 +159,10 @@ const Layout: Component<ParentProps> = (props) => {
     setTimeout(async () => {
       try {
         const result = await updateModelsCatalog();
-        if (result.success) {
-          const cat = await loadModelsCatalog();
-          const meta = getCatalogMeta();
-          setModelsCatalog(cat);
-          setModelsCatalogSource(meta.source);
-          setModelsCatalogPath(meta.path);
-          setModelsCatalogVersion(meta.version);
-          setModelsCatalogGeneratedAt(meta.generatedAt);
-        }
+        // Reload into the store signals: a successful sync rewrites the AppData
+        // catalog, and only the store-level reload makes the settings UI (and
+        // provider list) see the new data without a restart.
+        if (result.success) await reloadCatalogIntoStore();
       } catch (e) {
         console.warn('[catalog] startup background update failed:', e);
       }
@@ -238,7 +235,7 @@ const Layout: Component<ParentProps> = (props) => {
         <Show when={isAuxRoute()}>
           <div class="h-10 shrink-0 flex items-center gap-1 px-3 [app-region:drag]">
             <button
-              class="w-8 h-8 flex items-center justify-center rounded-md text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] [app-region:no-drag]"
+              class="w-8 h-8 flex items-center justify-center rounded-md text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] [app-region:no-drag]"
               title={t('nav.chat')}
               onClick={() => {
                 setSettingsTabActive(false);
@@ -248,7 +245,7 @@ const Layout: Component<ParentProps> = (props) => {
               <Icon name="chat" size={16} />
             </button>
             <button
-              class="w-8 h-8 flex items-center justify-center rounded-md text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] [app-region:no-drag]"
+              class="w-8 h-8 flex items-center justify-center rounded-md text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] [app-region:no-drag]"
               title={t('nav.settings')}
               onClick={() => {
                 navigate('/chat');
@@ -265,6 +262,7 @@ const Layout: Component<ParentProps> = (props) => {
         <UpdateNotification />
       </div>
       <WindowControls />
+      <TooltipHost />
     </div>
   );
 };

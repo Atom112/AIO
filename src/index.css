@@ -26,22 +26,31 @@
 
   /* ── Danger / close-action color ── */
   --color-danger: #e08090;
-  /* ── Success / pass color ── */
-  --color-success: #50dc64;
+  /* ── Success / pass color ── (light-mode text legibility: #50dc64 was near-invisible as text on light bg; dark theme keeps the bright green via [data-theme='dark']) */
+  --color-success: #1f9e3d;
   /* ── Warning color ── */
   --color-warn: #facc15;
 
-  /* ── Reasoning-intensity level accents (chat input slider) ── */
-  --color-reasoning-low: #6fd3a0;
-  --color-reasoning-medium: #e8b26a;
-  --color-reasoning-high: #b48ce8;
+  /* ── Reasoning-intensity level accents (chat input slider; light-mode values
+       are darkened for text legibility on light bg — dark keeps bright hues) ── */
+  --color-reasoning-low: #1f8a55;
+  --color-reasoning-medium: #9a6b1f;
+  --color-reasoning-high: #7d55c4;
+
+  /* ── Composer control accents (agent-mode risk ladder / reasoning / web search).
+       Light-mode values are tuned for text-on-light contrast; dark values below. ── */
+  --accent-mode-off: rgba(var(--primary-rgb), 0.65);
+  --accent-mode-normal: #1f8a55;
+  --accent-mode-auto: #9a6b1f;
+  --accent-mode-danger: #c4383f;
+  --accent-mode-plan: #7d55c4;
+  --accent-websearch-on: var(--primary-color);
 
   /* ── Shadows ── */
   --shadow-theme-inner: inset 0 0 20px rgba(0, 0, 0, 0.3);
   --shadow-acrylic: 0 8px 32px rgba(0, 0, 0, 0.25);
 
   /* ── Animations ── */
-  --animate-shimmer: shimmer 2s linear infinite;
   --animate-stream-fade-in: stream-fade-in 0.3s ease-out forwards;
   --animate-fade-in: fade-in 0.2s ease-out forwards;
   --animate-message-out: message-out 0.25s ease-in forwards;
@@ -50,10 +59,7 @@
   --animate-modal-overlay-in: modalOverlayIn 0.2s ease forwards;
   --animate-message-in: message-in 0.4s ease-out forwards;
   --animate-row-in: rowIn 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-  --animate-think-icon-pulse: thinkIconPulse 2s ease-in-out infinite;
-  --animate-think-icon-spin: thinkIconSpin 2.4s linear infinite;
-  --animate-agent-process-pulse: agentProcessIconPulse 2s ease-in-out infinite;
-  --animate-agent-process-spin: agentProcessIconSpin 2.4s linear infinite;
+  --animate-shortcut-recording-pulse: shortcutRecordingPulse 1.2s ease-in-out infinite;
   --animate-expand-width: expand-width 0.35s ease-out backwards;
   --animate-step-card-pulse: stepCardPulse 2s ease-in-out infinite;
   --animate-tool-approval-in: toolApprovalIn 0.2s ease-out;
@@ -162,6 +168,19 @@
   --hover-bg: rgba(49, 50, 68, 0.55);
   --active-bg: rgba(69, 71, 90, 0.75);
   --on-primary: #1e1e2e;
+  /* Light green reads fine on dark; light mode needs a darker green for text (see :root below). */
+  --color-success: #50dc64;
+  /* Dark-theme reasoning accents: keep the bright hues (light mode darkens them above). */
+  --color-reasoning-low: #6fd3a0;
+  --color-reasoning-medium: #e8b26a;
+  --color-reasoning-high: #b48ce8;
+  /* Dark-theme composer control accents: brighter than the light-mode text-tuned values. */
+  --accent-mode-off: rgba(var(--primary-rgb), 0.85);
+  --accent-mode-normal: #7cd9a0;
+  --accent-mode-auto: #e0c060;
+  --accent-mode-danger: #e06060;
+  --accent-mode-plan: #a07cd9;
+  --accent-websearch-on: var(--primary-color);
   --on-semantic: #ffffff;
 
   --acrylic-bg: rgba(var(--surface-bg), 0.85);
@@ -291,15 +310,6 @@
   }
 }
 
-@keyframes shimmer {
-  0% {
-    background-position: -200% 0;
-  }
-  100% {
-    background-position: 200% 0;
-  }
-}
-
 @keyframes stream-fade-in {
   0% {
     opacity: 0.6;
@@ -420,47 +430,6 @@
   }
 }
 
-/* ── Subagent work-state: a dot orbits the profile chip while running ── */
-@keyframes subagentOrbit {
-  from {
-    transform: rotate(0deg) translateX(9px) rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg) translateX(9px) rotate(-360deg);
-  }
-}
-
-@keyframes subagentPulse {
-  0%,
-  100% {
-    opacity: 1;
-    box-shadow: 0 0 0 0 rgba(var(--text-base-rgb), 0.18);
-  }
-  50% {
-    opacity: 0.75;
-    box-shadow: 0 0 0 3px rgba(var(--text-base-rgb), 0);
-  }
-}
-
-.subagent-work-orbit {
-  position: absolute;
-  inset: -3px;
-  border-radius: 50%;
-  pointer-events: none;
-}
-.subagent-work-orbit::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 3.5px;
-  height: 3.5px;
-  margin: -1.75px 0 0 -1.75px;
-  border-radius: 50%;
-  background: currentColor;
-  animation: subagentOrbit 1.6s linear infinite;
-}
-
 /* ── Row entrance ── */
 @keyframes rowIn {
   from {
@@ -490,44 +459,29 @@
   animation: fadeOnly 0.25s ease-out backwards;
 }
 
-/* ── Thinking icon ── */
-@keyframes thinkIconPulse {
+/* ── Agent Process icon ──
+   Running-step icon box: breathing halo glow. The glyph itself stays still —
+   spinning/orbiting non-circular glyphs (wrench, brain, profile icons) looked
+   wrong, so motion lives on the box shadow, not the glyph. Only blur and alpha
+   animate; spread stays 0 throughout (a non-zero spread paints a hard ring at
+   the border edge that pulses in and out, reading as a flickering border);
+   the box/chip itself carries no animated border.
+   Glow color follows --step-icon-color: the subagent role color when the
+   element provides one, else the theme primary. */
+@keyframes agentStepIconGlow {
   0%,
   100% {
-    opacity: 0.7;
+    box-shadow: 0 0 3px 0 color-mix(in srgb, var(--step-icon-color) 35%, transparent);
   }
   50% {
-    opacity: 1;
+    box-shadow: 0 0 9px 0 color-mix(in srgb, var(--step-icon-color) 70%, transparent);
   }
 }
 
-@keyframes thinkIconSpin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-/* ── Agent Process icon ── */
-@keyframes agentProcessIconPulse {
-  0%,
-  100% {
-    opacity: 0.7;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-@keyframes agentProcessIconSpin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
+.agent-step-icon-running {
+  /* Fallback for callers that do not set --step-icon-color (theme primary). */
+  --step-icon-color: rgba(var(--primary-rgb), 0.8);
+  animation: agentStepIconGlow 2s ease-in-out infinite;
 }
 
 /* ── Step card ── */
@@ -809,6 +763,145 @@ body {
     background: rgba(var(--primary-rgb), 0.14);
   }
 
+  /* ── Code blocks: per-scheme syntax themes ──
+     Each palette ships its own code background/foreground/token colours in
+     theme-palettes.json. Blocks default to the app mode; the header sun/moon
+     button overrides one block via .code-theme-light / .code-theme-dark. */
+  .code-block {
+    --cb-bg: var(--code-light-bg);
+    --cb-fg: var(--code-light-fg);
+    --cb-comment: var(--code-light-comment);
+    --cb-keyword: var(--code-light-keyword);
+    --cb-string: var(--code-light-string);
+    --cb-number: var(--code-light-number);
+    --cb-function: var(--code-light-function);
+    --cb-type: var(--code-light-type);
+    --cb-variable: var(--code-light-variable);
+    --cb-operator: var(--code-light-operator);
+    --cb-punctuation: var(--code-light-punctuation);
+    --cb-tag: var(--code-light-tag);
+    background: var(--cb-bg);
+    border: 1px solid color-mix(in srgb, var(--cb-fg) 22%, transparent);
+    color: var(--cb-fg);
+  }
+
+  [data-theme='dark'] .code-block:not(.code-theme-light),
+  .code-block.code-theme-dark {
+    --cb-bg: var(--code-dark-bg);
+    --cb-fg: var(--code-dark-fg);
+    --cb-comment: var(--code-dark-comment);
+    --cb-keyword: var(--code-dark-keyword);
+    --cb-string: var(--code-dark-string);
+    --cb-number: var(--code-dark-number);
+    --cb-function: var(--code-dark-function);
+    --cb-type: var(--code-dark-type);
+    --cb-variable: var(--code-dark-variable);
+    --cb-operator: var(--code-dark-operator);
+    --cb-punctuation: var(--code-dark-punctuation);
+    --cb-tag: var(--code-dark-tag);
+  }
+
+  .code-block-header {
+    background: color-mix(in srgb, var(--cb-fg) 4%, var(--cb-bg));
+    border-bottom: 1px solid color-mix(in srgb, var(--cb-fg) 22%, transparent);
+    color: color-mix(in srgb, var(--cb-fg) 70%, transparent);
+  }
+
+  .code-block .copy-code-button {
+    color: color-mix(in srgb, var(--cb-fg) 60%, transparent);
+    background: color-mix(in srgb, var(--cb-fg) 6%, transparent);
+    border: 1px solid color-mix(in srgb, var(--cb-fg) 10%, transparent);
+  }
+
+  .code-block .copy-code-button:hover {
+    color: color-mix(in srgb, var(--cb-fg) 92%, transparent);
+    background: color-mix(in srgb, var(--cb-fg) 12%, transparent);
+  }
+
+  .code-theme-toggle {
+    color: color-mix(in srgb, var(--cb-fg) 70%, transparent);
+  }
+
+  .code-theme-toggle:hover {
+    color: color-mix(in srgb, var(--cb-fg) 92%, transparent);
+    background: color-mix(in srgb, var(--cb-fg) 10%, transparent);
+  }
+
+  /* Sun = this block is dark (click switches it to light); moon = the opposite. */
+  .code-block .code-theme-sun {
+    display: none;
+  }
+  .code-block .code-theme-moon {
+    display: block;
+  }
+  [data-theme='dark'] .code-block:not(.code-theme-light) .code-theme-sun,
+  .code-block.code-theme-dark .code-theme-sun {
+    display: block;
+  }
+  [data-theme='dark'] .code-block:not(.code-theme-light) .code-theme-moon,
+  .code-block.code-theme-dark .code-theme-moon {
+    display: none;
+  }
+
+  /* Token colours: our rules replace the removed github-dark stylesheet. */
+  .code-block .hljs-comment,
+  .code-block .hljs-quote {
+    color: var(--cb-comment);
+    font-style: italic;
+  }
+  .code-block .hljs-keyword,
+  .code-block .hljs-selector-tag,
+  .code-block .hljs-literal,
+  .code-block .hljs-doctag {
+    color: var(--cb-keyword);
+  }
+  .code-block .hljs-string,
+  .code-block .hljs-regexp,
+  .code-block .hljs-addition {
+    color: var(--cb-string);
+  }
+  .code-block .hljs-number,
+  .code-block .hljs-symbol,
+  .code-block .hljs-bullet {
+    color: var(--cb-number);
+  }
+  .code-block .hljs-title,
+  .code-block .hljs-section {
+    color: var(--cb-function);
+  }
+  .code-block .hljs-title.class_,
+  .code-block .hljs-type,
+  .code-block .hljs-built_in {
+    color: var(--cb-type);
+  }
+  .code-block .hljs-variable,
+  .code-block .hljs-template-variable,
+  .code-block .hljs-property {
+    color: var(--cb-variable);
+  }
+  .code-block .hljs-attr,
+  .code-block .hljs-attribute,
+  .code-block .hljs-selector-attr,
+  .code-block .hljs-selector-class,
+  .code-block .hljs-selector-id {
+    color: var(--cb-function);
+  }
+  .code-block .hljs-operator {
+    color: var(--cb-operator);
+  }
+  .code-block .hljs-punctuation {
+    color: var(--cb-punctuation);
+  }
+  .code-block .hljs-meta,
+  .code-block .hljs-meta .hljs-keyword {
+    color: var(--cb-keyword);
+  }
+  .code-block .hljs-tag,
+  .code-block .hljs-name,
+  .code-block .hljs-deletion {
+    color: var(--cb-tag);
+  }
+
   .code-body pre {
     @apply m-0 p-4 rounded-none;
     background: transparent !important;
@@ -816,6 +909,7 @@ body {
 
   .code-body pre code {
     @apply text-[13px] leading-relaxed;
+    color: var(--cb-fg);
     font-family:
       'JetBrains Mono', 'Fira Code', 'SF Mono', ui-monospace, SFMono-Regular, Menlo, Monaco,
       Consolas, monospace;
@@ -1319,32 +1413,6 @@ input[type='number']::-webkit-inner-spin-button {
 }
 
 /* ══════════════════════════════════════════════
-   Message streaming animation
-   ══════════════════════════════════════════════ */
-
-.message-streaming::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(
-    105deg,
-    transparent 40%,
-    rgba(var(--text-base-rgb), 0.03) 50%,
-    transparent 60%
-  );
-  background-size: 200% 100%;
-  animation: shimmer 2s ease-in-out infinite;
-  pointer-events: none;
-  z-index: 0;
-}
-
-.message-streaming > * {
-  position: relative;
-  z-index: 1;
-}
-
-/* ══════════════════════════════════════════════
    Slash command menu scrollbar
    ══════════════════════════════════════════════ */
 
@@ -1370,28 +1438,70 @@ input[type='number']::-webkit-inner-spin-button {
 :root {
   --tabs-bar-bg: transparent;
   --tabs-page-bg: rgba(var(--text-base-rgb), 0.035);
-  /* Faint outline for the active tab and the page; the shared top edge stays
-     borderless so the tab keeps flowing into the page. */
+  /* Faint outline for the active tab and the page; the active tab covers the
+     page's top border where the two surfaces join. */
   --tabs-border: rgba(var(--text-base-rgb), 0.1);
+  /* Opaque composite of --tabs-page-bg over the flat app background. The active
+     tab uses it to cover the page's top border where the two surfaces join. */
+  --tabs-solid: color-mix(in srgb, rgb(var(--text-base-rgb)) 3.5%, var(--app-bg));
 }
 
-.chat-tab-active {
-  background: var(--tabs-page-bg);
-  /* Connected tab: rounded top corners; the bottom edge is flush with the page. */
+/* Tab switches animate the shared indicator's left/width; text colour fades. */
+.chat-tab {
+  transition: color 160ms ease;
+}
+
+/* Keep labels, close buttons and icons above the sliding indicator; the tab's
+   own hover surface and fillets stay below it. */
+.chat-tab > *:not(.absolute) {
+  position: relative;
+  z-index: 3;
+}
+
+/* Sliding active surface: one element carries the border/fill so switching tabs
+   animates it from the old tab to the new one. It paints above hover previews
+   and the page; tab content is raised above it. */
+.chat-tab-indicator {
+  position: absolute;
+  top: 0;
+  height: 34px;
+  z-index: 2;
+  pointer-events: none;
+  /* Side borders stop 8px above the bottom where the concave fillets take
+     over; drawing them full height makes a vertical stub cut through the curve.
+     The solid fill covers the page's top border under the tab. */
+  background:
+    linear-gradient(var(--tabs-border), var(--tabs-border)) left top / 1px calc(100% - 8px)
+      no-repeat,
+    linear-gradient(var(--tabs-border), var(--tabs-border)) right top / 1px calc(100% - 8px)
+      no-repeat,
+    var(--tabs-solid);
   border-radius: 8px 8px 0 0;
-  /* Outline only the top/left/right edges (no bottom line across the merge). */
   box-shadow:
     inset 0 1px 0 var(--tabs-border),
-    inset 1px 0 0 var(--tabs-border),
-    inset -1px 0 0 var(--tabs-border);
+    0 1px 0 var(--tabs-solid);
 }
 
-/* Page surface outline: left/right/bottom only; the open top edge keeps the
-   active tab and the page as one continuous surface. */
+.chat-tab-indicator-ready {
+  transition:
+    left 200ms cubic-bezier(0.4, 0, 0.2, 1),
+    width 200ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 120ms ease;
+}
+
+.chat-tab-indicator-instant {
+  transition: none;
+}
+
+/* Page surface outline: full border including the rounded top edge; the active
+   tab covers the top segment beneath itself (visible at the left/right). The
+   page sits above hover previews so a neighbour's tint never bleeds onto it.
+   The outline closes on the left as well, so the main surface reads as a
+   bordered page rather than blending into the sidebar. */
 .chat-tab-page {
-  border-left: 1px solid var(--tabs-border);
-  border-right: 1px solid var(--tabs-border);
-  border-bottom: 1px solid var(--tabs-border);
+  position: relative;
+  z-index: 1;
+  border: 1px solid var(--tabs-border);
 }
 
 /* Bottom inner (concave) corners, traced exactly as:
@@ -1399,34 +1509,45 @@ input[type='number']::-webkit-inner-spin-button {
    Each 8px square is the page colour; the quarter disk at its far top corner is
    masked OUT, leaving the thin crescent that joins the divider and the tab side
    with matching tangents (no kink at either end). */
-.chat-tab-active::before,
-.chat-tab-active::after {
+.chat-tab-indicator::before,
+.chat-tab-indicator::after {
   content: '';
   position: absolute;
-  bottom: 0;
+  bottom: -1px;
   width: 8px;
-  height: 8px;
-  background: var(--tabs-page-bg);
+  height: 9px;
   pointer-events: none;
 }
 
-.chat-tab-active::before {
+/* Curved border + solid fill in one crescent: the mask cuts the quarter disk,
+   the ring paints the 1px outline along the arc, and the solid part covers the
+   page's top border beneath the fillet. */
+.chat-tab-indicator::before {
   right: 100%;
-  /* Hide the quarter disk at the square's TOP-LEFT, keep the thin crescent near
-     the tab/page junction: the tangent is horizontal at the divider and vertical
-     at the tab side (horizontal -> CCW 90deg -> vertical). */
-  -webkit-mask-image: radial-gradient(circle at 0 0, transparent 0 7.5px, #000 8px);
-  mask-image: radial-gradient(circle at 0 0, transparent 0 7.5px, #000 8px);
+  background: radial-gradient(
+    circle at 0 0,
+    transparent 0 7px,
+    var(--tabs-border) 7px 8px,
+    var(--tabs-solid) 8px
+  );
+  -webkit-mask-image: radial-gradient(circle at 0 0, transparent 0 7px, #000 7px);
+  mask-image: radial-gradient(circle at 0 0, transparent 0 7px, #000 7px);
 }
 
-.chat-tab-active::after {
+.chat-tab-indicator::after {
   left: 100%;
-  -webkit-mask-image: radial-gradient(circle at 100% 0, transparent 0 7.5px, #000 8px);
-  mask-image: radial-gradient(circle at 100% 0, transparent 0 7.5px, #000 8px);
+  background: radial-gradient(
+    circle at 100% 0,
+    transparent 0 7px,
+    var(--tabs-border) 7px 8px,
+    var(--tabs-solid) 8px
+  );
+  -webkit-mask-image: radial-gradient(circle at 100% 0, transparent 0 7px, #000 7px);
+  mask-image: radial-gradient(circle at 100% 0, transparent 0 7px, #000 7px);
 }
 
-/* Hover preview of an inactive tab: exact same connected surface as the active
-   tab (top radius + bottom concave crescents), only the text colour stays muted. */
+/* Hover preview of an inactive tab: the existing soft highlight only — no
+   outline and no cover line, so the page's top border still shows beneath it. */
 .chat-tab-hover {
   border-radius: 8px 8px 0 0;
 }
@@ -1470,4 +1591,48 @@ input[type='number']::-webkit-inner-spin-button {
 }
 .tab-strip-scroll::-webkit-scrollbar {
   display: none;
+}
+
+/* Global tooltip (TooltipHost): replaces native title bubbles. Colors follow the
+   active palette (--primary-rgb / --on-primary); the initial off-screen position
+   hides it until the host measures and places it. */
+.app-tooltip {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  z-index: 5000;
+  max-width: 340px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: rgb(var(--primary-rgb));
+  color: var(--on-primary);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: app-tooltip-in 110ms ease-out both;
+}
+
+@keyframes app-tooltip-in {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(3px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+/* UsageHeatmap cell popup: reuses the global tooltip look but stays inside the
+   heatmap container and follows the hovered cell (not the shared host). */
+.heatmap-tooltip {
+  position: absolute;
+  left: auto;
+  top: auto;
+  transform: translate(-50%, -100%);
+  animation: none;
 }

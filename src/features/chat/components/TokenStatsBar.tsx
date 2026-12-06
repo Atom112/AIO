@@ -3,9 +3,13 @@
  *
  * Sits between the chat input and the agent mode selector, showing one row:
  *   context progress bar | input/output tokens | message count | tool calls
+ *
+ * The whole row is a button: clicking opens an upward detail panel (context window
+ * occupancy, session token totals, cache hit rate, tool calls, TTFT, cost). The old
+ * hover tooltip was replaced by that panel so the numbers are reachable on touch.
  */
 
-import { Component, Show, createMemo } from 'solid-js';
+import { Component, Show, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
 import {
   datas,
   currentAssistantId,
@@ -44,7 +48,22 @@ function usageColor(pct: number): string {
   return 'rgba(var(--text-base-rgb),0.45)';
 }
 
+const StatsRow: Component<{ label: string; value: string; color?: string }> = (props) => (
+  <div class="flex items-center justify-between gap-3 px-1.5 py-1 rounded-md text-[11px]">
+    <span style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>{props.label}</span>
+    <span
+      class="font-mono whitespace-nowrap"
+      style={{ color: props.color ?? 'rgba(var(--text-base-rgb),0.75)' }}
+    >
+      {props.value}
+    </span>
+  </div>
+);
+
 const TokenStatsBar: Component = () => {
+  const [open, setOpen] = createSignal(false);
+  let containerRef: HTMLDivElement | undefined;
+
   // M-4: model-catalog meta lookup extracted into its own memo. It used to run
   // inside the stats memo below, so EVERY stats-affecting event (each tool
   // result / usage ping — 3-6 per tool call) re-scanned the whole models array;
@@ -53,7 +72,7 @@ const TokenStatsBar: Component = () => {
     const cat = getCachedCatalog();
     const mdl = selectedModel();
     if (!cat || !mdl) return null;
-    return cat.models?.find((m: any) => m.id === mdl.model_id) ?? null;
+    return cat.models?.find((m) => m.id === mdl.model_id) ?? null;
   });
 
   const stats = createMemo(() => {
@@ -149,117 +168,207 @@ const TokenStatsBar: Component = () => {
   const pct = () => Math.min(total() / stats().maxContext, 1);
   const color = () => usageColor(pct());
 
+  /** Human-readable occupancy, keeping sub-1% visible instead of rounding it to 0%. */
+  const pctLabel = () => {
+    const raw = stats().maxContext > 0 ? (total() / stats().maxContext) * 100 : 0;
+    if (raw <= 0) return '0%';
+    if (raw < 1) return '<1%';
+    return `${Math.round(raw)}%`;
+  };
+
+  const contextValue = () => `${fmt(total())} / ${fmt(stats().maxContext)} (${pctLabel()})`;
+  const cacheValue = () =>
+    hasCacheStats()
+      ? `${cachePct()}% (${fmt(stats().cached)} / ${fmt(cacheDenom())})`
+      : t('chat.statsNotReported');
+
+  // Close on outside click; the trigger itself toggles, so only clicks beyond the
+  // container dismiss the panel (same pattern as ReasoningButton / SubagentMenu).
+  const onDocClick = (e: MouseEvent) => {
+    if (!containerRef) return;
+    if (!containerRef.contains(e.target as Node)) setOpen(false);
+  };
+  onMount(() => document.addEventListener('mousedown', onDocClick));
+  onCleanup(() => document.removeEventListener('mousedown', onDocClick));
+
   return (
     <Show when={stats().messages > 0}>
-      <div
-        class="flex items-center gap-1.5 px-1 py-0.5 text-[10px] select-none"
-        title={t('chat.statsTooltip', {
-          input: fmt(stats().input),
-          output: fmt(stats().output),
-          messages: stats().messages,
-          toolCalls: stats().tools,
-          maxContext: fmt(stats().maxContext),
-          pct: (pct() * 100).toFixed(0),
-          cacheHit: hasCacheStats() ? `${cachePct()}%` : '—',
-          ttft: stats().ttft > 0 ? fmtMs(stats().ttft) : '—',
-        })}
-      >
-        {/* Mini progress bar */}
+      <div ref={containerRef} class="relative">
+        <button
+          type="button"
+          class="flex items-center gap-1.5 px-1 py-0.5 rounded-md text-[10px] select-none cursor-pointer border-none bg-transparent transition-colors hover:bg-[var(--hover-bg)]"
+          classList={{ 'bg-[var(--hover-bg)]': open() }}
+          aria-haspopup="menu"
+          aria-expanded={open()}
+          aria-label={t('chat.statsOpen')}
+          onClick={(e) => {
+            e.stopPropagation();
+            setOpen(!open());
+          }}
+        >
+          {/* Mini progress bar */}
+          <div
+            class="w-8 h-1 rounded-full overflow-hidden shrink-0"
+            style={{ background: 'rgba(var(--text-base-rgb),0.08)' }}
+          >
+            <div
+              class="h-full rounded-full transition-all duration-500"
+              style={{ width: `${Math.max(pct() * 100, 2)}%`, background: color() }}
+            />
+          </div>
+
+          {/* Usage numbers */}
+          <span class="font-mono whitespace-nowrap" style={{ color: color() }}>
+            {fmt(total())}
+          </span>
+
+          <Show when={stats().input > 0 || stats().output > 0}>
+            <Show when={stats().input > 0}>
+              <span
+                class="font-mono whitespace-nowrap"
+                style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+              >
+                ↗{fmt(stats().input)}
+              </span>
+            </Show>
+            <Show when={stats().output > 0}>
+              <span
+                class="font-mono whitespace-nowrap"
+                style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+              >
+                ↘{fmt(stats().output)}
+              </span>
+            </Show>
+          </Show>
+
+          <span style={{ color: 'rgba(var(--text-base-rgb),0.25)' }}>·</span>
+          <span class="whitespace-nowrap" style={{ color: 'rgba(var(--text-base-rgb),0.38)' }}>
+            {t('chat.messageCount', { count: stats().messages })}
+          </span>
+
+          {/* Time-to-first-token: per-request latency of the last turn (backend-measured,
+              request start -> first streamed token). Hidden until a measurement exists. */}
+          <Show when={stats().ttft > 0}>
+            <span style={{ color: 'rgba(var(--text-base-rgb),0.25)' }}>·</span>
+            <span
+              class="inline-flex items-center gap-1 whitespace-nowrap"
+              style={{ color: 'rgba(var(--text-base-rgb),0.38)' }}
+            >
+              <Icon name="clock" size={12} />
+              <span class="font-mono">{fmtMs(stats().ttft)}</span>
+            </span>
+          </Show>
+
+          <Show when={stats().tools > 0}>
+            <span
+              class="inline-flex items-center gap-1 whitespace-nowrap"
+              style={{ color: 'rgba(var(--text-base-rgb),0.38)' }}
+            >
+              <Icon name="wrench" size={14} />
+              {stats().tools}
+            </span>
+          </Show>
+
+          <Show when={stats().price > 0}>
+            <span style={{ color: 'rgba(var(--text-base-rgb),0.25)' }}>·</span>
+            <span
+              class="font-mono whitespace-nowrap"
+              style={{ color: 'rgba(var(--text-base-rgb),0.38)' }}
+            >
+              {fmtPrice(stats().price)}
+            </span>
+          </Show>
+
+          {/* Cache hit rate (OpenAI cached_tokens / DeepSeek prompt_cache_hit_tokens / Anthropic cache_read_input_tokens) */}
+          <Show when={showCacheRate()}>
+            <span style={{ color: 'rgba(var(--text-base-rgb),0.25)' }}>·</span>
+            <span
+              class="inline-flex items-center gap-1 whitespace-nowrap"
+              style={{
+                color: hasCacheStats() ? 'var(--color-success)' : 'rgba(var(--text-base-rgb),0.38)',
+              }}
+            >
+              <Icon name="bolt" size={12} />
+              <span class="font-mono">{hasCacheStats() ? `${cachePct()}%` : '—'}</span>
+            </span>
+          </Show>
+
+          <Icon
+            name="chevron-up"
+            size={10}
+            class="shrink-0 transition-transform duration-200"
+            style={{
+              color: 'rgba(var(--text-base-rgb),0.3)',
+              transform: open() ? 'rotate(180deg)' : undefined,
+            }}
+          />
+        </button>
+
+        {/* Kept mounted so closing plays the same 200ms scale/opacity exit as opening;
+            `invisible` applies visibility at the transition end, so the panel stays
+            visible while fading out. */}
         <div
-          class="w-8 h-1 rounded-full overflow-hidden shrink-0"
-          style={{ background: 'rgba(var(--text-base-rgb),0.08)' }}
+          class="menu-surface absolute bottom-full right-0 mb-2 z-[1500] w-[252px] rounded-xl p-1.5 transition-all duration-200 ease-out origin-bottom"
+          classList={{
+            'invisible opacity-0 scale-95 pointer-events-none': !open(),
+            'visible opacity-100 scale-100 pointer-events-auto': open(),
+          }}
+          aria-hidden={!open()}
+          style={{
+            background: 'var(--popup-bg)',
+            border: '1px solid var(--border-dim)',
+            'backdrop-filter': 'var(--popup-blur)',
+            'box-shadow': '0 -8px 30px rgba(0,0,0,0.4)',
+          }}
+          onClick={(e) => e.stopPropagation()}
         >
           <div
-            class="h-full rounded-full transition-all duration-500"
-            style={{ width: `${Math.max(pct() * 100, 2)}%`, background: color() }}
+            class="flex items-center gap-1.5 px-1.5 pt-1 pb-1.5 text-[12px] font-semibold"
+            style={{ color: 'rgba(var(--text-base-rgb),0.8)' }}
+          >
+            <Icon name="chart-bar" size={13} />
+            <span>{t('chat.statsPanelTitle')}</span>
+          </div>
+
+          {/* Context window occupancy: numbers + the same progress bar as the trigger */}
+          <div
+            class="mx-1.5 mb-1 rounded-md px-1.5 py-1.5"
+            style={{ background: 'rgba(var(--text-base-rgb),0.04)' }}
+          >
+            <div class="flex items-center justify-between gap-3 text-[11px]">
+              <span style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
+                {t('chat.statsContextWindow')}
+              </span>
+              <span class="font-mono whitespace-nowrap" style={{ color: color() }}>
+                {contextValue()}
+              </span>
+            </div>
+            <div
+              class="mt-1.5 h-1 rounded-full overflow-hidden"
+              style={{ background: 'rgba(var(--text-base-rgb),0.08)' }}
+            >
+              <div
+                class="h-full rounded-full transition-all duration-500"
+                style={{ width: `${Math.max(pct() * 100, 2)}%`, background: color() }}
+              />
+            </div>
+          </div>
+
+          <StatsRow label={t('chat.statsInputTokens')} value={fmt(stats().input)} />
+          <StatsRow label={t('chat.statsOutputTokens')} value={fmt(stats().output)} />
+          <StatsRow
+            label={t('chat.statsCacheHitRate')}
+            value={cacheValue()}
+            color={hasCacheStats() ? 'var(--color-success)' : undefined}
           />
+          <StatsRow label={t('chat.statsMessages')} value={String(stats().messages)} />
+          <StatsRow label={t('chat.statsToolCalls')} value={String(stats().tools)} />
+          <StatsRow
+            label={t('chat.statsTtft')}
+            value={stats().ttft > 0 ? fmtMs(stats().ttft) : '—'}
+          />
+          <StatsRow label={t('chat.statsCost')} value={fmtPrice(stats().price)} />
         </div>
-
-        {/* Usage numbers */}
-        <span class="font-mono whitespace-nowrap" style={{ color: color() }}>
-          {fmt(total())}
-        </span>
-
-        <Show when={stats().input > 0 || stats().output > 0}>
-          <Show when={stats().input > 0}>
-            <span
-              class="font-mono whitespace-nowrap"
-              style={{ color: 'rgba(var(--text-base-rgb),0.30)' }}
-            >
-              ↗{fmt(stats().input)}
-            </span>
-          </Show>
-          <Show when={stats().output > 0}>
-            <span
-              class="font-mono whitespace-nowrap"
-              style={{ color: 'rgba(var(--text-base-rgb),0.30)' }}
-            >
-              ↘{fmt(stats().output)}
-            </span>
-          </Show>
-        </Show>
-
-        <span style={{ color: 'rgba(var(--text-base-rgb),0.10)' }}>·</span>
-        <span class="whitespace-nowrap" style={{ color: 'rgba(var(--text-base-rgb),0.22)' }}>
-          {t('chat.messageCount', { count: stats().messages })}
-        </span>
-
-        {/* Time-to-first-token: per-request latency of the last turn (backend-measured,
-            request start -> first streamed token). Hidden until a measurement exists. */}
-        <Show when={stats().ttft > 0}>
-          <span style={{ color: 'rgba(var(--text-base-rgb),0.10)' }}>·</span>
-          <span
-            class="inline-flex items-center gap-1 whitespace-nowrap"
-            style={{ color: 'rgba(var(--text-base-rgb),0.22)' }}
-            title={t('chat.statsTtft', { ms: fmtMs(stats().ttft) })}
-          >
-            <Icon name="clock" size={12} />
-            <span class="font-mono">{fmtMs(stats().ttft)}</span>
-          </span>
-        </Show>
-
-        <Show when={stats().tools > 0}>
-          <span
-            class="inline-flex items-center gap-1 whitespace-nowrap"
-            style={{ color: 'rgba(var(--text-base-rgb),0.22)' }}
-          >
-            <Icon name="wrench" size={14} />
-            {stats().tools}
-          </span>
-        </Show>
-
-        <Show when={stats().price > 0}>
-          <span style={{ color: 'rgba(var(--text-base-rgb),0.10)' }}>·</span>
-          <span
-            class="font-mono whitespace-nowrap"
-            style={{ color: 'rgba(var(--text-base-rgb),0.22)' }}
-          >
-            {fmtPrice(stats().price)}
-          </span>
-        </Show>
-
-        {/* Cache hit rate (OpenAI cached_tokens / DeepSeek prompt_cache_hit_tokens / Anthropic cache_read_input_tokens) */}
-        <Show when={showCacheRate()}>
-          <span style={{ color: 'rgba(var(--text-base-rgb),0.10)' }}>·</span>
-          <span
-            class="inline-flex items-center gap-1 whitespace-nowrap"
-            style={{
-              color: hasCacheStats() ? 'var(--color-success)' : 'rgba(var(--text-base-rgb),0.22)',
-            }}
-            title={
-              hasCacheStats()
-                ? t('chat.statsCacheHit', {
-                    pct: cachePct(),
-                    cached: fmt(stats().cached),
-                    total: fmt(cacheDenom()),
-                  })
-                : t('chat.statsCacheHitUnavailable')
-            }
-          >
-            <Icon name="bolt" size={12} />
-            <span class="font-mono">{hasCacheStats() ? `${cachePct()}%` : '—'}</span>
-          </span>
-        </Show>
       </div>
     </Show>
   );

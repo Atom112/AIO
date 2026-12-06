@@ -77,7 +77,7 @@ jobs:
           test -f "$MODELS_DATA_DIR/dist/data/models.json"
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@1.97.1
+        uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
 

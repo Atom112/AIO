@@ -36,6 +36,10 @@ export interface PermissionRule {
   action: PermissionAction;
   pathPattern?: string;
   commandPrefix?: string;
+  /** Session-only marker (never persisted by the settings editor). */
+  session?: boolean;
+  /** Approval-derived marker; command-prefix rules with this flag reject chain operators. */
+  auto?: boolean;
   priority: number;
 }
 
@@ -59,19 +63,39 @@ export const getProjectPermissionsStatus = (projectId: string) =>
 export const confirmProjectPermissions = (projectId: string) =>
   invoke<PermissionRule[]>('confirm_project_permissions', { projectId });
 
+/** Editable view of the project's persisted custom permission rules. */
+export interface ProjectPermissionsConfig {
+  hasFile: boolean;
+  confirmed: boolean;
+  updatedAt: string;
+  rules: PermissionRule[];
+}
+
+/** Read every persisted custom permission rule (including confirmed Allow rules). */
+export const getProjectPermissionsConfig = (projectId: string) =>
+  invoke<ProjectPermissionsConfig>('get_project_permissions_config', { projectId });
+
+/** Replace the project's custom permission rules; the backend re-confirms the fingerprint. */
+export const saveProjectPermissionsConfig = (projectId: string, rules: PermissionRule[]) =>
+  invoke<ProjectPermissionsConfig>('save_project_permissions_config', { projectId, rules });
+
 /** Validate and canonicalize a project path (returns validity + canonical path). */
 export const validateProjectPath = (path: string) =>
   invoke<{ valid: boolean; reason: string; canonicalPath: string }>('validate_project_path', {
     path,
   });
 
+/** List workspace-relative file paths for the composer's @ file references (bounded scan). */
+export const listProjectFiles = (projectPath: string) =>
+  invoke<string[]>('list_project_files', { projectPath });
+
+/** List workspace-relative directories for the trust-directory autocomplete (bounded scan). */
+export const listProjectDirs = (projectPath: string) =>
+  invoke<string[]>('list_project_dirs', { projectPath });
+
 /** Create a project and return it. */
 export const createProject = (name: string, path: string) =>
   invoke<Project>('create_project', { name, path });
-
-/** Update a project (e.g. rename). */
-export const updateProject = (id: string, name: string) =>
-  invoke<void>('update_project', { id, name });
 
 /** Delete a project. */
 export const deleteProject = (id: string) => invoke<void>('delete_project', { id });

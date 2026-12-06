@@ -69,7 +69,7 @@ export const btnIcon =
 
 /** Modal top-right close button */
 export const btnClose =
-  'inline-flex items-center justify-center shrink-0 w-8 h-8 rounded-lg bg-transparent border-none cursor-pointer p-0 transition-all duration-200 text-[rgba(var(--text-base-rgb),0.4)] hover:text-[var(--on-semantic)] hover:bg-danger/80';
+  'inline-flex items-center justify-center shrink-0 w-8 h-8 rounded-lg bg-transparent border-none cursor-pointer p-0 transition-all duration-200 text-[rgba(var(--text-base-rgb),0.5)] hover:text-[var(--on-semantic)] hover:bg-danger/80';
 
 /** Segmented control / tab: medium-size base class */
 export const btnTabMd =
@@ -83,7 +83,7 @@ export const btnTabXs =
 export const tabActive = 'bg-pri-20 text-[rgb(var(--text-base-rgb))]';
 /** Segmented control / tab: unselected state */
 export const tabInactive =
-  'text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgba(var(--text-base-rgb),0.75)]';
+  'text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgba(var(--text-base-rgb),0.75)]';
 
 /* ── Sidebar primitives (shadcn-style: quiet rows, soft tints, 8px radii) ──
  * The sidebars (chat topics / projects / harness tools & topics / collab rooms)
@@ -102,15 +102,15 @@ export const sidebarRowSm =
 
 /** Sidebar row trailing action: ghost icon button, revealed on row hover */
 export const sidebarRowAction =
-  'flex items-center justify-center shrink-0 w-6 h-6 rounded-full text-[rgba(var(--text-base-rgb),0.4)] hover:text-[rgba(var(--text-base-rgb),0.85)] hover:bg-[var(--hover-bg)] bg-transparent border-none cursor-pointer transition-colors duration-150 opacity-0 group-hover:opacity-100';
+  'flex items-center justify-center shrink-0 w-6 h-6 rounded-full text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgba(var(--text-base-rgb),0.85)] hover:bg-[var(--hover-bg)] bg-transparent border-none cursor-pointer transition-colors duration-150 opacity-0 group-hover:opacity-100';
 
 /** Sidebar "new item" button: dashed ghost, full width — the shadcn "outline dashed" look */
 export const sidebarNewItem =
-  'w-full h-9 inline-flex items-center justify-center gap-1.5 px-3 rounded-lg border border-dashed border-[rgba(var(--border-rgb),0.15)] bg-transparent text-[0.85rem] text-[rgba(var(--text-base-rgb),0.55)] hover:border-[rgba(var(--border-rgb),0.25)] hover:bg-[var(--hover-bg)] hover:text-[rgba(var(--text-base-rgb),0.8)] transition-colors duration-150 cursor-pointer';
+  'w-full h-9 inline-flex items-center justify-center gap-1.5 px-3 rounded-lg border border-dashed border-[rgba(var(--border-rgb),0.15)] bg-transparent text-[0.85rem] text-[rgba(var(--text-base-rgb),0.65)] hover:border-[rgba(var(--border-rgb),0.25)] hover:bg-[var(--hover-bg)] hover:text-[rgba(var(--text-base-rgb),0.8)] transition-colors duration-150 cursor-pointer';
 
 /** Sidebar section label: small, muted, no uppercase tracking */
 export const sidebarSectionLabel =
-  'flex items-center h-7 px-2.5 text-[0.7rem] font-medium text-[rgba(var(--text-base-rgb),0.35)] select-none';
+  'flex items-center h-7 px-2.5 text-[0.7rem] font-medium text-[rgba(var(--text-base-rgb),0.45)] select-none';
 
 /** Context menu item (shared by all sidebar menus; visual style in index.css). */
 export const menuItem = 'menu-item';

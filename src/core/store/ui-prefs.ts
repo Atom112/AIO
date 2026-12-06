@@ -120,7 +120,7 @@ export const setLocalAutoStartConfirmed = (): void => {
   }
 };
 
-/** Local model market download source preference (P3：localStorage 裸调收编——组件层经此域 API). */
+/** Local model market download source preference — components go through this domain API instead of raw localStorage. */
 type DownloadSourcePref = 'auto' | 'modelscope' | 'huggingface';
 const DOWNLOAD_SOURCE_KEY = 'aio-local-model-source';
 export const loadDownloadSourcePref = (): DownloadSourcePref => {
@@ -135,6 +135,25 @@ export const loadDownloadSourcePref = (): DownloadSourcePref => {
 export const saveDownloadSourcePref = (s: DownloadSourcePref): void => {
   try {
     localStorage.setItem(DOWNLOAD_SOURCE_KEY, s);
+  } catch {
+    /* ignore */
+  }
+};
+
+/** Whether the provider list shows the full catalog instead of the curated featured set. */
+const PROVIDER_SHOW_ALL_KEY = 'aio-provider-show-all';
+const loadProviderShowAll = (): boolean => {
+  try {
+    return localStorage.getItem(PROVIDER_SHOW_ALL_KEY) === 'true';
+  } catch {
+    return false;
+  }
+};
+export const [providerShowAll, setProviderShowAll] = createSignal(loadProviderShowAll());
+export const persistProviderShowAll = (showAll: boolean): void => {
+  setProviderShowAll(showAll);
+  try {
+    localStorage.setItem(PROVIDER_SHOW_ALL_KEY, String(showAll));
   } catch {
     /* ignore */
   }

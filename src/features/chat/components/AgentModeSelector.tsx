@@ -2,7 +2,7 @@
  * Agent mode quick selector
  *
  * Sits between the model selector and the reasoning button in the chat input; opens a pull-up menu to choose the working mode.
- * Modes: 只读 (read-only), 工作区内修改 (workspace edits), 完全权限 (full autonomy inherent), 计划 (plan first).
+ * Modes: read-only, workspace edits, full autonomy inherent, plan first.
  * Switching to an Agent mode auto-restores the last working directory; if none exists, a "choose directory" button lets the user pick or create one.
  */
 import { Component, For, Show, createSignal, onCleanup, onMount } from 'solid-js';
@@ -66,12 +66,14 @@ const MODES: ModeOption[] = [
   },
 ];
 
+// Mode accent colors follow theme-aware CSS vars (index.css): light mode carries
+// text-tuned dark values, dark mode brighter hues — both readable on their bg.
 const MODE_COLORS: Record<string, string> = {
-  off: 'rgba(var(--primary-rgb),0.4)',
-  normal: 'rgba(124,217,160,0.7)',
-  auto: 'rgba(224,192,96,0.7)',
-  danger: 'rgba(224,96,96,0.8)',
-  plan: 'rgba(160,124,217,0.7)',
+  off: 'var(--accent-mode-off)',
+  normal: 'var(--accent-mode-normal)',
+  auto: 'var(--accent-mode-auto)',
+  danger: 'var(--accent-mode-danger)',
+  plan: 'var(--accent-mode-plan)',
 };
 
 /** Per-mode risk-dialog copy keys (auto and danger each have their own warning). */
@@ -96,7 +98,7 @@ const AgentModeSelector: Component = () => {
   const [showAutoWarning, setShowAutoWarning] = createSignal(false);
   let containerRef: HTMLDivElement | undefined;
   let autoModeConfirmed = false; // remembered for the session; after one confirmation the dialog no longer shows
-  let dangerModeConfirmed = false; // 本机全权档的独立会话内一次确认（警示更强）
+  let dangerModeConfirmed = false; // separate session-once confirmation for the host-unrestricted mode (stronger warning)
   const [pendingMode, setPendingMode] = createSignal<AgentMode>('auto'); // mode currently awaiting confirmation
 
   const asst = () => datas.assistants.find((a) => a.id === currentAssistantId()) as any;
@@ -115,7 +117,7 @@ const AgentModeSelector: Component = () => {
   onMount(() => document.addEventListener('mousedown', onDocClick));
   onCleanup(() => document.removeEventListener('mousedown', onDocClick));
   const choose = async (mode: AgentMode) => {
-    // Switching to 完全权限 (auto) or 本机全权 (danger = sandbox disabled entirely)
+    // Switching to auto (full autonomy) or danger (sandbox disabled entirely)
     // shows the mode-specific risk dialog first (session-once per mode)
     const needsConfirm =
       (mode === 'auto' && !autoModeConfirmed) || (mode === 'danger' && !dangerModeConfirmed);
@@ -160,7 +162,7 @@ const AgentModeSelector: Component = () => {
     <div ref={containerRef} class="relative inline-block">
       <button
         type="button"
-        class="flex items-center gap-1.5 px-2.5 h-8 rounded-md border-none cursor-pointer transition-all duration-200 select-none bg-transparent text-[rgba(var(--text-base-rgb),0.4)] text-xs font-medium hover:bg-[var(--hover-bg)] hover:text-[var(--color-pri)]/60"
+        class="flex items-center gap-1.5 px-2.5 h-8 rounded-md border-none cursor-pointer transition-all duration-200 select-none bg-transparent text-[rgba(var(--text-base-rgb),0.5)] text-xs font-medium hover:bg-[var(--hover-bg)] hover:text-[var(--color-pri)]/60"
         classList={{ 'is-active': currentMode() !== 'off' }}
         style={{
           color:
@@ -182,9 +184,10 @@ const AgentModeSelector: Component = () => {
         <span class="leading-none">{t(activeOption().labelKey)}</span>
       </button>
 
-      {/* Dropdown panel */}
+      {/* Dropdown panel — shadcn dropdown-menu styling: plain-medium label,
+          DropdownMenuItem geometry (px-2 py-1.5 rounded-sm), pure-CSS hover. */}
       <div
-        class="menu-surface absolute bottom-full left-0 mb-2 z-[41] w-[190px] rounded-xl overflow-hidden transition-all duration-150 ease-out origin-bottom"
+        class="menu-surface absolute bottom-full left-0 mb-2 z-[41] w-[210px] rounded-xl overflow-hidden transition-all duration-150 ease-out origin-bottom"
         style={{
           background: 'var(--popup-bg)',
           border: '1px solid var(--border-dim)',
@@ -198,31 +201,20 @@ const AgentModeSelector: Component = () => {
         onClick={(e) => e.stopPropagation()}
       >
         <div
-          class="px-3 py-2 text-[11px] font-bold uppercase tracking-widest"
-          style={{
-            color: 'rgba(var(--text-base-rgb),0.35)',
-            background: 'rgba(var(--text-base-rgb),0.04)',
-            'border-bottom': '1px solid var(--border-dim)',
-          }}
+          class="px-2 py-1.5 text-[13px] font-medium"
+          style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
         >
           {t('agent.mode.title')}
         </div>
-        <div class="py-1">
+        <div class="px-1 pb-1">
           <For each={MODES}>
             {(opt) => (
               <button
                 type="button"
-                class="w-full flex items-center gap-2.5 px-3 py-2 text-left transition-colors cursor-pointer border-none"
+                class="w-full flex items-center gap-2 px-2 py-1.5 rounded-sm text-left transition-colors cursor-pointer border-none hover:bg-[var(--hover-bg)]"
                 style={{ color: 'rgba(var(--text-base-rgb),0.75)' }}
                 classList={{ '!bg-[rgba(var(--primary-rgb),0.12)]': currentMode() === opt.value }}
                 onClick={() => choose(opt.value)}
-                onMouseEnter={(e) => {
-                  if (currentMode() !== opt.value)
-                    e.currentTarget.style.background = 'var(--hover-bg)';
-                }}
-                onMouseLeave={(e) => {
-                  if (currentMode() !== opt.value) e.currentTarget.style.background = 'transparent';
-                }}
               >
                 <Icon
                   name={opt.icon}
@@ -230,13 +222,13 @@ const AgentModeSelector: Component = () => {
                   class="shrink-0"
                   style={{ color: MODE_COLORS[opt.value] }}
                 />
-                <div class="flex-1 min-w-0 text-sm font-medium">{t(opt.labelKey)}</div>
+                <div class="flex-1 min-w-0 text-[13px] font-medium truncate">{t(opt.labelKey)}</div>
                 <Show when={currentMode() === opt.value}>
                   <Icon
                     name="check"
                     size={13}
                     class="shrink-0"
-                    style={{ color: 'rgba(var(--primary-rgb),0.8)' }}
+                    style={{ color: 'rgba(var(--primary-rgb),0.9)' }}
                   />
                 </Show>
               </button>
@@ -273,12 +265,19 @@ const AgentModeSelector: Component = () => {
                 <Icon
                   name="alert-triangle"
                   size={24}
-                  style={{ color: pendingMode() === 'danger' ? 'rgba(224,96,96,0.9)' : undefined }}
+                  style={{
+                    color:
+                      pendingMode() === 'danger'
+                        ? 'var(--accent-mode-danger)'
+                        : 'var(--accent-mode-auto)',
+                  }}
                 />
                 <h2
                   style={{
                     color:
-                      pendingMode() === 'danger' ? 'rgba(224,96,96,0.95)' : 'rgba(224,192,96,0.9)',
+                      pendingMode() === 'danger'
+                        ? 'var(--accent-mode-danger)'
+                        : 'var(--accent-mode-auto)',
                     'font-size': '1.1rem',
                     'font-weight': '600',
                     margin: '0',
@@ -320,13 +319,17 @@ const AgentModeSelector: Component = () => {
                   class="px-4 py-2 rounded-lg text-sm font-medium transition-all duration-200 cursor-pointer border-solid"
                   style={{
                     background:
-                      pendingMode() === 'danger' ? 'rgba(224,96,96,0.1)' : 'rgba(224,192,96,0.1)',
+                      pendingMode() === 'danger'
+                        ? 'color-mix(in srgb, var(--accent-mode-danger) 10%, transparent)'
+                        : 'color-mix(in srgb, var(--accent-mode-auto) 10%, transparent)',
                     color:
-                      pendingMode() === 'danger' ? 'rgba(224,96,96,0.95)' : 'rgba(224,192,96,0.95)',
+                      pendingMode() === 'danger'
+                        ? 'var(--accent-mode-danger)'
+                        : 'var(--accent-mode-auto)',
                     border:
                       pendingMode() === 'danger'
-                        ? '1.5px solid rgba(224,96,96,0.5)'
-                        : '1.5px solid rgba(224,192,96,0.5)',
+                        ? '1.5px solid color-mix(in srgb, var(--accent-mode-danger) 50%, transparent)'
+                        : '1.5px solid color-mix(in srgb, var(--accent-mode-auto) 50%, transparent)',
                   }}
                   onClick={async () => {
                     if (pendingMode() === 'danger') {

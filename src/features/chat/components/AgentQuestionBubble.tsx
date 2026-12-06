@@ -106,7 +106,7 @@ const AgentQuestionBubble: Component<AgentQuestionBubbleProps> = (props) => {
           {t('agent.question.title')}
         </span>
         <Show when={total() > 1}>
-          <span class="ml-auto text-[11px] font-mono text-[rgba(var(--text-base-rgb),0.4)]">
+          <span class="ml-auto text-[11px] font-mono text-[rgba(var(--text-base-rgb),0.5)]">
             {t('agent.question.progress', { current: curIdx() + 1, total: total() })}
           </span>
         </Show>
@@ -143,7 +143,7 @@ const AgentQuestionBubble: Component<AgentQuestionBubbleProps> = (props) => {
                       <span class="font-medium">{opt.label}</span>
                     </span>
                     <Show when={opt.description}>
-                      <span class="block text-[rgba(var(--text-base-rgb),0.45)] text-[11px] mt-0.5 leading-[1.4]">
+                      <span class="block text-[rgba(var(--text-base-rgb),0.55)] text-[11px] mt-0.5 leading-[1.4]">
                         {opt.description}
                       </span>
                     </Show>
@@ -154,7 +154,7 @@ const AgentQuestionBubble: Component<AgentQuestionBubbleProps> = (props) => {
             <Show when={q.allowCustom}>
               <input
                 type="text"
-                class="w-full mt-1.5 rounded-md bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.1)] px-2.5 py-1.5 text-xs text-[rgba(var(--text-base-rgb),0.85)] outline-none transition-colors duration-150 placeholder:text-[rgba(var(--text-base-rgb),0.25)] focus:border-[rgba(var(--primary-rgb),0.45)]"
+                class="w-full mt-1.5 rounded-md bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.1)] px-2.5 py-1.5 text-xs text-[rgba(var(--text-base-rgb),0.85)] outline-none transition-colors duration-150 placeholder:text-[rgba(var(--text-base-rgb),0.35)] focus:border-[rgba(var(--primary-rgb),0.45)]"
                 placeholder={t('agent.question.customPlaceholder')}
                 value={customOf(q.questionId)}
                 onInput={(e) => setCustomText(q.questionId, e.currentTarget.value)}

@@ -61,7 +61,7 @@ impl ProviderPlugin for AnthropicProvider {
         }
     }
 
-    /// 阶段4 第5项（聊天路径统一出口）: the chat endpoint /v1/messages uses the
+    /// Stage-4 item 5 (unified chat path exit): the chat endpoint /v1/messages uses the
     /// same native auth as the models endpoint.
     fn apply_chat_auth(&self, req: RequestBuilder, api_key: &str) -> RequestBuilder {
         self.apply_auth(req, api_key)
@@ -684,7 +684,8 @@ pub fn handle_anthropic_stream_event(
     None
 }
 
-/// PROV-2: 提取 Anthropic `error` 流事件的消息（None = 非 error 事件或无消息）。
+/// PROV-2: extract the message from an Anthropic `error` stream event (None =
+/// not an error event, or no message).
 pub fn anthropic_sse_error_message(val: &serde_json::Value) -> Option<String> {
     if val.get("type").and_then(|v| v.as_str()) != Some("error") {
         return None;
@@ -699,8 +700,9 @@ pub fn anthropic_sse_error_message(val: &serde_json::Value) -> Option<String> {
 mod tests {
     use super::*;
 
-    /// PROV-2 回归：error 事件的消息必须被提取出来（此前被 `_ => {}` 吞掉，
-    /// 截断回复被当成功持久化）。
+    /// PROV-2 regression: the error event's message must be extracted (it was
+    /// previously swallowed by `_ => {}`, and truncated replies were persisted
+    /// as success).
     #[test]
     fn anthropic_stream_error_event_surfaces() {
         let val = json!({

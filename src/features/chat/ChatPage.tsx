@@ -52,6 +52,7 @@ import {
   setCurrentAssistantId,
   currentTopicId,
   setCurrentTopicId,
+  setCurrentProjectId,
   saveSingleAssistantToBackend,
   saveTopicCoreToBackend,
   Assistant,
@@ -88,29 +89,28 @@ import {
   setPendingApprovals,
   pendingQuestions,
   setPendingQuestions,
-  activeSidePanelTab,
-  diffPanelTabs,
-  resetDiffPanelTabs,
+  activeDiffTabId,
+  diffTabs,
+  resetDiffTabs,
   settingsTabActive,
   setSettingsTabActive,
   projectSettingsTab,
   projectSettingsTabActive,
   setProjectSettingsTabActive,
   openProjectSettingsTab,
-  closeProjectSettingsTab,
   toolSettingsTab,
   toolSettingsTabActive,
   setToolSettingsTabActive,
+  activeProviderSettingsTabId,
+  setActiveProviderSettingsTabId,
   persistenceError,
   setPersistenceError,
 } from '../../core/store/store';
 import { ToastBubble, useToast } from '../../shared/components/Toast';
-// P3（localStorage 裸调收编）：面板布局持久化经 core/store/layout 域 API
+// Panel layout persistence goes through the core/store/layout domain API, not raw localStorage.
 import {
-  loadDiffPanelWidth,
   loadPanelCollapsed,
   loadPanelWidth,
-  saveDiffPanelWidth,
   savePanelCollapsed,
   savePanelWidth,
 } from '../../core/store/layout';
@@ -122,11 +122,10 @@ import ProjectSettingsPanel from './components/ProjectSettingsPanel';
 import HarnessToolConfigPage from '../settings/components/HarnessToolConfigPage';
 import ProjectMcpTrustModal from './components/ProjectMcpTrustModal';
 import ChatInterface from './components/ChatInterface';
+import WelcomeScreen from './components/WelcomeScreen';
 import ChatTabs from './components/ChatTabs';
 import SubagentConversationView from './components/SubagentConversationView';
-import SidePanelShell from './components/SidePanelShell';
-import SidePanelTabs from './components/SidePanelTabs';
-import DiffPanel from './components/DiffPanel';
+import DiffTabView from './components/DiffTabView';
 import { Portal } from 'solid-js/web';
 // ShareModal pulls jspdf + html-to-image (hundreds of KB) for a rarely-used modal;
 // lazy keeps them off the chat route's critical bundle.
@@ -177,19 +176,25 @@ const createAssistant = (name?: string, id?: string): Assistant => ({
  */
 // Settings is a tab of the chat shell; load it lazily so chat startup stays light.
 const SettingsPageLazy = lazy(() => import('../settings/SettingsPage'));
+// Provider details open as their own tab; keep the provider form out of the chat chunk.
+const ProviderDetailLazy = lazy(() => import('../settings/ProviderDetailPage'));
 
 const ChatPage: Component = () => {
   const settingsActive = () => settingsTabActive();
   const [leftPanelWidth, setLeftPanelWidth] = createSignal(loadPanelWidth('left')); // left Panel width percentage (topics + projects), default 18%, range 15%-30%
-  const [diffPanelWidth, setDiffPanelWidth] = createSignal(loadDiffPanelWidth()); // width of the diff-only right panel, default 42%, range 15%-55%
-  const [isLeftCollapsed, setIsLeftCollapsed] = createSignal(loadPanelCollapsed('left')); // left/right panel width adjustment logic
-  const [isRightCollapsed, setIsRightCollapsed] = createSignal(loadPanelCollapsed('right'));
+  const [isLeftCollapsed, setIsLeftCollapsed] = createSignal(loadPanelCollapsed('left')); // left panel collapsed state
   const [inputMessage, setInputMessage] = createSignal(''); // message text currently in the input box
   const [pendingFiles, setPendingFiles] = createSignal<PendingAttachment[]>([]); // files staged for sending (copied into the app attachment dir, not yet linked to a message)
   // CHAT-12: isThinking / typingIndex / pendingApprovals / pendingQuestions now live in
   // core/store/stream.ts — the global stream listeners drive them app-wide.
   const [isProcessing, setIsProcessing] = createSignal(false); // whether a file is being processed (drives the file-parsing loading state)
   const [isDragging, setIsDragging] = createSignal(false); // whether files are being dragged over the window (drives drag-state styling)
+  /** Context-free welcome view shown after the last tab closes: no project, topic, input or starter cards. */
+  const [homeView, setHomeView] = createSignal(false);
+  // Any concrete selection (topic/project/new draft) leaves the context-free home view.
+  createEffect(() => {
+    if (currentAssistantId() || currentTopicId()) setHomeView(false);
+  });
   const [editingTopicId, setEditingTopicId] = createSignal<string | null>(null); // ID of the topic whose name is being edited; null when not editing
   // New-topic view is a local draft: it is not in datas (and therefore not in the
   // sidebar) until the first message is sent.
@@ -215,16 +220,18 @@ const ChatPage: Component = () => {
     if (!isLeftCollapsed() && leftPanelWidth() < 15) setLeftPanelWidth(18);
   });
 
-  // Selecting another assistant/topic is a navigation away from the project-settings
-  // tab; the tab remains in the strip, but its panel stops overlaying the chat.
-  // `on` keeps this effect from subscribing to the active flag itself (which would
-  // immediately deactivate the panel when the user opens it).
+  // Selecting another assistant/topic is a navigation away from the project /
+  // tool / provider settings tabs; the tabs remain in the strip, but their panel
+  // stops overlaying the chat. `on` keeps this effect from subscribing to the
+  // active flags themselves (which would immediately deactivate a panel the user
+  // just opened).
   createEffect(
     on(
       [currentAssistantId, currentTopicId],
       () => {
         setProjectSettingsTabActive(false);
         setToolSettingsTabActive(false);
+        setActiveProviderSettingsTabId(null);
       },
       { defer: true },
     ),
@@ -245,39 +252,19 @@ const ChatPage: Component = () => {
     }
   };
 
-  // 阶段4 第2项（拆分切片）：面板拖拽/幕帘/吸附逻辑抽至 usePanelResize 钩子
-  const {
-    isResizing,
-    leftDragWidth,
-    leftRevealMinPx,
-    rightDragWidth,
-    startLeftResize,
-    startResizeRight,
-  } = usePanelResize({
+  const { isResizing, leftDragWidth, leftRevealMinPx, startLeftResize } = usePanelResize({
     chatPageRef: () => chatPageRef,
     isLeftCollapsed,
     setLeftCollapsed,
     leftPanelWidth,
     setLeftPanelWidth,
-    isRightCollapsed,
   });
 
-  /** Active diff tab of the right-hand panel; the panel is diff-only and hides when no tab is open. */
+  /** Active diff tab in the main tab surface; undefined means the chat/settings view shows instead. */
   const activeDiffTab = () => {
-    const tabs = diffPanelTabs();
-    return tabs.find((tab) => tab.id === activeSidePanelTab()) ?? tabs[tabs.length - 1];
+    const id = activeDiffTabId();
+    return id ? diffTabs().find((tab) => tab.id === id) : undefined;
   };
-  /** Whether the right-hand panel is showing a file diff (wider width, drag max 55%). */
-  const showingDiff = () => activeDiffTab() !== undefined;
-
-  /**
-   * Compute the right panel display width.
-   * @returns {number} live tracking width while dragging (H-3: preview signal,
-   *   persistence commits only on release), otherwise the width remembered for the
-   *   active tab kind (topics = narrow, file diff = wide); 0 when collapsed
-   */
-  const displayRightWidth = () =>
-    isRightCollapsed() || !showingDiff() ? 0 : (rightDragWidth() ?? diffPanelWidth());
 
   /**
    * Toggle the left panel collapsed state.
@@ -286,17 +273,6 @@ const ChatPage: Component = () => {
   const toggleLeft = (e: MouseEvent) => {
     e.stopPropagation(); // prevent triggering the drag
     setLeftCollapsed(!isLeftCollapsed());
-  };
-
-  /**
-   * Toggle the right panel collapsed state.
-   * @param {MouseEvent} e - mouse event
-   */
-  const toggleRight = (e: MouseEvent) => {
-    e.stopPropagation();
-    const newState = !isRightCollapsed();
-    setIsRightCollapsed(newState);
-    savePanelCollapsed('right', newState);
   };
 
   /**
@@ -317,10 +293,44 @@ const ChatPage: Component = () => {
     return asst.topics.find((t: Topic) => t.id === currentTopicId()) || asst.topics[0] || null;
   };
 
+  /**
+   * Topic of the active subagent tab, resolved from the store (independent of
+   * the current topic context). Clicking a subagent tab switches the context,
+   * but this keeps the view correct even while that switch is in flight.
+   * @returns Topic | null
+   */
+  const activeSubagentTopic = () => {
+    const tab = activeSubagentView();
+    if (!tab) return null;
+    const asst = datas.assistants.find((a) => a.id === tab.assistantId);
+    return asst?.topics.find((t: Topic) => t.id === tab.topicId) ?? null;
+  };
+
+  /**
+   * Enter the context-free welcome view (all tabs closed): no project/topic
+   * selection, no composer and no starter cards. Any later selection leaves it.
+   */
+  const enterHome = () => {
+    setDraftTopic(null);
+    draftAssistantId = null;
+    setInputMessage('');
+    setPendingFiles([]);
+    setActiveSubagentView(null);
+    setCurrentProjectId(null);
+    setCurrentAssistantId(null);
+    setCurrentTopicId(null);
+    setHomeView(true);
+  };
+
   /** Enter the welcome/new-topic view without persisting an empty topic. */
   const startNewTopicDraft = () => {
-    const asstId = currentAssistantId();
-    if (!asstId) return;
+    let asstId = currentAssistantId();
+    // From the context-free home view, a new topic explicitly starts a plain-chat topic.
+    if (!asstId) {
+      asstId = DEFAULT_ASST_ID;
+      setCurrentProjectId(null);
+      setCurrentAssistantId(asstId);
+    }
     const draft = createTopic();
     draftAssistantId = asstId;
     setDraftTopic(draft);
@@ -373,20 +383,16 @@ const ChatPage: Component = () => {
     }),
   );
 
-  // 阶段4 第2项（拆分切片）：/btw 侧问浮层逻辑抽至 useBtwQuestion 钩子
-  // （置于 currentAssistant/activeTopic 声明之后：依赖其响应式访问器）
   const { btwOverlays, openBtwQuestion, dismissBtwOverlay } = useBtwQuestion({
     selectedModel,
     currentAssistant,
     activeTopic,
   });
 
-  // 阶段4 第2项（拆分切片）：附件暂存逻辑抽至 useAttachments 钩子
   const { handleFileUpload } = useAttachments({
     setPendingFiles,
     setIsProcessing,
   });
-  // 阶段4 第2项（拆分切片）：共享的 run_agent_turn 载荷组装 + thinking 生命周期
   const { startAgentTurn } = useChatSend({
     selectedModel,
     currentAssistantId,
@@ -399,15 +405,12 @@ const ChatPage: Component = () => {
   });
 
   /** Topic shown in the share modal: prefer the ID set from the topic context menu, otherwise the active topic */
-  // 阶段4 第2项（<900 目标切片）：slash 处理器抽至 utils/slashHandlers（组件级依赖经此传递）
   const slashDeps = {
     currentAssistant,
     activeTopic,
     startAgentTurn,
   };
 
-  // 阶段4 第2项（<900 目标切片）：选择模式家族 → useMessageSelection；
-  // checkpoint 恢复入口 → useCheckpointResume（信号与效果随钩子走）
   const {
     isSelectingMessages,
     selectedMessageIds,
@@ -701,8 +704,6 @@ const ChatPage: Component = () => {
         // resolve per-profile model overrides (only needed in agent mode)
         const resolvedOverrides = resolveProfileOverrides();
 
-        // 阶段4 第2项（拆分切片）：共享载荷经 useChatSend 原语；CHAT-10 占位
-        // 气泡清理经 onInvokeError（实现抽至 utils/failedTurnCleanup，含 6 单测）
         await startAgentTurn({
           messages: messagesForAI,
           agentMode,
@@ -744,12 +745,10 @@ const ChatPage: Component = () => {
   onMount(() => {
     const navigate = useNavigate();
 
-    // register all keyboard/slash commands (19 registerCommand calls, extracted to hooks/chatCommands.ts).
+    // register all keyboard/slash commands (18 registerCommand calls, extracted to hooks/chatCommands.ts).
     const commandIds = registerChatCommands({
       isLeftCollapsed,
       setLeftCollapsed,
-      isRightCollapsed,
-      setIsRightCollapsed,
       addTopic: async () => {
         setSettingsTabActive(false);
         startNewTopicDraft();
@@ -878,11 +877,9 @@ const ChatPage: Component = () => {
     }
   });
 
-  // exit the subagent conversation view when the topic switches (or the assistant switches, which implies a topic switch), returning to the main agent conversation
-  createEffect(() => {
-    currentTopicId();
-    setActiveSubagentView(null);
-  });
+  // Subagent tabs are independent peer tabs: they persist across topic and
+  // assistant switches (pruned only when their own data disappears, in
+  // ChatTabs). No topic-switch clearing here.
 
   // watch currentTopicId changes: if the user switches to a topic other than the one whose title
   // is being generated, abort that task's result handling
@@ -903,23 +900,9 @@ const ChatPage: Component = () => {
   createEffect(() => {
     savePanelWidth('left', leftPanelWidth());
   });
-  createEffect(() => {
-    saveDiffPanelWidth(diffPanelWidth());
-  });
-
-  // Activating a diff tab must reveal the panel even if the topic sidebar was
-  // collapsed; collapsing it afterwards stays collapsed (the effect only tracks the
-  // active tab id, not the collapsed flag).
-  createEffect(
-    on([activeSidePanelTab, diffPanelTabs], ([tab, tabs]) => {
-      if (tab === 'topics' || !tabs.some((item) => item.id === tab) || !isRightCollapsed()) return;
-      setIsRightCollapsed(false);
-      savePanelCollapsed('right', false);
-    }),
-  );
 
   // Diff tabs belong to the conversation: switching assistant/topic clears them and
-  // returns the panel to the topic list (width animates back to the narrow width).
+  // returns the main tab surface to the chat view.
   let prevPanelScope = '';
   createEffect(() => {
     const scope = `${currentAssistantId()}|${currentTopicId()}`;
@@ -928,7 +911,7 @@ const ChatPage: Component = () => {
       return;
     }
     prevPanelScope = scope;
-    resetDiffPanelTabs();
+    resetDiffTabs();
   });
 
   // auto-detect and start language servers when the project switches
@@ -1015,10 +998,12 @@ const ChatPage: Component = () => {
         setEditingTopicId={setEditingTopicId}
         onAddTopic={() => {
           setSettingsTabActive(false);
+          setActiveProviderSettingsTabId(null);
           startNewTopicDraft();
         }}
         onExportTopic={(topicId) => {
           setSettingsTabActive(false);
+          setActiveProviderSettingsTabId(null);
           enterSelectionMode(topicId);
         }}
       />
@@ -1030,7 +1015,13 @@ const ChatPage: Component = () => {
       >
         {/* Tab strip: left-aligned, draggable empty space, room for the window controls */}
         <div class="flex items-end h-10 shrink-0 pl-0.5 pr-[108px] pt-1.5 [app-region:drag] select-none">
-          <ChatTabs />
+          <ChatTabs
+            onAllTabsClosed={() => {
+              setSettingsTabActive(false);
+              setActiveProviderSettingsTabId(null);
+              enterHome();
+            }}
+          />
           <div class="flex-1 h-full min-w-[24px] [app-region:drag]" />
         </div>
 
@@ -1039,109 +1030,140 @@ const ChatPage: Component = () => {
           style={{ background: 'var(--tabs-page-bg)' }}
         >
           <Show
-            when={toolSettingsTabActive() && toolSettingsTab()}
+            when={activeProviderSettingsTabId()}
             fallback={
               <Show
-                when={projectSettingsTabActive() && projectSettingsTab()}
+                when={toolSettingsTabActive() && toolSettingsTab()}
                 fallback={
                   <Show
-                    when={!settingsActive()}
+                    when={projectSettingsTabActive() && projectSettingsTab()}
                     fallback={
-                      <Suspense
+                      <Show
+                        when={!settingsActive()}
                         fallback={
-                          <div class="p-4 text-sm text-[rgba(var(--text-base-rgb),0.4)]">
-                            {t('common.loading')}
-                          </div>
+                          <Suspense
+                            fallback={
+                              <div class="p-4 text-sm text-[rgba(var(--text-base-rgb),0.5)]">
+                                {t('common.loading')}
+                              </div>
+                            }
+                          >
+                            <SettingsPageLazy />
+                          </Suspense>
                         }
                       >
-                        <SettingsPageLazy />
-                      </Suspense>
+                        <Show
+                          when={activeDiffTab()}
+                          fallback={
+                            <Show
+                              when={homeView()}
+                              fallback={
+                                <>
+                                  {/* Subagent standalone conversation view: replaces the whole chat column (incl. status bar and input); the back button top-left returns to the main conversation. Rendered only while the active tab's topic is the current topic (sidebar navigation elsewhere falls back to the main view; the tab itself stays open). */}
+                                  <Show
+                                    when={
+                                      !activeSubagentView() ||
+                                      activeSubagentView()!.topicId !== currentTopicId()
+                                    }
+                                    fallback={
+                                      <SubagentConversationView topic={activeSubagentTopic()} />
+                                    }
+                                  >
+                                    <ChatInterface
+                                      activeTopic={activeTopic()}
+                                      isDraft={draftTopic()?.id === currentTopicId()}
+                                      isThinking={isThinking()}
+                                      isProcessing={isProcessing()}
+                                      isDragging={isDragging()}
+                                      typingIndex={typingIndex()}
+                                      inputMessage={inputMessage()}
+                                      setInputMessage={setInputMessage}
+                                      pendingFiles={pendingFiles()}
+                                      setPendingFiles={setPendingFiles}
+                                      handleSendMessage={handleSendMessage}
+                                      handleStopGeneration={handleStopGeneration}
+                                      handleFileUpload={handleFileUpload}
+                                      pendingApprovals={pendingApprovals()}
+                                      checkpointAvailable={!!activeCheckpoint()}
+                                      onResumeCheckpoint={() => void handleResumeTurn()}
+                                      onResolveApproval={(id) =>
+                                        setPendingApprovals((prev) =>
+                                          prev.filter((a) => a.approvalId !== id),
+                                        )
+                                      }
+                                      pendingQuestions={pendingQuestions()}
+                                      onResolveQuestion={(id) =>
+                                        setPendingQuestions((prev) =>
+                                          prev.filter((q) => q.requestId !== id),
+                                        )
+                                      }
+                                      canShare={
+                                        !!activeTopic() && draftTopic()?.id !== currentTopicId()
+                                      }
+                                      onOpenShare={() => enterSelectionMode(null)}
+                                      isSelectingMessages={isSelectingMessages()}
+                                      selectedMessageIds={selectedMessageIds()}
+                                      onToggleMessage={handleToggleMessage}
+                                      onSelectAll={handleSelectAll}
+                                      onCancelSelection={handleCancelSelection}
+                                      onConfirmSelection={handleConfirmSelection}
+                                      onBranchFromMessage={branchFromMessage}
+                                      btwOverlays={btwOverlays()}
+                                      onDismissBtw={dismissBtwOverlay}
+                                      onApproveCollabPrompt={(request) =>
+                                        void approveGuestPrompt(request)
+                                      }
+                                      onDenyCollabPrompt={(request) =>
+                                        void rejectGuestPrompt(request)
+                                      }
+                                      onCollabApprovalDecision={publishApprovalDecision}
+                                    />
+                                  </Show>
+                                </>
+                              }
+                            >
+                              <div class="flex-1 flex items-center justify-center">
+                                <WelcomeScreen showSuggestions={false} />
+                              </div>
+                            </Show>
+                          }
+                        >
+                          {(tab) => <DiffTabView tab={tab()} />}
+                        </Show>
+                      </Show>
                     }
                   >
-                    {/* Subagent standalone conversation view: replaces the whole chat column (incl. status bar and input); the back button top-left returns to the main conversation */}
-                    <Show
-                      when={!activeSubagentView()}
-                      fallback={<SubagentConversationView topic={activeTopic()} />}
-                    >
-                      <ChatInterface
-                        activeTopic={activeTopic()}
-                        isDraft={draftTopic()?.id === currentTopicId()}
-                        isThinking={isThinking()}
-                        isProcessing={isProcessing()}
-                        isDragging={isDragging()}
-                        typingIndex={typingIndex()}
-                        inputMessage={inputMessage()}
-                        setInputMessage={setInputMessage}
-                        pendingFiles={pendingFiles()}
-                        setPendingFiles={setPendingFiles}
-                        handleSendMessage={handleSendMessage}
-                        handleStopGeneration={handleStopGeneration}
-                        handleFileUpload={handleFileUpload}
-                        pendingApprovals={pendingApprovals()}
-                        checkpointAvailable={!!activeCheckpoint()}
-                        onResumeCheckpoint={() => void handleResumeTurn()}
-                        onResolveApproval={(id) =>
-                          setPendingApprovals((prev) => prev.filter((a) => a.approvalId !== id))
-                        }
-                        pendingQuestions={pendingQuestions()}
-                        onResolveQuestion={(id) =>
-                          setPendingQuestions((prev) => prev.filter((q) => q.requestId !== id))
-                        }
-                        canShare={!!activeTopic() && draftTopic()?.id !== currentTopicId()}
-                        onOpenShare={() => enterSelectionMode(null)}
-                        isSelectingMessages={isSelectingMessages()}
-                        selectedMessageIds={selectedMessageIds()}
-                        onToggleMessage={handleToggleMessage}
-                        onSelectAll={handleSelectAll}
-                        onCancelSelection={handleCancelSelection}
-                        onConfirmSelection={handleConfirmSelection}
-                        onBranchFromMessage={branchFromMessage}
-                        btwOverlays={btwOverlays()}
-                        onDismissBtw={dismissBtwOverlay}
-                        onApproveCollabPrompt={(request) => void approveGuestPrompt(request)}
-                        onDenyCollabPrompt={(request) => void rejectGuestPrompt(request)}
-                        onCollabApprovalDecision={publishApprovalDecision}
+                    {(tab) => (
+                      <ProjectSettingsPanel
+                        assistantId={tab().assistantId}
+                        projectId={tab().projectId}
                       />
-                    </Show>
+                    )}
                   </Show>
                 }
               >
                 {(tab) => (
-                  <ProjectSettingsPanel
-                    assistantId={tab().assistantId}
-                    projectId={tab().projectId}
-                    onClose={() => closeProjectSettingsTab()}
-                  />
+                  <div class="h-full overflow-y-auto">
+                    <HarnessToolConfigPage toolId={tab().toolId} />
+                  </div>
                 )}
               </Show>
             }
           >
-            {(tab) => (
-              <div class="h-full overflow-y-auto">
-                <HarnessToolConfigPage toolId={tab().toolId} />
-              </div>
+            {(providerId) => (
+              <Suspense
+                fallback={
+                  <div class="p-4 text-sm text-[rgba(var(--text-base-rgb),0.5)]">
+                    {t('common.loading')}
+                  </div>
+                }
+              >
+                <ProviderDetailLazy providerId={providerId()} />
+              </Suspense>
             )}
           </Show>
         </div>
       </div>
-
-      {/* Right panel is diff-only now: topics live in the left sidebar, so the
-          panel exists only while at least one file-diff tab is open. */}
-      <Show when={activeDiffTab()}>
-        {(tab) => (
-          <SidePanelShell
-            width={displayRightWidth()}
-            isCollapsed={isRightCollapsed()}
-            isResizing={isResizing()}
-            scrollMode="always"
-            onResize={(e) => !isRightCollapsed() && startResizeRight(e, 55, setDiffPanelWidth)}
-            onToggle={toggleRight}
-            header={<SidePanelTabs />}
-          >
-            <DiffPanel tab={tab()} />
-          </SidePanelShell>
-        )}
-      </Show>
 
       <Portal>
         <Suspense>

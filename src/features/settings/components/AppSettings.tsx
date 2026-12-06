@@ -251,7 +251,7 @@ const AppSettings: Component = () => {
       recordingCleanup = null;
     }
     setRecordingActionId(actionId);
-    // P3（录制互斥）：通知全局键盘处理器让位
+    // Ask the global keyboard handler to stand down while recording
     setShortcutRecording(true);
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -313,9 +313,9 @@ const AppSettings: Component = () => {
   const onDocClick = (e: MouseEvent) => {
     if (recordingActionId()) {
       // Check whether the click is on a shortcut badge.
-      // FE-02: data-* 属性选择器——整段 Tailwind class 串不是合法 CSS 选择器
-      // （closest 直接抛 SyntaxError 且无 catch，录制永远无法通过点击取消，
-      // Escape 也会被误录成绑定）
+      // FE-02: data-* attribute selector — a whole Tailwind class string is not a
+      // valid CSS selector (closest throws SyntaxError with no catch, so recording
+      // could never be cancelled by clicking, and Escape got recorded as a binding)
       const target = e.target as HTMLElement;
       if (!target.closest('[data-shortcut-badge]')) {
         stopRecording();
@@ -378,7 +378,7 @@ const AppSettings: Component = () => {
         <div class="flex justify-between items-center mb-5">
           <h3 class="m-0 text-base text-[rgb(var(--text-base-rgb))]">{t('app.status.title')}</h3>
           <div class="flex items-center gap-2">
-            <span class="text-xs text-[rgba(var(--text-base-rgb),0.45)] font-medium">
+            <span class="text-xs text-[rgba(var(--text-base-rgb),0.55)] font-medium">
               {t('app.status.version')}:
             </span>
             <div
@@ -469,7 +469,7 @@ const AppSettings: Component = () => {
             <span class="block text-[rgba(var(--text-base-rgb),0.93)] text-[14px]">
               {t('app.maxToolRounds.title')}
             </span>
-            <p class="text-xs text-[rgba(var(--text-base-rgb),0.35)] mt-1">
+            <p class="text-xs text-[rgba(var(--text-base-rgb),0.45)] mt-1">
               {t('app.maxToolRounds.description')}
             </p>
           </div>
@@ -500,7 +500,7 @@ const AppSettings: Component = () => {
             <span class="block text-[rgba(var(--text-base-rgb),0.93)] text-[14px]">
               {t('app.maxConcurrentSubagents.title')}
             </span>
-            <p class="text-xs text-[rgba(var(--text-base-rgb),0.35)] mt-1">
+            <p class="text-xs text-[rgba(var(--text-base-rgb),0.45)] mt-1">
               {t('app.maxConcurrentSubagents.description')}
             </p>
           </div>
@@ -627,7 +627,7 @@ const AppSettings: Component = () => {
           </div>
 
           <div>
-            <div class="text-[12px] text-[rgba(var(--text-base-rgb),0.45)] mb-1">
+            <div class="text-[12px] text-[rgba(var(--text-base-rgb),0.55)] mb-1">
               {t('app.palette.title')}
             </div>
             <div class="flex flex-col">
@@ -740,7 +740,7 @@ const AppSettings: Component = () => {
             </div>
           </div>
           <div class="rounded-lg border border-[rgba(var(--border-rgb),0.1)] bg-[rgba(var(--overlay-rgb),0.03)] px-4 py-3">
-            <span class="block text-[12px] text-[rgba(var(--text-base-rgb),0.4)] mb-1">
+            <span class="block text-[12px] text-[rgba(var(--text-base-rgb),0.5)] mb-1">
               {t('app.font.previewLabel')}
             </span>
             <div
@@ -757,7 +757,7 @@ const AppSettings: Component = () => {
             <div class="text-[11px] text-danger break-all">{fontScanError()}</div>
           </Show>
           <Show when={!fontsLoading() && installedFonts().length === 0 && !fontScanError()}>
-            <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.35)]">
+            <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.45)]">
               {t('app.font.empty')}
             </div>
           </Show>
@@ -862,7 +862,7 @@ const AppSettings: Component = () => {
         <For each={groupedCommands()}>
           {(group) => (
             <div class="mb-4 last:mb-0">
-              <div class="text-xs font-medium mb-2 uppercase tracking-wider text-[rgba(var(--text-base-rgb),0.3)]">
+              <div class="text-xs font-medium mb-2 uppercase tracking-wider text-[rgba(var(--text-base-rgb),0.4)]">
                 {group.label}
               </div>
               <For each={group.items}>
@@ -877,7 +877,7 @@ const AppSettings: Component = () => {
                         <span class="block text-[13px] text-[rgba(var(--text-base-rgb),0.85)] font-medium">
                           {getCommandDisplayLabel(cmd)}
                         </span>
-                        <span class="block text-[11px] text-[rgba(var(--text-base-rgb),0.4)] mt-0.5 leading-relaxed">
+                        <span class="block text-[11px] text-[rgba(var(--text-base-rgb),0.5)] mt-0.5 leading-relaxed">
                           {getCommandDisplayDescription(cmd)}
                         </span>
                       </div>
@@ -911,7 +911,7 @@ const AppSettings: Component = () => {
                             <Show
                               when={keys()}
                               fallback={
-                                <span class="text-[11px] text-[rgba(var(--text-base-rgb),0.25)] italic">
+                                <span class="text-[11px] text-[rgba(var(--text-base-rgb),0.35)] italic">
                                   {t('app.shortcuts.unset')}
                                 </span>
                               }
@@ -927,7 +927,7 @@ const AppSettings: Component = () => {
                         <Show when={modified()}>
                           <button
                             class={
-                              'w-[22px] h-[22px] text-[rgba(var(--text-base-rgb),0.3)] hover:text-[rgba(var(--text-base-rgb),0.6)] ' +
+                              'w-[22px] h-[22px] text-[rgba(var(--text-base-rgb),0.4)] hover:text-[rgba(var(--text-base-rgb),0.6)] ' +
                               btnIcon
                             }
                             onClick={(e) => {

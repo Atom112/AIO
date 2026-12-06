@@ -10,6 +10,26 @@ import paletteData from './theme-palettes.json';
 
 export type ThemeMode = 'dark' | 'light';
 
+/**
+ * Syntax highlighting colours per scheme (code background/foreground + token
+ * roles). Sourced from each scheme's official VS Code theme so every palette
+ * stays readable on its own code surface instead of borrowing GitHub's theme.
+ */
+export interface SyntaxColors {
+  background: string;
+  foreground: string;
+  comment: string;
+  keyword: string;
+  string: string;
+  number: string;
+  function: string;
+  type: string;
+  variable: string;
+  operator: string;
+  punctuation: string;
+  tag: string;
+}
+
 export interface ThemePalette {
   id: string;
   name: string;
@@ -23,6 +43,7 @@ export interface ThemePalette {
   hover: string;
   active: string;
   onPrimary: string;
+  syntax: SyntaxColors;
 }
 
 /** Palettes split by mode; the settings list only shows the active mode's set. */
@@ -169,4 +190,34 @@ export function applyPalette(palette: ThemePalette, root: HTMLElement): void {
   }
   root.style.colorScheme = palette.mode;
   root.setAttribute('data-theme', palette.mode);
+}
+
+/**
+ * CSS variables for one scheme's code-block syntax theme, namespaced by mode so
+ * a block can switch between the selected light and dark schemes independently
+ * of the app theme (`--code-light-*` / `--code-dark-*`).
+ */
+export function codeThemeTokens(palette: ThemePalette, mode: ThemeMode): Record<string, string> {
+  const out: Record<string, string> = {
+    [`--code-${mode}-bg`]: palette.syntax.background,
+    [`--code-${mode}-fg`]: palette.syntax.foreground,
+    [`--code-${mode}-comment`]: palette.syntax.comment,
+    [`--code-${mode}-keyword`]: palette.syntax.keyword,
+    [`--code-${mode}-string`]: palette.syntax.string,
+    [`--code-${mode}-number`]: palette.syntax.number,
+    [`--code-${mode}-function`]: palette.syntax.function,
+    [`--code-${mode}-type`]: palette.syntax.type,
+    [`--code-${mode}-variable`]: palette.syntax.variable,
+    [`--code-${mode}-operator`]: palette.syntax.operator,
+    [`--code-${mode}-punctuation`]: palette.syntax.punctuation,
+    [`--code-${mode}-tag`]: palette.syntax.tag,
+  };
+  return out;
+}
+
+/** Write one scheme's code theme variables to a root element. */
+export function applyCodeTheme(palette: ThemePalette, mode: ThemeMode, root: HTMLElement): void {
+  for (const [name, value] of Object.entries(codeThemeTokens(palette, mode))) {
+    root.style.setProperty(name, value);
+  }
 }

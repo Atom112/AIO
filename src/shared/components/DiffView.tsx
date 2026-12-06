@@ -1,6 +1,6 @@
 import { createSignal, For, Show } from 'solid-js';
 import { revertFileChange } from '../../core/api/project';
-import { currentProject, openDiffPanelTab } from '../../core/store/store';
+import { currentProject, openDiffTab } from '../../core/store/store';
 import { t } from '../../core/i18n';
 import type { FileChangeInfo } from '../../core/store/store';
 import Icon from './Icon';
@@ -13,15 +13,13 @@ interface DiffViewProps {
   /**
    * Where a file's diff detail opens:
    * - `inline` (default): expand inside the bubble (harness approval preview);
-   * - `side-panel`: keep the bubble compact and open the diff as a tab in the
-   *   chat's right-hand panel (the bubbles themselves stay in the transcript).
+   * - `tab`: keep the bubble compact and open the diff as a peer tab in the
+   *   main tab strip (the bubbles themselves stay in the transcript).
    */
-  detailMode?: 'inline' | 'side-panel';
+  detailMode?: 'inline' | 'tab';
 }
 
 const DiffView = (props: DiffViewProps) => {
-  const sidePanel = () => props.detailMode === 'side-panel';
-
   return (
     <For each={props.changes}>
       {(change) => {
@@ -45,10 +43,10 @@ const DiffView = (props: DiffViewProps) => {
             <button
               type="button"
               class="flex items-center gap-2 w-full px-2.5 py-1.5 cursor-pointer select-none bg-[rgba(var(--overlay-rgb),0.03)] border-none text-[13px] transition-colors hover:bg-[var(--hover-bg)]"
-              title={sidePanel() ? t('chat.sidePanel.openDiff') : undefined}
+              title={props.detailMode === 'tab' ? t('chat.diffTab.open') : undefined}
               onClick={() =>
-                sidePanel()
-                  ? openDiffPanelTab(change, !!props.allReverted)
+                props.detailMode === 'tab'
+                  ? openDiffTab(change, !!props.allReverted)
                   : setExpanded(!expanded())
               }
             >
@@ -81,7 +79,7 @@ const DiffView = (props: DiffViewProps) => {
                       style={
                         seg.color
                           ? { color: seg.color }
-                          : { color: 'rgba(var(--text-base-rgb),0.35)' }
+                          : { color: 'rgba(var(--text-base-rgb),0.45)' }
                       }
                     >
                       {seg.text}
@@ -91,7 +89,7 @@ const DiffView = (props: DiffViewProps) => {
               </span>
               <Show when={!props.allReverted}>
                 <span
-                  class="flex items-center justify-center w-5 h-5 rounded hover:bg-[var(--hover-bg)] shrink-0 text-[rgba(var(--text-base-rgb),0.25)] hover:text-red-400 transition-colors cursor-pointer"
+                  class="flex items-center justify-center w-5 h-5 rounded hover:bg-[var(--hover-bg)] shrink-0 text-[rgba(var(--text-base-rgb),0.35)] hover:text-red-400 transition-colors cursor-pointer"
                   title={t('diff.revert')}
                   onClick={(e) => {
                     e.stopPropagation();
@@ -117,10 +115,14 @@ const DiffView = (props: DiffViewProps) => {
               <span
                 class="flex items-center justify-center shrink-0 text-[rgba(var(--text-base-rgb),0.2)] transition-transform duration-150 w-4 h-4"
                 style={{
-                  transform: !sidePanel() && expanded() ? 'rotate(180deg)' : 'rotate(0deg)',
+                  transform:
+                    !(props.detailMode === 'tab') && expanded() ? 'rotate(180deg)' : 'rotate(0deg)',
                 }}
               >
-                <Show when={!sidePanel()} fallback={<Icon name="chevron-right" size={12} />}>
+                <Show
+                  when={!(props.detailMode === 'tab')}
+                  fallback={<Icon name="chevron-right" size={12} />}
+                >
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
                     fill="none"
@@ -138,7 +140,7 @@ const DiffView = (props: DiffViewProps) => {
                 </Show>
               </span>
             </button>
-            <Show when={!sidePanel()}>
+            <Show when={!(props.detailMode === 'tab')}>
               <div
                 style={{
                   'max-height': expanded() ? '320px' : '0px',

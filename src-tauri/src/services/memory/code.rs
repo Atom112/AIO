@@ -211,10 +211,12 @@ pub async fn index_code(
         // ~20-30k independent fsyncs; one commit per file pays ~1x files.len().
         // Opened AFTER the async embed so no lock is held across an await.
         let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
-        // MEM-04: 先按旧 chunk_id 清理 vec_code——重建会生成全新 uuid，旧 id 的
-        // 幽灵向量若不清理将永远留在 vec_code 里，持续消耗向量召回的 top-k 候选
-        // 名额（检索腿退化为纯 FTS）。必须先于 code_chunks 的删除执行（子查询
-        // 依赖旧 chunks 行）；表按需建，删除前确认存在。
+        // MEM-04: purge vec_code by the OLD chunk_ids first — the rebuild
+        // generates fresh uuids, and any ghost vectors left behind would stay
+        // in vec_code forever, permanently eating vector-recall top-k slots
+        // (the retrieval leg degrades to pure FTS). Must run BEFORE the
+        // code_chunks delete (the subquery depends on the old chunk rows);
+        // the table is created on demand, so verify it exists before deleting.
         delete_chunks_for_file(&tx, f.to_string_lossy().as_ref())?;
         for (i, chunk) in chunks.iter().enumerate() {
             let id = uuid::Uuid::new_v4().to_string();
@@ -236,8 +238,10 @@ pub async fn index_code(
             )
             .map_err(|e| e.to_string())?;
             if let Some(v) = vec {
-                // (审查修复 L-3) 向量写失败不静默降级为纯关键词检索——与 facts
-                // 路径"NULL vector must be VISIBLE"原则一致，失败必须可见。
+                // (review fix L-3) A failed vector write does not silently
+                // degrade to keyword-only retrieval — same principle as the
+                // facts path's "NULL vector must be VISIBLE"; the failure must
+                // be visible.
                 if crate::services::memory::vec0::vec0_upsert_code(&tx, &id, &v).is_err() {
                     tracing::warn!(
                         "[code-index] chunk 向量写入失败 (vec0)，该块降级为仅关键词检索: {}",
@@ -348,7 +352,7 @@ fn search_code_db(
             }
         }
         if !used_vec0 {
-            // P3（性能杂项·代码检索）: brute-force fallback scores rows STREAMING — the
+            // P3 (perf misc · code retrieval): brute-force fallback scores rows STREAMING — the
             // same shape as the facts-store vector_search fallback (store/search.rs):
             // the historic path materialized every decoded embedding first
             // (Vec<(String, Vec<f32>)>: n id clones + n heap vectors, ~15MB at 10k
@@ -915,7 +919,7 @@ mod tests {
             rels.iter().any(|r| r == "docs/README.md"),
             "未被忽略的文件应保留: {rels:?}"
         );
-        // 纯函数：name-level 模式匹配任意层级组件
+        // Pure function: name-level patterns match components at any depth
         let pats = vec!["vendor".to_string(), "*.tmp".to_string()];
         assert!(gitignore_matches(&pats, "src/vendor"));
         assert!(gitignore_matches(&pats, "src/x/vendor/lib.rs"));
@@ -932,7 +936,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("live.rs"), "fn main() {}").unwrap();
         let conn = open_conn(&dir.to_string_lossy()).expect("连接成功");
-        // 残留：磁盘上已删除的 ghost.rs
+        // Residue: ghost.rs, already deleted from disk
         for path in ["ghost.rs", "live.rs"] {
             conn.execute(
                 "INSERT INTO code_chunks (id, file_path, start_line, end_line, content, symbol, embedding, embedding_model, embedding_dim, created_at) \

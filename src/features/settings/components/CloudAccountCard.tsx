@@ -130,7 +130,7 @@ export const CloudAccountCard: Component = () => {
     >
       <div class="flex justify-between items-center mb-5">
         <h3 class="m-0 text-base text-[rgb(var(--text-base-rgb))]">{t('settings.cloud.title')}</h3>
-        <span class="text-xs text-[rgba(var(--text-base-rgb),0.45)] font-medium">
+        <span class="text-xs text-[rgba(var(--text-base-rgb),0.55)] font-medium">
           {statusLabel()}
         </span>
       </div>
@@ -140,7 +140,7 @@ export const CloudAccountCard: Component = () => {
           <span class="block text-[rgba(var(--text-base-rgb),0.93)] text-[14px]">
             {t('settings.cloud.serverUrl')}
           </span>
-          <span class="block text-xs text-[rgba(var(--text-base-rgb),0.35)] mt-1">
+          <span class="block text-xs text-[rgba(var(--text-base-rgb),0.45)] mt-1">
             {t('settings.cloud.serverUrlHint')}
           </span>
         </div>
@@ -160,7 +160,7 @@ export const CloudAccountCard: Component = () => {
             {t('settings.cloud.account')}
           </span>
           <Show when={cloudSession().userLogin}>
-            <span class="block text-xs text-[rgba(var(--text-base-rgb),0.35)] mt-1">
+            <span class="block text-xs text-[rgba(var(--text-base-rgb),0.45)] mt-1">
               {t('settings.cloud.signedInAs', { user: cloudSession().userLogin ?? '' })}
             </span>
           </Show>
@@ -196,7 +196,7 @@ export const CloudAccountCard: Component = () => {
             <div class="text-xs text-[rgba(var(--text-base-rgb),0.7)]">
               {t('settings.cloud.deviceCode', { code: current().userCode })}
             </div>
-            <div class="text-xs text-[rgba(var(--text-base-rgb),0.4)] mt-1">
+            <div class="text-xs text-[rgba(var(--text-base-rgb),0.5)] mt-1">
               {t('settings.cloud.deviceHint')}
             </div>
             <button
@@ -222,11 +222,11 @@ export const CloudAccountCard: Component = () => {
                   <div class="min-w-0">
                     <div class="text-xs text-[rgba(var(--text-base-rgb),0.9)] truncate">
                       {invitation.organizationName}
-                      <span class="ml-1.5 text-[rgba(var(--text-base-rgb),0.4)]">
+                      <span class="ml-1.5 text-[rgba(var(--text-base-rgb),0.5)]">
                         ({invitation.role})
                       </span>
                     </div>
-                    <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.4)] mt-0.5">
+                    <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.5)] mt-0.5">
                       {t('settings.cloud.invitations.expires', {
                         time: invitationExpiresLabel(invitation),
                       })}
@@ -263,7 +263,7 @@ export const CloudAccountCard: Component = () => {
             {t('settings.cloud.workspace')}
           </span>
           <Show when={bound()}>
-            <span class="block text-xs text-[rgba(var(--text-base-rgb),0.35)] mt-1">
+            <span class="block text-xs text-[rgba(var(--text-base-rgb),0.45)] mt-1">
               {t('settings.cloud.workspaceLocked')}
             </span>
           </Show>
@@ -292,7 +292,7 @@ export const CloudAccountCard: Component = () => {
       </div>
 
       <div class="flex justify-between items-center pt-3">
-        <div class="text-xs text-[rgba(var(--text-base-rgb),0.45)]">
+        <div class="text-xs text-[rgba(var(--text-base-rgb),0.55)]">
           {t('settings.cloud.pending', { count: cloudPending() })}
         </div>
         <div class="flex items-center gap-2">

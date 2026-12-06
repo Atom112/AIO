@@ -148,7 +148,7 @@ export const CloudRunBar: Component<CloudRunBarProps> = (props) => {
               </Show>
 
               <Show when={!active() && current().status === 'succeeded'}>
-                <div class="text-[rgba(var(--text-base-rgb),0.45)]">{t('chat.cloud.run.hint')}</div>
+                <div class="text-[rgba(var(--text-base-rgb),0.55)]">{t('chat.cloud.run.hint')}</div>
               </Show>
             </div>
           )}

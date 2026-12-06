@@ -2,9 +2,9 @@
 
 ## Language Policy
 
-English is the primary language of this repository. Code comments, commit messages, PR and issue descriptions, and the root governance documents (`README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `SECURITY.md`) are written in English first. `AGENTS.md` is intentionally English-only because it is consumed by coding agents; it has no Chinese mirror. The other contributor-facing documents have Chinese mirrors: `README.zh-CN.md`, `CONTRIBUTING.zh-CN.md`, and `docs/zh/`.
+English is the primary language of this repository. Code comments are **English-only** (see "Code Comments" for the style rules). Commit messages, PR and issue descriptions, and the root governance documents (`README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `SECURITY.md`) are written in English first. `AGENTS.md` is intentionally English-only because it is consumed by coding agents; it has no Chinese mirror. The other contributor-facing documents have Chinese mirrors: `README.zh-CN.md`, `CONTRIBUTING.zh-CN.md`, and `docs/zh/`.
 
-- When a comment or document carries both languages, English comes first and Chinese follows (see "Code Comments").
+- When a document carries both languages, English comes first and Chinese follows.
 - Commit messages use an English subject and body; an optional Chinese translation follows the English body (see [CONTRIBUTING.md](CONTRIBUTING.md) §3).
 - User-facing strings are still localized through `t()` / `ierr!` with `zh-CN` and `en-US` keys; this policy does not replace i18n.
 
@@ -20,11 +20,11 @@ AIO is a lightweight, cross-platform AI assistant desktop client built with **Ta
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- |
 | Frontend          | SolidJS                                                                                                                              | ^1.9.13                   |
 | Routing           | @solidjs/router                                                                                                                      | ^0.16.1                   |
-| Styling           | Tailwind CSS (v4, via `@tailwindcss/postcss`, no tailwind.config)                                                                    | ^4.0.0                    |
+| Styling           | Tailwind CSS (v4, via `@tailwindcss/vite`, no tailwind.config)                                                                       | ^4.0.0                    |
 | Build Tool        | Vite                                                                                                                                 | ^8.0.16                   |
 | Desktop Framework | Tauri                                                                                                                                | 2.11.x                    |
 | Tauri Plugins     | dialog, opener, updater (fs/shell removed — zero frontend usage; all file/command operations go through the app's own command layer) | 2.x                       |
-| Backend Language  | Rust (pinned in `src-tauri/rust-toolchain.toml`; use `cargo +1.97.1`)                                                                | 1.97.1                    |
+| Backend Language  | Rust (channel `stable` in `src-tauri/rust-toolchain.toml`; use `cargo +stable`)                                                      | stable                    |
 | Database          | SQLite (rusqlite)                                                                                                                    | bundled                   |
 | i18n              | @solid-primitives/i18n (locales: zh-CN, en-US)                                                                                       | ^2.2.1                    |
 | State Management  | SolidJS Store + Signals                                                                                                              | built-in                  |
@@ -170,11 +170,16 @@ src-tauri/src/
 
 ### Code Comments
 
-- **Explain "why", not "what"**: self-explanatory lines need no comment; comments are for decisions, constraints, and pitfalls (security boundaries, compatibility constraints, platform quirks, performance trade-offs). Numbered `SEC-*`/`MCP-*`/`CHAT-*` references to review findings are the model to follow.
-- **Language**: write comments in English first. Chinese may follow immediately as a second-language translation on the next line or paragraph; never place Chinese before English. New or edited code must not introduce Chinese-only comments. Existing Chinese-only comments are migrated when the surrounding code is touched — do not mass-translate unrelated files in a feature PR.
-- **Module headers**: every `mod.rs`/complex module starts with a paragraph describing its responsibilities and boundaries (see `core/migrate.rs`, `commands/feedback.rs`).
-- **Document public items**: pub fn / pub struct must state parameters, return values, side effects, and error cases (`///` doc comments, English first; an optional Chinese translation follows the English paragraphs). User-facing messages go through `ierr!` and stay bilingual.
+Comments are **English-only**. Translate any Chinese-only comment you touch; do not add new bilingual or Chinese comments.
+
+Style (mainstream conventions, cf. Google/Rust API guidelines and "A Philosophy of Software Design"):
+
+- **Explain "why", not "what"**: self-explanatory lines need no comment. Comments earn their place by recording non-obvious information — design decisions, constraints, pitfalls, security boundaries, platform quirks, performance trade-offs. If a comment only restates the code, delete it.
+- **Concise and proportionate**: one short line for a local quirk; a full paragraph for a security invariant or cross-module contract. Do not narrate change history or session worklogs in comments — git records that.
+- **Module headers**: every `mod.rs`/complex module starts with a short paragraph describing its responsibilities and boundaries (see `core/migrate.rs`).
+- **Document public items**: pub fn / pub struct carry `///` doc comments stating parameters, return values, side effects, and error cases. User-facing messages still go through `ierr!` / `t()` (bilingual by design — that is i18n, not a comment).
 - **unsafe / security-sensitive code** (sandbox, path validation, secret storage, IPC boundary): explain invariants and attack surface paragraph by paragraph; bare `unsafe` without a comment is forbidden.
+- **Reference review findings** by their number (`SEC-*` / `MCP-*` / `CHAT-*`) instead of retelling the story.
 - **No tombstone comments** (stale, commented-out dead code): delete it — git remembers everything.
 - **Temporary switches**: debugging-only code must be marked `TODO(<name>)` or removed before merge; `TODO` must carry an issue number or an owner.
 
@@ -258,7 +263,7 @@ Multi-contributor conventions (process details and commit-message rules live in 
 - **Releases**: when releasing, PR `dev` to `master` and merge; leave `dev` untouched. Then bump versions (CHANGELOG + three version locations), and push a `vX.Y.Z` tag to trigger `release.yml`.
 - **master** contains released content only; the only long-lived branches are `dev` and `master`; force-pushing either is forbidden.
 - **Prereleases**: tags such as `v1.0.0-alpha` (a hyphen marks a prerelease) — release.yml uses the version number to mark the GitHub Release as a prerelease automatically (`releases/latest` keeps pointing at the stable line, so stable users are never pushed an alpha); alpha testers download manually from that Release page.
-- **Local exe rebuild (quick acceptance, no installer)**: `cargo +1.97.1 build --release --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol` — **`--features tauri/custom-protocol` is mandatory**: Tauri 2's `generate_context!` uses it to distinguish dev/prod (without it the context is baked for dev: dist is not embedded and the webview loads devUrl, so a bare cargo build opens with "localhost refused to connect" — `tauri dev` and CI's `tauri build` each handle it implicitly, but bare cargo does not). Window usability must be judged by webview content (CDP screenshot or PrintWindow), not by the process reporting "responding".
+- **Local exe rebuild (quick acceptance, no installer)**: `cargo +stable build --release --manifest-path src-tauri/Cargo.toml --features tauri/custom-protocol` — **`--features tauri/custom-protocol` is mandatory**: Tauri 2's `generate_context!` uses it to distinguish dev/prod (without it the context is baked for dev: dist is not embedded and the webview loads devUrl, so a bare cargo build opens with "localhost refused to connect" — `tauri dev` and CI's `tauri build` each handle it implicitly, but bare cargo does not). Window usability must be judged by webview content (CDP screenshot or PrintWindow), not by the process reporting "responding".
 
 ## Build & Dev Commands
 
@@ -295,7 +300,7 @@ Before submitting changes, verify:
 - [ ] New Tauri commands are called through `core/api/<domain>.ts` wrappers; components never call `invoke` directly.
 - [ ] `npm run check:gates` passes (bare-Chinese JSX / colors / `any` ratchet / layering / file-size / command registration / hidden-console for child processes).
 - [ ] Commands with I/O are async (blocking pool); new commands have doc comments with parameter descriptions (see Interface Contract).
-- [ ] New or changed comments are English-first (Chinese may follow as the second language); no new Chinese-only comments.
+- [ ] New or changed comments are English-only and explain "why", not "what" (see Code Comments).
 - [ ] Commit messages use an English subject and body; an optional Chinese translation follows the English body.
 - [ ] Doc changes are synced on both sides (`docs/zh/` and `docs/en/`) and pass `check:docs`.
 
@@ -308,6 +313,7 @@ This repository welcomes AI agents and much of the work is already agent-produce
 - **Read before asserting**: read the source and docs before drawing conclusions about uncertain behavior/interfaces; when citing a rule, name the source file and section — never paraphrase from memory.
 - **Minimal diffs**: do only what the task requires — no drive-by refactors, no mass formatting of unrelated files, no unrelated dependency bumps; record adjacent problems as issues instead of fixing them in passing.
 - **PRs mandatory**: agent output always goes through the PR flow (template, CI, review) and is never pushed directly to `dev` / `master`; commit messages follow Conventional Commits; never impersonate human work or invent review status.
+- **Commit after every turn**: when a turn modifies files, create a local commit for that turn's changes before ending it — scoped to the files the turn touched, with unrelated concurrent edits left uncommitted in the worktree — so every turn can be rolled back and audited. Commits stay local; pushing and the PR flow are unchanged.
 - **Secret hygiene**: never commit keys/tokens/personal data; sanitize logs and screenshots; use fabricated content for examples and conversations (the repo once had real data slip into a screenshot, and re-shooting is expensive).
 - **Report blockers**: when stuck, rejected by the environment, or facing a conflict between the request and the standards, stop and report with evidence — never silently work around it or lower the completion bar.
 

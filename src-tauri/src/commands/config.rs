@@ -467,9 +467,10 @@ fn upsert_message_row(
     Ok(())
 }
 
-/// 读取单个 assistant 的 agent_mode（MCP-13：`run_agent_turn` 的服务端模式裁决——
-/// IPC 参数可伪造，权限模式必须以数据库里的持久化记录为准；找不到记录返回 None，
-/// 调用方回退到最保守的 Off）。
+/// Loads a single assistant's agent_mode (MCP-13: `run_agent_turn` adjudicates
+/// the mode server-side — IPC parameters are forgeable, so the permission mode
+/// must come from the persisted database record; None when no record exists, and
+/// the caller falls back to the most conservative Off).
 pub(crate) fn load_assistant_agent_mode(
     conn: &rusqlite::Connection,
     assistant_id: &str,
@@ -1361,4 +1362,81 @@ pub async fn branch_topic(
     tx_result?;
 
     Ok(new_topic)
+}
+
+/// Cap on command names returned by the settings autocomplete.
+const SYSTEM_COMMAND_LIMIT: usize = 3000;
+
+/// List executable names available on PATH for the trusted-command autocomplete.
+///
+/// One bounded PATH scan on the blocking pool (deduped, case-insensitively sorted);
+/// the frontend caches the result for the session, so this runs at most once.
+#[tauri::command]
+pub async fn list_system_commands() -> Result<Vec<String>, String> {
+    tokio::task::spawn_blocking(scan_path_commands)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Walk PATH once and collect executable base names (bounded).
+fn scan_path_commands() -> Vec<String> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let mut names = std::collections::BTreeSet::new();
+    for dir in std::env::split_paths(&path) {
+        if names.len() >= SYSTEM_COMMAND_LIMIT {
+            break;
+        }
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            if names.len() >= SYSTEM_COMMAND_LIMIT {
+                break;
+            }
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            if !file_type.is_file() {
+                continue;
+            }
+            if let Some(name) = command_name(&entry.path()) {
+                names.insert(name);
+            }
+        }
+    }
+    let mut out: Vec<String> = names.into_iter().collect();
+    out.sort_by(|a, b| a.to_lowercase().cmp(&b.to_lowercase()).then(a.cmp(b)));
+    out
+}
+
+/// Executable name for a PATH entry (extension-filtered on Windows).
+#[cfg(windows)]
+fn command_name(path: &std::path::Path) -> Option<String> {
+    let ext = path.extension()?.to_string_lossy().to_ascii_lowercase();
+    let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
+    let allowed = pathext.split(';').any(|candidate| {
+        candidate
+            .trim()
+            .trim_start_matches('.')
+            .eq_ignore_ascii_case(&ext)
+    });
+    if !allowed {
+        return None;
+    }
+    path.file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .filter(|name| !name.is_empty())
+}
+
+/// Executable name for a PATH entry (Unix executable bit).
+#[cfg(not(windows))]
+fn command_name(path: &std::path::Path) -> Option<String> {
+    use std::os::unix::fs::PermissionsExt;
+    let meta = std::fs::metadata(path).ok()?;
+    if meta.permissions().mode() & 0o111 == 0 {
+        return None;
+    }
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .filter(|name| !name.is_empty())
 }

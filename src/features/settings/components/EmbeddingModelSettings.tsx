@@ -232,7 +232,7 @@ const EmbeddingModelSettings: Component = () => {
             background: m.bundled
               ? 'rgba(var(--primary-rgb),0.15)'
               : 'rgba(var(--text-base-rgb),0.06)',
-            color: m.bundled ? 'var(--primary-color)' : 'rgba(var(--text-base-rgb),0.5)',
+            color: m.bundled ? 'var(--primary-color)' : 'rgba(var(--text-base-rgb),0.6)',
           }}
         >
           <Icon name={m.kind === 'rerank' ? 'arrow-down-up' : 'embedding'} size={16} />
@@ -248,7 +248,7 @@ const EmbeddingModelSettings: Component = () => {
               </span>
             </Show>
           </div>
-          <div class="text-[10px] mt-0.5" style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}>
+          <div class="text-[10px] mt-0.5" style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
             {m.label}
             <Show when={m.dims > 0}>
               <span class="ml-1.5 opacity-70">{m.dims} dims</span>
@@ -267,7 +267,7 @@ const EmbeddingModelSettings: Component = () => {
               </div>
               <div
                 class="text-right text-[10px]"
-                style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
               >
                 {progressLabel(m)}
               </div>
@@ -367,14 +367,14 @@ const EmbeddingModelSettings: Component = () => {
         style={{
           background: 'rgba(var(--text-base-rgb),0.05)',
           'border-color': 'rgba(var(--text-base-rgb),0.07)',
-          color: 'rgba(var(--text-base-rgb),0.55)',
+          color: 'rgba(var(--text-base-rgb),0.65)',
         }}
       >
         <Icon name={p.icon} size={15} />
       </div>
       <div class="min-w-0">
         <div class="text-sm text-[rgb(var(--text-base-rgb))] font-medium">{p.title}</div>
-        <div class="text-[11px] mt-0.5" style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}>
+        <div class="text-[11px] mt-0.5" style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
           {p.desc}
         </div>
       </div>
@@ -401,7 +401,7 @@ const EmbeddingModelSettings: Component = () => {
         <div class="flex items-center gap-2">
           <input
             type="text"
-            class="flex-1 min-w-0 px-3 py-2 bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs placeholder:text-[rgba(var(--text-base-rgb),0.25)] focus:outline-none focus:border-pri-50"
+            class="flex-1 min-w-0 px-3 py-2 bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs placeholder:text-[rgba(var(--text-base-rgb),0.35)] focus:outline-none focus:border-pri-50"
             placeholder={installDir()}
             value={dirInput()}
             onInput={(e) => setDirInput(e.currentTarget.value)}

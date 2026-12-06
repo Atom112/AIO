@@ -130,7 +130,7 @@ const ToolApprovalBubble: Component<ToolApprovalBubbleProps> = (props) => {
         <Show when={serverLabel()}>
           {(sid) => (
             <span
-              class="text-[10px] text-[rgba(var(--text-base-rgb),0.35)] font-mono rounded bg-[rgba(var(--overlay-rgb),0.05)] px-1 py-px truncate max-w-[160px]"
+              class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] font-mono rounded bg-[rgba(var(--overlay-rgb),0.05)] px-1 py-px truncate max-w-[160px]"
               title={sid()}
             >
               {sid()}
@@ -143,12 +143,12 @@ const ToolApprovalBubble: Component<ToolApprovalBubbleProps> = (props) => {
           </span>
         </Show>
       </div>
-      <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.55)] bg-[rgba(var(--overlay-rgb),0.06)] rounded-md px-2 py-1.5 mb-1.5 overflow-hidden text-ellipsis whitespace-nowrap">
+      <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.65)] bg-[rgba(var(--overlay-rgb),0.06)] rounded-md px-2 py-1.5 mb-1.5 overflow-hidden text-ellipsis whitespace-nowrap">
         <code>{formatArgs()}</code>
       </div>
       {/* Backend reason carries the specifics (untrusted MCP server name, danger
           annotations, sandbox notices); the static title is only the fallback. */}
-      <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.45)] mb-2.5 leading-[1.4] whitespace-pre-wrap break-words max-h-32 overflow-y-auto">
+      <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.55)] mb-2.5 leading-[1.4] whitespace-pre-wrap break-words max-h-32 overflow-y-auto">
         {props.approval.reason || t('agent.approval.title')}
       </div>
       <Show when={props.approval.previewDiff}>
@@ -157,7 +157,7 @@ const ToolApprovalBubble: Component<ToolApprovalBubbleProps> = (props) => {
           style={{ background: 'rgba(var(--overlay-rgb),0.06)' }}
         >
           <div
-            class="text-[10px] text-[rgba(var(--text-base-rgb),0.35)] px-2 py-1 border-b border-[rgba(var(--border-rgb),0.04)]"
+            class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] px-2 py-1 border-b border-[rgba(var(--border-rgb),0.04)]"
             style={{ 'font-family': 'monospace' }}
           >
             {props.approval.filePath || t('agent.approval.diffPreview')}
@@ -175,7 +175,7 @@ const ToolApprovalBubble: Component<ToolApprovalBubbleProps> = (props) => {
       </Show>
       <div class="flex gap-2 justify-end">
         <Show when={props.disabled}>
-          <span class="text-[11px] text-[rgba(var(--text-base-rgb),0.45)] self-center">
+          <span class="text-[11px] text-[rgba(var(--text-base-rgb),0.55)] self-center">
             {t('chat.collab.hostDeciding')}
           </span>
         </Show>

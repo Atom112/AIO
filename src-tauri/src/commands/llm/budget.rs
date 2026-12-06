@@ -179,12 +179,12 @@ mod tests {
             assert!(budget > 0, "窗口 {window} 的预算必须为正: budget={budget}");
             assert!(reserve < w, "reserve 不应反超窗口: {reserve} >= {w}");
         }
-        // 大窗口保持 15% 比例
+        // Large window keeps the 15% reserve ratio
         let (w, reserve, budget) = context_budget(Some(128_000));
         assert_eq!(w, 128_000);
         assert_eq!(reserve, 19_200);
         assert_eq!(budget, 108_800);
-        // 缺省窗口
+        // Default window
         let (_, _, budget) = context_budget(None);
         assert_eq!(budget, 108_800);
     }

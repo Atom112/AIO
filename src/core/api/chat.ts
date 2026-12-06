@@ -124,10 +124,12 @@ export const callLlmStream = (
   });
 };
 
-// ---- CHAT-4: 流归属键 ----
-// Stop 按流键控而非当前视图：流按 (assistantId, topicId) 键控，切话题后用当前
-// 视图 ID 调 stop 会打到不存在的流（后端静默 no-op），原流继续跑而 isThinking
-// 全局拦截所有发送——用户被迫切回原话题才能停止。
+// ---- CHAT-4: stream ownership keys ----
+// Stop is keyed by stream, not by the current view: streams are keyed by
+// (assistantId, topicId), so after a topic switch stopping via the current view's
+// IDs would hit a nonexistent stream (backend silently no-ops), leaving the original
+// stream running while isThinking globally blocks all sends — the user would be
+// forced to switch back to the original topic to stop it.
 // Key set survives topic switches; a webview reload loses it, so startup
 // reconciliation (reconcileActiveStreamKeys) re-imports the backend's live set.
 const activeStreamKeys = new Map<string, { assistantId: string; topicId: string }>();
@@ -197,7 +199,7 @@ export interface RunAgentTurnArgs extends LlmCredentials {
 /** Guest-turn approval guard (mirrors `core::permission::TurnApprovalPolicy`). */
 export interface TurnApprovalPolicy {
   askAll: boolean;
-  /** Attribution prepended to every approval bubble of the turn, e.g. `[协作] B: `. */
+  /** Attribution prepended to every approval bubble of the turn, e.g. `[collab] B: `. */
   reasonPrefix?: string;
 }
 

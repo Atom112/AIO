@@ -27,6 +27,9 @@ export const saveAppConfig = (config: AppConfig) =>
 /** Sync the frontend locale to the backend (language of user-visible text such as error messages). */
 export const setBackendLocale = (locale: string) => invoke<void>('set_locale', { locale });
 
+/** List executable names on PATH for the trusted-command autocomplete (one bounded scan; cache it). */
+export const listSystemCommands = () => invoke<string[]>('list_system_commands');
+
 /** Set OS auto-start (true = launch with the system). */
 export const setAutoStart = (enabled: boolean) => invoke<void>('set_auto_start', { enabled });
 

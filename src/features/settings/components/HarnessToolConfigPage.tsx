@@ -41,7 +41,7 @@ const stateDot = (state: string) =>
     ? 'rgba(74,222,128,0.9)'
     : state === 'installable'
       ? 'rgba(250,204,21,0.85)'
-      : 'rgba(var(--text-base-rgb),0.25)';
+      : 'rgba(var(--text-base-rgb),0.35)';
 
 const Section: Component<{ title: string; children: JSX.Element }> = (props) => (
   <div class="mb-6">
@@ -95,7 +95,7 @@ const HarnessToolConfigPage: Component<HarnessToolConfigPageProps> = (props) => 
     <Show
       when={!notFound()}
       fallback={
-        <div class="p-6 text-xs text-[rgba(var(--text-base-rgb),0.4)]">
+        <div class="p-6 text-xs text-[rgba(var(--text-base-rgb),0.5)]">
           {t('harness.conf.notFound')}
         </div>
       }
@@ -121,7 +121,7 @@ const HarnessToolConfigPage: Component<HarnessToolConfigPageProps> = (props) => 
             <div class="text-lg text-[rgba(var(--text-base-rgb),0.75)] font-medium">
               {tool()?.name ?? toolId()}
             </div>
-            <div class="flex items-center gap-1.5 text-xs text-[rgba(var(--text-base-rgb),0.45)]">
+            <div class="flex items-center gap-1.5 text-xs text-[rgba(var(--text-base-rgb),0.55)]">
               <Show when={tool()}>
                 <span
                   class="w-2 h-2 rounded-full"
@@ -133,7 +133,7 @@ const HarnessToolConfigPage: Component<HarnessToolConfigPageProps> = (props) => 
           </div>
         </div>
 
-        {/* ===== 概览 ===== */}
+        {/* ===== Overview ===== */}
         <Section title={t('harness.conf.overview')}>
           <div
             class="rounded-xl p-4 text-xs"
@@ -142,7 +142,7 @@ const HarnessToolConfigPage: Component<HarnessToolConfigPageProps> = (props) => 
               border: '1px solid var(--border-dim)',
             }}
           >
-            <div class="text-[rgba(var(--text-base-rgb),0.5)] mb-2">
+            <div class="text-[rgba(var(--text-base-rgb),0.6)] mb-2">
               {t('harness.conf.configFiles')}
             </div>
             <For each={slots()}>
@@ -151,14 +151,14 @@ const HarnessToolConfigPage: Component<HarnessToolConfigPageProps> = (props) => 
                   <Icon
                     name={slot.exists ? 'check-circle' : 'x-circle'}
                     size={12}
-                    class={slot.exists ? 'text-success' : 'text-[rgba(var(--text-base-rgb),0.25)]'}
+                    class={slot.exists ? 'text-success' : 'text-[rgba(var(--text-base-rgb),0.35)]'}
                   />
                   <span class="text-[rgba(var(--text-base-rgb),0.7)]">{slot.label}</span>
-                  <span class="text-[10px] font-mono text-[rgba(var(--text-base-rgb),0.3)] uppercase px-1 rounded border border-[rgba(var(--border-rgb),0.1)]">
+                  <span class="text-[10px] font-mono text-[rgba(var(--text-base-rgb),0.4)] uppercase px-1 rounded border border-[rgba(var(--border-rgb),0.1)]">
                     {slot.format}
                   </span>
                   <span
-                    class="flex-1 truncate text-[rgba(var(--text-base-rgb),0.3)] font-mono"
+                    class="flex-1 truncate text-[rgba(var(--text-base-rgb),0.4)] font-mono"
                     title={slot.path}
                   >
                     {slot.path}
@@ -168,7 +168,7 @@ const HarnessToolConfigPage: Component<HarnessToolConfigPageProps> = (props) => 
                       <Icon
                         name="rotate-ccw"
                         size={11}
-                        class="text-[rgba(var(--text-base-rgb),0.3)]"
+                        class="text-[rgba(var(--text-base-rgb),0.4)]"
                       />
                     </span>
                   </Show>
@@ -176,23 +176,23 @@ const HarnessToolConfigPage: Component<HarnessToolConfigPageProps> = (props) => 
               )}
             </For>
             <Show when={slots().length === 0}>
-              <div class="text-[rgba(var(--text-base-rgb),0.3)] py-1">
+              <div class="text-[rgba(var(--text-base-rgb),0.4)] py-1">
                 {t('harness.conf.noConfigFiles')}
               </div>
             </Show>
 
             {/* DSH profile stack (read-only overview) */}
             <Show when={toolId() === 'dsh'}>
-              <div class="text-[rgba(var(--text-base-rgb),0.5)] mt-3 mb-1">
+              <div class="text-[rgba(var(--text-base-rgb),0.6)] mt-3 mb-1">
                 {t('harness.conf.dshProfiles')}
               </div>
               <For each={dshProfiles()}>
                 {(p) => (
                   <div class="flex items-center gap-2 py-0.5 text-[rgba(var(--text-base-rgb),0.6)]">
-                    <Icon name="layers" size={11} class="text-[rgba(var(--text-base-rgb),0.3)]" />
+                    <Icon name="layers" size={11} class="text-[rgba(var(--text-base-rgb),0.4)]" />
                     <span>{p.name}</span>
                     <span
-                      class="flex-1 truncate text-[rgba(var(--text-base-rgb),0.25)] font-mono"
+                      class="flex-1 truncate text-[rgba(var(--text-base-rgb),0.35)] font-mono"
                       title={p.path}
                     >
                       {p.path}
@@ -201,7 +201,7 @@ const HarnessToolConfigPage: Component<HarnessToolConfigPageProps> = (props) => 
                 )}
               </For>
               <Show when={dshProfiles().length === 0}>
-                <div class="text-[rgba(var(--text-base-rgb),0.3)] py-0.5">
+                <div class="text-[rgba(var(--text-base-rgb),0.4)] py-0.5">
                   {t('harness.conf.dshNoProfiles')}
                 </div>
               </Show>
@@ -209,12 +209,12 @@ const HarnessToolConfigPage: Component<HarnessToolConfigPageProps> = (props) => 
           </div>
         </Section>
 
-        {/* ===== 常用配置（结构化表单） ===== */}
+        {/* ===== Common config (structured form) ===== */}
         <Section title={t('harness.conf.common')}>
           <HarnessToolStructuredForm toolId={toolId()} />
         </Section>
 
-        {/* ===== 凭据 ===== */}
+        {/* ===== Credentials ===== */}
         <Section title={t('harness.conf.credentials')}>
           <div
             class="rounded-xl p-4"
@@ -227,7 +227,7 @@ const HarnessToolConfigPage: Component<HarnessToolConfigPageProps> = (props) => 
           </div>
         </Section>
 
-        {/* ===== 高级配置（原始编辑器） ===== */}
+        {/* ===== Advanced config (raw editors) ===== */}
         <Section title={t('harness.conf.advanced')}>
           <div class="flex flex-col gap-3">
             <For each={slots()}>
@@ -236,7 +236,7 @@ const HarnessToolConfigPage: Component<HarnessToolConfigPageProps> = (props) => 
           </div>
         </Section>
 
-        {/* ===== 指令与技能（markdown 集合） ===== */}
+        {/* ===== Instructions & skills (markdown collections) ===== */}
         <Show when={markdownCollections().length > 0}>
           <Section title={t('harness.conf.instructions')}>
             <div class="flex flex-col gap-3">
@@ -249,7 +249,7 @@ const HarnessToolConfigPage: Component<HarnessToolConfigPageProps> = (props) => 
           </Section>
         </Show>
 
-        {/* ===== MCP 服务器 ===== */}
+        {/* ===== MCP servers ===== */}
         <Show when={MCP_TOOLS.has(toolId())}>
           <Section title={t('harness.mcp.section')}>
             <HarnessMcpSection toolId={toolId()} />

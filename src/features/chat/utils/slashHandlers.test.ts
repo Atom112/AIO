@@ -1,5 +1,5 @@
 /**
- * Tests for the slash action handler (阶段4 第2项拆分切片：slashHandlers).
+ * Tests for the slash action handler (slashHandlers).
  *
  * handleSlashActionMessage's feedback matrix: which commands append a feedback
  * bubble, which return silently, and the /compact custom-feedback precedence.

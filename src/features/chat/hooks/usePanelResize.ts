@@ -1,6 +1,5 @@
 /**
- * Panel drag-resize logic for the chat three-column layout (P3/阶段4 第2项拆分切片：
- * ChatPage 按 useChatXxx 钩子路径拆分，本钩子承接全部拖拽/幕帘/吸附逻辑).
+ * Panel drag-resize logic for the chat three-column layout.
  *
  * Left panel ("curtain" layout):
  * - Drag tracks the cursor 1:1 in BOTH directions, snapping only on release;
@@ -13,7 +12,7 @@
  */
 import { createSignal, onCleanup, onMount, type Accessor } from 'solid-js';
 
-/** Deps the ChatPage component provides (persisted widths/collapse state stay in the component). */
+/** Deps the hosting page component provides (persisted widths/collapse state stay in the component). */
 export interface PanelResizeDeps {
   /** Layout root ref (clientWidth = percent basis; offsetWidth for the right panel). */
   chatPageRef: Accessor<HTMLDivElement | undefined>;
@@ -23,9 +22,7 @@ export interface PanelResizeDeps {
   leftPanelWidth: Accessor<number>;
   setLeftPanelWidth: (v: number) => void;
   /** Fallback commit target for the right panel when the caller passes no onCommit. */
-  rightPanelWidth?: Accessor<number>;
   setRightPanelWidth?: (v: number) => void;
-  isRightCollapsed: Accessor<boolean>;
 }
 
 /** Collapsed rail width of the left panel (kept in sync with ProjectSidebar). */
@@ -42,10 +39,12 @@ export function usePanelResize(deps: PanelResizeDeps) {
   /** Live width preview (%) while dragging: rendered during tracking, cleared on release to fall back to the remembered leftPanelWidth */
   const [leftDragWidth, setLeftDragWidth] = createSignal<number | null>(null);
   /**
-   * (审查修复 H-3) 右栏拖拽预览信号：与左栏同款"预览信号 + 释放提交"模式。
-   * 此前拖拽期间每个 mousemove 直接写 rightPanelWidth，其 createEffect 持久化
-   * 随之每像素一次 localStorage.setItem（60-240 次/秒同步 I/O）。
-   * 拖拽中只更新本预览；释放时一次性提交进持久信号。
+   * (Review fix H-3) Right-panel drag preview signal: same "preview signal +
+   * commit on release" pattern as the left panel. Previously every mousemove
+   * during a drag wrote rightPanelWidth directly, and its createEffect then
+   * persisted with one localStorage.setItem per pixel (60-240 synchronous writes
+   * per second). While dragging, only this preview updates; release commits
+   * once into the persistent signal.
    */
   const [rightDragWidth, setRightDragWidth] = createSignal<number | null>(null);
   /**
@@ -164,8 +163,7 @@ export function usePanelResize(deps: PanelResizeDeps) {
 
     const handleMove = (moveEvent: MouseEvent) => {
       const pct = (moveEvent.clientX / totalW) * 100;
-      // Preview only: no persistence writes until mouseup (H-3). File-diff tabs pass
-      // a larger max so the panel can grow past the topic sidebar's 30% ceiling.
+      // Preview only: no persistence writes until mouseup (H-3).
       setRightDragWidth(Math.min(Math.max(100 - pct, 15), maxPct));
     };
 

@@ -568,7 +568,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
 
           {/* Stats */}
           <Show when={stats()}>
-            <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}>
+            <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}>
               {t('project.memoryPanel.stats', {
                 total: String(stats()!.totalFacts),
                 active: String(stats()!.activeFacts),
@@ -584,7 +584,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
           <Show when={stats()}>
             <div class="flex flex-col gap-1.5">
               <div class="flex items-center justify-between gap-3">
-                <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold">
+                <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)] uppercase tracking-[1.5px] font-semibold">
                   {t('project.memoryPanel.qTitle')}
                 </label>
                 <div class="flex items-center gap-1.5">
@@ -604,7 +604,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
                   </button>
                 </div>
               </div>
-              <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
+              <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.6)' }}>
                 {t('project.memoryPanel.qSummary', {
                   queries: String(stats()!.retrievalQueries7d),
                   hits: String(stats()!.retrievalHits7d),
@@ -623,7 +623,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
 
           {/* Embedding model (project-level; switching clears and re-embeds all of this project's vectors) */}
           <div class="flex flex-col gap-1.5">
-            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold">
+            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)] uppercase tracking-[1.5px] font-semibold">
               {t('project.memoryPanel.embeddingTitle')}
             </label>
             <div class="flex items-center justify-between gap-3">
@@ -653,7 +653,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
             </div>
             <Show when={editingEmbedding()}>
               <div class="flex flex-col gap-2 rounded-lg border border-[var(--border-dim)] p-2.5">
-                <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
+                <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.6)' }}>
                   {t('project.memoryPanel.embeddingPickLocal')}
                 </div>
                 <Dropdown
@@ -677,7 +677,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
                   }
                 />
                 <input
-                  class="w-full p-2.5 bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-sm placeholder:text-[rgba(var(--text-base-rgb),0.25)] focus:outline-none focus:border-pri-50"
+                  class="w-full p-2.5 bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-sm placeholder:text-[rgba(var(--text-base-rgb),0.35)] focus:outline-none focus:border-pri-50"
                   type="number"
                   min={0}
                   placeholder={t('project.memoryPanel.embeddingDims')}
@@ -732,12 +732,12 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
 
           {/* Search */}
           <div class="flex flex-col gap-1.5">
-            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold">
+            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)] uppercase tracking-[1.5px] font-semibold">
               {t('project.memoryPanel.search')}
             </label>
             <div class="flex items-center gap-2">
               <input
-                class="flex-1 px-3 py-1.5 bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs placeholder:text-[rgba(var(--text-base-rgb),0.25)] focus:outline-none focus:border-pri-50"
+                class="flex-1 px-3 py-1.5 bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs placeholder:text-[rgba(var(--text-base-rgb),0.35)] focus:outline-none focus:border-pri-50"
                 value={query()}
                 onInput={(e) => setQuery(e.currentTarget.value)}
                 onKeyDown={(e) => {
@@ -780,7 +780,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
                         </div>
                         <div
                           class="flex items-center gap-2 mt-1 text-[10px]"
-                          style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                          style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                         >
                           <span class="px-1 py-0.5 rounded bg-pri-20 text-pri">{f.category}</span>
                           <Show when={f.sourceRefs && sourceRefLabel(f.sourceRefs)}>
@@ -820,7 +820,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
                       <div class="mt-2 ml-1 flex flex-col gap-1 rounded-lg bg-[rgba(var(--overlay-rgb),0.08)] p-2 text-[11px]">
                         <For each={expanded()[f.id]}>
                           {(v) => (
-                            <div style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}>
+                            <div style={{ color: 'rgba(var(--text-base-rgb),0.65)' }}>
                               <span class="text-pri/80">
                                 v{v.version} {reasonLabel(v.reason)}
                               </span>
@@ -841,7 +841,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
               <Show when={facts().length === 0}>
                 <div
                   class="py-8 text-center text-xs"
-                  style={{ color: 'rgba(var(--text-base-rgb),0.3)' }}
+                  style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
                 >
                   {query().trim()
                     ? t('project.memoryPanel.noResult')
@@ -855,7 +855,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
 
           {/* Code index and search */}
           <div class="flex flex-col gap-1.5">
-            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold">
+            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)] uppercase tracking-[1.5px] font-semibold">
               {t('project.memoryPanel.codeIndex')}
             </label>
             <div class="flex items-center gap-2">
@@ -867,7 +867,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
                 {indexing() ? '...' : t('project.memoryPanel.codeIndex')}
               </button>
               <input
-                class="flex-1 px-3 py-1.5 bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs placeholder:text-[rgba(var(--text-base-rgb),0.25)] focus:outline-none focus:border-pri-50"
+                class="flex-1 px-3 py-1.5 bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs placeholder:text-[rgba(var(--text-base-rgb),0.35)] focus:outline-none focus:border-pri-50"
                 value={codeQuery()}
                 onInput={(e) => setCodeQuery(e.currentTarget.value)}
                 onKeyDown={(e) => {
@@ -880,7 +880,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
               </button>
             </div>
             <Show when={codeStatus()}>
-              <div class="text-[10px]" style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}>
+              <div class="text-[10px]" style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}>
                 {t('project.memoryPanel.codeStatus', {
                   chunks: String(codeStatus()!.chunks),
                   files: String(codeStatus()!.files),

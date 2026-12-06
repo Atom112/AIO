@@ -1,22 +1,31 @@
-//! 原子写工具（持久化文件写入的公共实现，HOR-1 的落地基础）。
+//! Atomic write utility (the shared implementation for persisting files,
+//! landing HOR-1).
 //!
-//! 所有 JSON / 配置类持久化文件统一走 temp + fsync + rename：崩溃 / 断电至多
-//! 留下一个 `.tmp` 残留文件，目标文件要么是旧内容要么是新内容，绝不产生截断
-//! 的半写状态。`std::fs::rename` 在 Unix 上原子替换、在 Windows 上以
-//! `MOVEFILE_REPLACE_EXISTING` 语义替换已存在的目标。
+//! All JSON / config persistence files uniformly go through temp + fsync +
+//! rename: a crash or power loss leaves at most one `.tmp` leftover; the
+//! target is either the old content or the new content, never a truncated
+//! half-written state. `std::fs::rename` atomically replaces on Unix and
+//! replaces an existing target with `MOVEFILE_REPLACE_EXISTING` semantics
+//! on Windows.
 //!
-//! 语义对齐既有正确实现（`core/config.rs` 的 save_app_config）：写后
-//! `sync_all` 再 rename，掉电安全不依赖文件系统日志。
+//! Semantics align with the existing correct implementation
+//! (`core/config.rs`'s save_app_config): `sync_all` after writing, then
+//! rename — power-loss safety does not depend on the filesystem journal.
 
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// 原子写入：先写同目录隐藏临时文件（`.<name>.<unique>.tmp`，写后 fsync），再 rename
-/// 覆盖目标。失败时尽力清理临时文件。同目录保证 rename 不跨卷。
+/// Atomic write: first write a hidden temp file in the same directory
+/// (`.<name>.<unique>.tmp`, fsynced after writing), then rename over the
+/// target. Best-effort temp cleanup on failure. Same directory guarantees
+/// the rename never crosses volumes.
 ///
-/// 临时文件名带唯一后缀：两个并发 `atomic_write` 指向同一目标时（如 MCP 信任存储
-/// 与 mcp-servers.json 的读-改-写），固定 tmp 名会让 B 的 `File::create` 截断 A 正在
-/// 写的临时文件——A 的 rename 可能携带 B 的半写内容，击穿"绝不产生半写"的承诺。
+/// The temp file name carries a unique suffix: when two concurrent
+/// `atomic_write`s target the same file (e.g. the read-modify-write cycles
+/// of the MCP trust store and mcp-servers.json), a fixed tmp name would let
+/// B's `File::create` truncate the temp file A is still writing — A's
+/// rename could then carry B's half-written content, breaking the "never a
+/// half-write" promise.
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let parent = path
         .parent()
@@ -27,8 +36,10 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "目标路径没有文件名"))?
         .to_string_lossy()
         .into_owned();
-    // 唯一后缀：同一进程内的并发写用 uuid 区分；跨进程场景各持独立 tmp，
-    // rename 是原子替换，最后落盘者胜（与串行写的最终语义一致）。
+    // Unique suffix: concurrent writes within one process are separated by
+    // uuid; across processes each holds its own tmp, rename is an atomic
+    // replace, and the last writer wins (same final semantics as serial
+    // writes).
     let tmp: PathBuf = path.with_file_name(format!(
         ".{file_name}.{}.tmp",
         uuid::Uuid::new_v4().simple()
@@ -46,7 +57,7 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     }
 }
 
-/// 写入 + fsync（rename 前数据先落盘）。
+/// Write + fsync (data hits the disk before the rename).
 fn write_and_sync(tmp: &Path, bytes: &[u8]) -> io::Result<()> {
     use std::io::Write;
     let mut f = std::fs::File::create(tmp)?;
@@ -70,10 +81,11 @@ mod tests {
         let path = temp_path("roundtrip");
         atomic_write(&path, b"{\"a\":1}").expect("首次写入失败");
         assert_eq!(std::fs::read(&path).unwrap(), b"{\"a\":1}");
-        // 覆盖写：rename 语义必须替换旧内容
+        // Overwrite: rename semantics must replace the old content
         atomic_write(&path, b"{\"a\":2}").expect("覆盖写入失败");
         assert_eq!(std::fs::read(&path).unwrap(), b"{\"a\":2}");
-        // 成功后不留任何临时文件（唯一后缀形式 .<name>.<uuid>.tmp）
+        // No temp files left after success (unique-suffix form
+        // `.<name>.<uuid>.tmp`)
         let dir = path.parent().unwrap();
         let leftovers: Vec<_> = std::fs::read_dir(dir)
             .unwrap()
@@ -88,9 +100,11 @@ mod tests {
         let _ = std::fs::remove_file(&path);
     }
 
-    /// 并发写同一目标必须互不污染：两个并发 atomic_write 各自落盘完整内容，
-    /// 最终目标文件必为其中之一的完整字节（绝不可能是两者的半写拼接）。
-    /// 唯一 tmp 后缀前，两者会争抢同一个 .tmp 文件产生截断/混合。
+    /// Concurrent writes to the same target must not pollute each other:
+    /// two concurrent atomic_writes each land complete content, and the
+    /// final target is exactly one of the two complete payloads (never a
+    /// splice of half-writes). Before unique tmp suffixes, both fought over
+    /// one .tmp file, producing truncation/mixing.
     #[test]
     fn atomic_write_concurrent_writes_never_interleave() {
         let dir = std::env::temp_dir().join(format!("aio-fs-util-conc-{}", std::process::id()));
@@ -120,7 +134,7 @@ mod tests {
             "最终内容必须是某一方的完整写入（长度 {}）",
             final_content.len()
         );
-        // 无残留 tmp
+        // No tmp leftovers
         let leftovers: Vec<_> = std::fs::read_dir(&dir)
             .unwrap()
             .filter_map(|e| e.ok())
@@ -132,12 +146,13 @@ mod tests {
 
     #[test]
     fn atomic_write_cleans_tmp_on_failure() {
-        // 指向一个“父目录其实是文件”的路径，让写入必然失败
+        // Point at a path whose "parent directory" is actually a file, so
+        // the write must fail
         let dir = std::env::temp_dir().join(format!("aio-fs-util-file-{}", std::process::id()));
         std::fs::write(&dir, b"i am a file").expect("准备失败路径失败");
         let target = dir.join("child.json");
         assert!(atomic_write(&target, b"x").is_err());
-        // 目标不应被创建
+        // The target must not have been created
         assert!(!target.exists());
         let _ = std::fs::remove_file(&dir);
     }

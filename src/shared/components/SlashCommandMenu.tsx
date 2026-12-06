@@ -325,12 +325,12 @@ const SlashCommandMenu: Component<SlashCommandMenuProps> = (props) => {
                     {cmd.label}
                   </span>
                   <Show when={cmd.argumentHint}>
-                    <span class="text-[11px] text-[rgba(var(--text-base-rgb),0.3)] italic whitespace-nowrap overflow-hidden text-ellipsis">
+                    <span class="text-[11px] text-[rgba(var(--text-base-rgb),0.4)] italic whitespace-nowrap overflow-hidden text-ellipsis">
                       {cmd.argumentHint}
                     </span>
                   </Show>
                 </div>
-                <span class="text-[11px] text-[rgba(var(--text-base-rgb),0.3)] whitespace-nowrap overflow-hidden text-ellipsis shrink text-right">
+                <span class="text-[11px] text-[rgba(var(--text-base-rgb),0.4)] whitespace-nowrap overflow-hidden text-ellipsis shrink text-right">
                   {cmd.description}
                 </span>
               </div>

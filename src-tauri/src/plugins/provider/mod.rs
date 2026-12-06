@@ -94,7 +94,7 @@ pub trait ProviderPlugin: Send + Sync {
     /// Attaches auth headers to the RequestBuilder
     fn apply_auth(&self, req: reqwest::RequestBuilder, api_key: &str) -> reqwest::RequestBuilder;
 
-    /// Auth for the CHAT completions path — 阶段4 第5项（聊天路径统一出口）.
+    /// Auth for the CHAT completions path — stage-4 item 5 (unified chat path exit).
     ///
     /// Distinct from [`apply_auth`] only where a provider runs two API surfaces:
     /// Google's model-list fetch hits the native Gemini endpoint (x-goog-api-key)
@@ -201,7 +201,7 @@ impl ProviderManager {
     }
 
     /// Finds the first plugin matching the api_url; returns the last one when nothing matches (openai_compat fallback).
-    /// 阶段4 第5项: returns an OWNED Arc clone, so the plugin outlives the manager —
+    /// Stage-4 item 5: returns an OWNED Arc clone, so the plugin outlives the manager —
     /// the historic `boxed_for_url` second registry (identifier → rebuild a Box, one
     /// more list to touch per new plugin, and it silently mis-dispatched plugins that
     /// were registered but not re-mapped) is gone: registering in [`ProviderManager::new`]
@@ -268,9 +268,12 @@ mod manager_tests {
         );
     }
 
-    /// 阶段4 第5项回归：新注册的插件经 for_url 即刻生效，返回的 Arc 超越管理器存活。
-    /// 旧 boxed_for_url 的 identifier→重建第二注册表对新插件一无所知——同一个 URL
-    /// 会静默重建出 openai_compat 兜底（错误分发），这是双注册表结构的固有缺陷。
+    /// Stage-4 item 5 regression: a newly registered plugin takes effect
+    /// immediately via for_url, and the returned Arc outlives the manager. The
+    /// old boxed_for_url second registry (identifier → rebuild a Box) knew
+    /// nothing about new plugins — the same URL silently rebuilt the
+    /// openai_compat fallback (mis-dispatch), a structural flaw of the dual
+    /// registry.
     struct TestProvider;
     impl ProviderPlugin for TestProvider {
         fn identifier(&self) -> &'static str {

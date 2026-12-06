@@ -236,7 +236,7 @@ export const Dropdown = <V extends string = string>(props: DropdownProps<V>) => 
           <Show
             when={current() || props.trigger}
             fallback={
-              <span class="text-[rgba(var(--text-base-rgb),0.4)]">
+              <span class="text-[rgba(var(--text-base-rgb),0.5)]">
                 {props.placeholder ?? t('common.placeholder')}
               </span>
             }
@@ -259,7 +259,7 @@ export const Dropdown = <V extends string = string>(props: DropdownProps<V>) => 
           size={props.variant === 'ghost' ? 10 : 14}
           class={
             props.variant === 'ghost'
-              ? 'shrink-0 text-[rgba(var(--text-base-rgb),0.3)]'
+              ? 'shrink-0 text-[rgba(var(--text-base-rgb),0.4)]'
               : 'shrink-0 opacity-60'
           }
         />

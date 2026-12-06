@@ -2,16 +2,14 @@
  * @file SettingsPage.tsx
  * @description Settings view with a plain left navigation column and one page at a
  * time (the pre-long-scroll subpage layout). The navigation has no card background,
- * border or title; selecting an item swaps the content pane. Provider configuration
- * still opens as an inline dialog, and deep-link targets select the corresponding subpage.
+ * border or title; selecting an item swaps the content pane. Provider details open
+ * as their own tab in the chat shell, and deep-link targets select the corresponding subpage.
  */
-import { Component, For, JSX, Show, createEffect, createSignal } from 'solid-js';
-import { Portal } from 'solid-js/web';
+import { Component, For, JSX, createEffect, createSignal } from 'solid-js';
 import Icon from '../../shared/components/Icon';
 import { t, type TranslationKey } from '../../core/i18n';
-import { settingsTarget, setSettingsTarget } from '../../core/store/store';
+import { settingsTarget, setSettingsTarget, openProviderSettingsTab } from '../../core/store/store';
 import ProviderList from './components/ProviderList';
-import ProviderDetail from './ProviderDetailPage';
 import McpServerList from './components/McpServerList';
 import SkillList from './components/SkillList';
 import UsageSettings from './components/UsageSettings';
@@ -29,8 +27,6 @@ interface SettingsSection {
 }
 
 const Settings: Component = () => {
-  // Inline detail dialogs (previously nested routes).
-  const [openProviderId, setOpenProviderId] = createSignal<string | null>(null);
   const [activeSection, setActiveSection] = createSignal('providers');
   let contentRef: HTMLDivElement | undefined;
 
@@ -43,7 +39,7 @@ const Settings: Component = () => {
       id: 'providers',
       labelKey: 'settings.providers',
       icon: () => <Icon src="/icons/app-logo/provider.svg" class="w-5 h-5" />,
-      content: () => <ProviderList onOpenProvider={(id) => setOpenProviderId(id)} />,
+      content: () => <ProviderList onOpenProvider={(id) => openProviderSettingsTab(id)} />,
     },
     {
       id: 'mcp',
@@ -56,12 +52,6 @@ const Settings: Component = () => {
       labelKey: 'settings.skills',
       icon: () => <Icon src="/icons/app-logo/prompt.svg" class="w-5 h-5" />,
       content: () => <SkillList />,
-    },
-    {
-      id: 'usage',
-      labelKey: 'settings.usage',
-      icon: () => <Icon src="/icons/app-logo/chart.svg" class="w-5 h-5" />,
-      content: () => <UsageSettings />,
     },
     {
       id: 'subagent-models',
@@ -80,6 +70,12 @@ const Settings: Component = () => {
       labelKey: 'settings.localModels',
       icon: () => <Icon name="download" class="w-5 h-5" />,
       content: () => <LocalModelMarket />,
+    },
+    {
+      id: 'usage',
+      labelKey: 'settings.usage',
+      icon: () => <Icon src="/icons/app-logo/chart.svg" class="w-5 h-5" />,
+      content: () => <UsageSettings />,
     },
     {
       id: 'team',
@@ -136,7 +132,7 @@ const Settings: Component = () => {
                   class={`flex items-center justify-center w-5 h-5 transition-colors duration-300 ${
                     activeSection() === item.id
                       ? 'text-pri'
-                      : 'text-[rgba(var(--text-base-rgb),0.4)] group-hover:text-[rgb(var(--text-base-rgb))]'
+                      : 'text-[rgba(var(--text-base-rgb),0.5)] group-hover:text-[rgb(var(--text-base-rgb))]'
                   }`}
                 >
                   {item.icon()}
@@ -152,31 +148,6 @@ const Settings: Component = () => {
       <div ref={contentRef} class="flex-1 overflow-y-auto overflow-x-hidden min-w-0">
         {active().content()}
       </div>
-
-      {/* Provider configuration (was /settings/provider/:id) */}
-      <Show when={openProviderId()}>
-        <Portal>
-          <div
-            class="fixed inset-0 z-[1500] bg-black/25 flex items-center justify-center p-6"
-            onClick={() => setOpenProviderId(null)}
-          >
-            <div
-              class="w-[min(1100px,94vw)] h-[88vh] rounded-xl overflow-hidden"
-              style={{
-                background: 'var(--dialog-bg)',
-                'backdrop-filter': 'var(--popup-blur)',
-                border: '1px solid var(--border-dim)',
-              }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <ProviderDetail
-                providerId={openProviderId()!}
-                onClose={() => setOpenProviderId(null)}
-              />
-            </div>
-          </div>
-        </Portal>
-      </Show>
     </div>
   );
 };

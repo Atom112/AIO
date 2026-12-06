@@ -1,10 +1,12 @@
 //! MCP HTTP+SSE transport
 //!
-//! 阶段4 第3项：请求统一走 [`HttpPlugin::rpc_call`]——与 stdio 的
-//! `McpConnection::request` 同语义的单一 JSON-RPC 出口（共享
-//! `JsonRpcRequest`/`JsonRpcNotification` 编解码、id 关联、超时、result
-//! 剥壳、错误映射——MCP-4/5/19 类两传输分叉的温床从结构上收敛）。
-//! 传输层的 HTTP 循环（重定向拒绝 / SSE 块消费 / 会话头）仍在 `post_json`。
+//! All requests funnel through [`HttpPlugin::rpc_call`] — a single JSON-RPC
+//! entry point with the same semantics as stdio's `McpConnection::request`
+//! (shared `JsonRpcRequest`/`JsonRpcNotification` codecs, id correlation,
+//! timeouts, result unwrapping, error mapping), which structurally eliminates
+//! the MCP-4/5/19 class of divergence between the two transports. The
+//! transport-level HTTP loop (redirect refusal / SSE block consumption /
+//! session headers) remains in `post_json`.
 //!
 //! Per-server transport state (URL/headers/client/id counter) lives in the states
 //! map of **this plugin instance**, whose lifecycle is managed by McpServerManager;
@@ -54,13 +56,15 @@ impl HttpPlugin {
         }
     }
 
-    /// 阶段4 第3项：HTTP 传输的统一 JSON-RPC 出口（与 stdio 的
-    /// `McpConnection::request` 同语义）。此前 7 个方法各持一份手搓
-    /// json! 请求体 + 各自的 envelope 拆包——正是 MCP-4/5/19 类分叉的
-    /// 温床。收敛后单一实现负责：state 查找、id 生成、**共享
-    /// `JsonRpcRequest` 编解码**（两传输线格式单一来源）、超时、result
-    /// 剥壳（缺 result → Null，同 stdio）。错误语义在 [`rpc_error`]
-    /// 对齐（-32601 → MethodNotFound，此前 http 一律 Remote）。
+    /// Unified JSON-RPC entry point for the HTTP transport, with the same
+    /// semantics as stdio's `McpConnection::request`. Previously seven methods
+    /// each hand-built a json! request body and unwrapped the envelope their
+    /// own way — exactly the breeding ground for the MCP-4/5/19 divergence
+    /// class. The single implementation now owns: state lookup, id generation,
+    /// the shared `JsonRpcRequest` codec (one wire-format source for both
+    /// transports), timeout, and result unwrapping (missing result → Null,
+    /// same as stdio). Error semantics are aligned in [`rpc_error`]
+    /// (-32601 → MethodNotFound; http used to map everything to Remote).
     async fn rpc_call(
         &self,
         conn: &super::connection::McpConnection,
@@ -89,9 +93,8 @@ impl HttpPlugin {
         Ok(v.get("result").cloned().unwrap_or(Value::Null))
     }
 
-    /// 阶段4 第3项：HTTP 通知出口——与 [`rpc_call`] 同享编解码单一来源
-    /// （`JsonRpcNotification`），此前 initialize 的 notifications/initialized
-    /// 是手搓 json!。
+    /// Notification counterpart of [`rpc_call`], sharing the same single
+    /// codec source (`JsonRpcNotification`).
     async fn rpc_notify(
         &self,
         conn: &super::connection::McpConnection,
@@ -337,8 +340,8 @@ impl super::McpServerPlugin for HttpPlugin {
             .await?;
         // notifications/initialized completes the handshake
         let _ = self.rpc_notify(conn, "notifications/initialized").await;
-        // 阶段4: initialize 解析并入 convert——HTTP 传输的响应多一层 JSON-RPC
-        // envelope，rpc_call 已剥 result（stdio/http 不再各持一份解析）
+        // rpc_call already unwrapped the JSON-RPC envelope; convert parses the
+        // result (one parser shared by stdio/http).
         Ok(super::convert::parse_server_info(&result))
     }
 
@@ -535,8 +538,8 @@ async fn post_json(state: &HttpTransportState, body: &Value) -> McpResult<Value>
                     MAX_SSE_BUFFER_BYTES
                 )));
             }
-            // 阶段5: the block-drain loop lives in drain_sse_blocks (exercised by
-            // the malicious/edge-server transcript tests below).
+            // The block-drain loop lives in drain_sse_blocks (exercised by the
+            // malicious/edge-server transcript tests below).
             if let Some(v) = drain_sse_blocks(&mut buffer, expect_id)? {
                 return Ok(v);
             }
@@ -566,10 +569,10 @@ async fn post_json(state: &HttpTransportState, body: &Value) -> McpResult<Value>
     }
 }
 
-/// MCP-4: 把 JSON-RPC 响应中的 error 对象转成 [`McpError`]。
-/// 阶段4 第3项：错误语义与 stdio 的 `McpConnection::request` 对齐——
-/// -32601 → [`McpError::MethodNotFound`]（此前 http 一律映射 Remote，
-/// 是两传输间的活语义分叉）；其余错误码 → `Remote`。
+/// MCP-4: converts the JSON-RPC error object into an [`McpError`].
+/// Error semantics match stdio's `McpConnection::request`: -32601 →
+/// [`McpError::MethodNotFound`] (http used to map everything to Remote, a
+/// live semantic fork between the transports); any other code → `Remote`.
 fn rpc_error(v: &Value) -> McpError {
     let err = v.get("error").cloned().unwrap_or(json!({}));
     let code = err.get("code").and_then(|c| c.as_i64()).unwrap_or(-32603) as i32;
@@ -584,9 +587,11 @@ fn rpc_error(v: &Value) -> McpError {
     McpError::Remote { code, message }
 }
 
-/// MCP-5: 从缓冲取下一个完整 SSE 块，返回 (块内容, 含分隔符应消费的长度)。
-/// `None` = 缓冲中尚无完整块。**消费长度必须包含分隔符**——只 drain 到边界
-/// 会让分隔符残留、后续 find 恒命中 0，缓冲只增不消。
+/// MCP-5: takes the next complete SSE block from the buffer, returning
+/// (block content, bytes to consume including the delimiter).
+/// `None` = no complete block buffered yet. **The consumed length MUST include
+/// the delimiter** — draining only up to the boundary leaves the delimiter
+/// behind, every later find hits 0 again, and the buffer only grows.
 fn next_sse_block(buffer: &str) -> Option<(&str, usize)> {
     if let Some(p) = buffer.find("\r\n\r\n") {
         Some((&buffer[..p], p + 4))
@@ -595,7 +600,7 @@ fn next_sse_block(buffer: &str) -> Option<(&str, usize)> {
     }
 }
 
-/// 阶段5: drains every complete SSE block currently buffered and returns the
+/// Drains every complete SSE block currently buffered and returns the
 /// response for `expect_id` when one arrives. Extracted from post_json so the
 /// full MCP-4/MCP-5/MCP-19 consumption pattern (heartbeat-first servers,
 /// notifications, foreign/absent/string ids, error blocks) is testable against
@@ -656,8 +661,9 @@ pub(crate) fn push_sse_chunk(
     }
 }
 
-/// 提取一个 SSE 块的 data 载荷（多行 `data:` 按 SSE 规范以 `\n` 拼接）。
-/// 无 data 行（心跳/注释/纯 event 行）返回 `None`。
+/// Extracts the data payload of an SSE block (multi-line `data:` joined with
+/// `\n` per the SSE spec). Blocks without a data line (heartbeat/comment/
+/// event-only) yield `None`.
 fn sse_block_data(block: &str) -> Option<String> {
     let mut data_lines: Vec<String> = Vec::new();
     for line in block.lines() {
@@ -673,9 +679,9 @@ fn sse_block_data(block: &str) -> Option<String> {
     }
 }
 
-/// MCP-4: 判定一个 SSE data 块是否为期待中的响应。
-/// `Ok(Some(v))` = 命中的响应；`Ok(None)` = 跳过（通知块 / id 不匹配 /
-/// 畸形 JSON 仅告警）；`Err` = 远端错误响应。
+/// MCP-4: decides whether an SSE data block is the awaited response.
+/// `Ok(Some(v))` = our response; `Ok(None)` = skip (notification block /
+/// id mismatch / malformed JSON, warning only); `Err` = remote error response.
 fn classify_sse_data(data: &str, expect_id: Option<u64>) -> McpResult<Option<Value>> {
     let Ok(v) = serde_json::from_str::<Value>(data) else {
         tracing::warn!(
@@ -721,13 +727,14 @@ impl super::connection::McpTransport for DummyHttpTransport {
 mod tests {
     use super::*;
 
-    /// PROV-1 family 回归：多字节 UTF-8 被切在 chunk 边界时不得产生 U+FFFD——
-    /// 逐 chunk from_utf8_lossy 会把被 TCP 分段切开的 CJK 字符变乱码。
+    /// PROV-1 family regression: multibyte UTF-8 split at a chunk boundary
+    /// must not produce U+FFFD — per-chunk from_utf8_lossy garbled CJK chars
+    /// that TCP segmentation happened to split.
     #[test]
     fn sse_multibyte_survives_chunk_boundaries() {
         let full = "data: {\"text\":\"你好，世界\"}\n\n".to_string();
         let bytes = full.as_bytes();
-        // 在每个字节边界两段切分，外加逐字节喂入
+        // Split into two parts at every byte boundary, plus byte-by-byte feeding.
         for k in 1..bytes.len() {
             let mut raw: Vec<u8> = Vec::new();
             let mut buffer = String::new();
@@ -744,7 +751,8 @@ mod tests {
         assert_eq!(buffer, full);
     }
 
-    /// 完整但非法的 UTF-8 序列是硬错误（绝不 lossy 替换后静默继续）。
+    /// A complete-but-invalid UTF-8 sequence is a hard error (never silently
+    /// lossy-replaced).
     #[test]
     fn sse_invalid_utf8_is_a_hard_error() {
         let mut raw: Vec<u8> = Vec::new();
@@ -752,31 +760,33 @@ mod tests {
         assert!(push_sse_chunk(&mut raw, &mut buffer, b"data: \xff\xfe\n\n").is_err());
     }
 
-    /// MCP-5 回归：心跳/注释块先到时，块消费必须连同分隔符一起删除——
-    /// 历史实现 drain(..pos) 留下 "\n\n"，之后 find 恒命中 0、缓冲只增不消，
-    /// 先发心跳的服务器 100% 连接失败。
+    /// MCP-5 regression: when heartbeat/comment blocks arrive first, block
+    /// consumption must remove the delimiter too — the historic drain(..pos)
+    /// left "\n\n" behind, every later find hit 0 again, the buffer only grew,
+    /// and heartbeat-first servers failed to connect 100% of the time.
     #[test]
     fn sse_blocks_drain_including_delimiter() {
-        // 心跳块 + 响应块（模拟服务器先发 :keep-alive 再发 data）
+        // Heartbeat block + response block (a server sending :keep-alive before data).
         let mut buffer =
             ": keep-alive\n\ndata: {\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{}}\n\n".to_string();
-        // 第一个块：心跳（无 data）
+        // First block: heartbeat (no data).
         let (block, consumed) = next_sse_block(&buffer).expect("应切出第一块");
         assert_eq!(block, ": keep-alive");
         assert!(sse_block_data(block).is_none());
         buffer.drain(..consumed);
-        // 关键回归点：第二块仍能正常切出（分隔符已被消费）
+        // Key regression point: the second block must still split out cleanly
+        // (the delimiter has been consumed).
         let (block2, consumed2) = next_sse_block(&buffer).expect("分隔符残留会卡死在此");
         assert!(block2.starts_with("data:"));
         buffer.drain(..consumed2);
         assert!(buffer.is_empty(), "全部块消费后缓冲应清空");
-        // \r\n 分隔符变体
+        // \r\n delimiter variant.
         let crlf = "data: x\r\n\r\nrest";
         let (_, consumed) = next_sse_block(crlf).expect("CRLF 分隔符应命中");
         assert_eq!(&crlf[consumed..], "rest");
     }
 
-    /// SSE 多行 data 按规范以 \n 拼接。
+    /// SSE multi-line data is joined with \n per the spec.
     #[test]
     fn sse_block_data_joins_multiline() {
         let block = "event: message\ndata: {\"a\":\ndata: 1}";
@@ -784,20 +794,22 @@ mod tests {
         assert!(sse_block_data(": comment only").is_none());
     }
 
-    /// MCP-4 回归：通知块跳过、error 响应浮出、id 匹配才返回。
+    /// MCP-4 regression: notification blocks are skipped, error responses
+    /// surface, only matching ids return.
     #[test]
     fn sse_data_classification() {
-        // 通知（带 method）→ 跳过
+        // Notification (has method) → skipped
         let notification =
             "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/message\",\"params\":{}}";
         assert!(classify_sse_data(notification, Some(7)).unwrap().is_none());
-        // 期待 id 的响应 → 命中
+        // Response with the awaited id → hit
         let response = "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"tools\":[]}}";
         assert!(classify_sse_data(response, Some(7)).unwrap().is_some());
-        // 别的 id 的响应 → 跳过
+        // Response with another id → skipped
         let other = "{\"jsonrpc\":\"2.0\",\"id\":99,\"result\":{}}";
         assert!(classify_sse_data(other, Some(7)).unwrap().is_none());
-        // error 响应 → 报错（此前 200+error 被当空结果假成功）
+        // Error response → surfaced (200+error used to be treated as fake
+        // empty-result success).
         let error_resp =
             "{\"jsonrpc\":\"2.0\",\"id\":7,\"error\":{\"code\":-32000,\"message\":\"boom\"}}";
         let err = classify_sse_data(error_resp, Some(7)).unwrap_err();
@@ -808,7 +820,7 @@ mod tests {
             }
             other => panic!("应为 Remote 错误: {other:?}"),
         }
-        // 畸形 JSON → 跳过不致命
+        // Malformed JSON → skipped, not fatal.
         assert!(classify_sse_data("not json", Some(7)).unwrap().is_none());
     }
 
@@ -830,11 +842,14 @@ mod tests {
         assert!(classify_sse_data(other, Some(7)).unwrap().is_none());
     }
 
-    /// 阶段5 集成测试：恶意/边缘 server 台本。按 post_json 的真实消费模式——
-    /// 逐 chunk 喂入 drain_sse_blocks（跨 TCP 分段边界），台本依次包含：
-    /// 心跳块（MCP-4：先发心跳的服务器必须能连上）→ 日志通知块（跳过）→
-    /// 他人数字 id 响应（跳过）→ 他人字符串 id 响应（MCP-19：跳过）→
-    /// 我方响应（命中返回）。结尾带一个不完整块，验证它留在缓冲不被误消费。
+    /// Integration test with a malicious/edge server transcript, fed through
+    /// drain_sse_blocks chunk by chunk exactly as post_json consumes it
+    /// (across TCP segmentation boundaries). The transcript contains, in
+    /// order: a heartbeat block (MCP-4: heartbeat-first servers must still
+    /// connect) → a log notification block (skipped) → a foreign numeric-id
+    /// response (skipped) → a foreign string-id response (MCP-19: skipped) →
+    /// our response (hit, returned). A trailing incomplete block verifies it
+    /// stays buffered instead of being mis-consumed.
     #[test]
     fn malicious_edge_server_transcript_drains_correctly() {
         let transcript = concat!(
@@ -868,8 +883,9 @@ mod tests {
         );
     }
 
-    /// 阶段5 集成测试：我方 id 的 error 块浮出为 Remote 错误（PROV-2 类语义），
-    /// 即使前面隔着多个心跳块——截断/失败不得被当成功吞掉。
+    /// Integration test: an error block carrying our id surfaces as a Remote
+    /// error (PROV-2 semantics) even behind multiple heartbeat blocks —
+    /// truncation/failure must never be swallowed as success.
     #[test]
     fn error_block_surfaces_through_heartbeats() {
         let transcript = concat!(
@@ -889,9 +905,10 @@ mod tests {
         assert!(buffer.is_empty(), "错误块应被完整消费");
     }
 
-    /// 阶段4 第3项回归：错误语义与 stdio 对齐——-32601 (Method not found)
-    /// 映射 [`McpError::MethodNotFound`]，其余错误码仍是 Remote。
-    /// 此前 http 一律 Remote，是两传输间的活语义分叉。
+    /// Regression for the stdio-aligned error semantics: -32601 (Method not
+    /// found) maps to [`McpError::MethodNotFound`]; other codes stay Remote.
+    /// http used to map everything to Remote — a live semantic fork between
+    /// the transports.
     #[test]
     fn rpc_error_maps_32601_to_method_not_found_like_stdio() {
         let method_missing = json!({
@@ -902,7 +919,7 @@ mod tests {
             McpError::MethodNotFound(msg) => assert_eq!(msg, "resources/list not supported"),
             other => panic!("-32601 应映射 MethodNotFound: {other:?}"),
         }
-        // 其他错误码保持 Remote
+        // Other codes stay Remote.
         let server_err = json!({
             "jsonrpc": "2.0", "id": 8,
             "error": { "code": -32000, "message": "boom" }
@@ -914,7 +931,7 @@ mod tests {
             }
             other => panic!("非 -32601 应保持 Remote: {other:?}"),
         }
-        // 缺 code/message 的畸形 error 对象：默认 -32603/unknown error
+        // Malformed error object without code/message: defaults -32603/unknown error.
         match rpc_error(&json!({ "error": {} })) {
             McpError::Remote { code, message } => {
                 assert_eq!(code, -32603);
@@ -924,8 +941,9 @@ mod tests {
         }
     }
 
-    /// 阶段5 集成测试：流在我方响应到来前结束 → drain 返回 Ok(None)（调用方
-    /// 以"SSE 流意外关闭"报错）；全部完整块均已消费、缓冲只剩无 data 的残留。
+    /// Integration test: the stream ends before our response arrives → drain
+    /// returns Ok(None) (the caller reports "SSE stream closed unexpectedly");
+    /// all complete blocks are consumed, only data-less residue remains.
     #[test]
     fn drain_returns_none_when_stream_ends_without_our_response() {
         let transcript =

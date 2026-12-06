@@ -94,7 +94,7 @@ const ToolCallBubble: Component<Props> = (props) => {
           <span
             class="ml-auto flex-shrink-0"
             style={{
-              color: 'rgba(var(--text-base-rgb),0.25)',
+              color: 'rgba(var(--text-base-rgb),0.35)',
               'font-size': '9px',
               'letter-spacing': '0.5px',
             }}
@@ -117,13 +117,13 @@ const ToolCallBubble: Component<Props> = (props) => {
         >
           <Show when={!!tc().function.arguments && tc().function.arguments !== '{}'}>
             <div>
-              <div class="mb-0.5" style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}>
+              <div class="mb-0.5" style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}>
                 {t('chat.tool.params')}
               </div>
               <pre
                 class="px-2 py-1.5 rounded-md bg-[rgba(var(--overlay-rgb),0.04)] overflow-x-auto whitespace-pre-wrap break-all"
                 style={{
-                  color: 'rgba(var(--text-base-rgb),0.55)',
+                  color: 'rgba(var(--text-base-rgb),0.65)',
                   'font-size': '10px',
                   'line-height': '1.4',
                 }}
@@ -134,7 +134,7 @@ const ToolCallBubble: Component<Props> = (props) => {
           </Show>
           <Show when={props.state === 'success' && props.result && props.result.length > 0}>
             <div>
-              <div class="mb-0.5" style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}>
+              <div class="mb-0.5" style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}>
                 {t('chat.tool.result')}
               </div>
               <div class="flex flex-col gap-0.5">
@@ -144,7 +144,7 @@ const ToolCallBubble: Component<Props> = (props) => {
                       <pre
                         class="px-2 py-1.5 rounded-md bg-[rgba(var(--overlay-rgb),0.04)] overflow-x-auto whitespace-pre-wrap break-all"
                         style={{
-                          color: 'rgba(var(--text-base-rgb),0.55)',
+                          color: 'rgba(var(--text-base-rgb),0.65)',
                           'font-size': '10px',
                           'line-height': '1.4',
                           'max-height': '120px',
@@ -160,7 +160,7 @@ const ToolCallBubble: Component<Props> = (props) => {
                   {(c) => (
                     <Show when={c.type === 'image'}>
                       <span
-                        style={{ color: 'rgba(var(--text-base-rgb),0.4)', 'font-size': '10px' }}
+                        style={{ color: 'rgba(var(--text-base-rgb),0.5)', 'font-size': '10px' }}
                       >
                         {t('chat.tool.image')}
                       </span>
@@ -171,7 +171,7 @@ const ToolCallBubble: Component<Props> = (props) => {
                   {(c) => (
                     <Show when={c.type === 'resource'}>
                       <span
-                        style={{ color: 'rgba(var(--text-base-rgb),0.4)', 'font-size': '10px' }}
+                        style={{ color: 'rgba(var(--text-base-rgb),0.5)', 'font-size': '10px' }}
                       >
                         {t('chat.tool.resource')}
                       </span>

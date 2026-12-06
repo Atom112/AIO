@@ -27,7 +27,7 @@ export function AnnouncementBanner() {
           <div class="flex-1 min-w-0">
             <div class="flex items-center gap-2 text-xs font-medium">
               <span>{item().title}</span>
-              <span class="text-[rgba(var(--text-base-rgb),0.45)]">
+              <span class="text-[rgba(var(--text-base-rgb),0.55)]">
                 {item().scope === 'server'
                   ? t('cloud.announcement.scope.server')
                   : t('cloud.announcement.scope.workspace')}
@@ -39,7 +39,7 @@ export function AnnouncementBanner() {
           </div>
           <button
             type="button"
-            class="text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgba(var(--text-base-rgb),0.9)]"
+            class="text-[rgba(var(--text-base-rgb),0.65)] hover:text-[rgba(var(--text-base-rgb),0.9)]"
             title={t('cloud.announcement.dismiss')}
             aria-label={t('cloud.announcement.dismiss')}
             onClick={() => dismissCloudAnnouncement(item().id)}

@@ -188,7 +188,7 @@ const HarnessTopicSidebar: Component<HarnessTopicSidebarProps> = (props) => {
                     />
                   </Show>
                   <button
-                    class="flex items-center justify-center shrink-0 border-none rounded-full cursor-pointer bg-transparent text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgba(var(--text-base-rgb),0.85)] hover:bg-[var(--hover-bg)] transition-colors duration-150 opacity-0 group-hover:opacity-100"
+                    class="flex items-center justify-center shrink-0 border-none rounded-full cursor-pointer bg-transparent text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgba(var(--text-base-rgb),0.85)] hover:bg-[var(--hover-bg)] transition-colors duration-150 opacity-0 group-hover:opacity-100"
                     style={{ width: '24px', height: '24px' }}
                     onClick={(e) => openMenu(e as MouseEvent, topic.id)}
                   >

@@ -61,7 +61,7 @@ export function statusColor(s: McpStatus): string {
     case 'error':
       return 'var(--color-danger)';
     default:
-      return 'rgba(var(--text-base-rgb),0.4)';
+      return 'rgba(var(--text-base-rgb),0.5)';
   }
 }
 

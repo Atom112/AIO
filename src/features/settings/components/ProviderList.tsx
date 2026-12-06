@@ -16,7 +16,7 @@ import { Component, createSignal, For, Show, onMount, createMemo } from 'solid-j
 import { saveProviderMap } from '../../../core/api/providers';
 import Icon from '../../../shared/components/Icon';
 import Switch from '../../../shared/components/Switch';
-// 阶段4（设置样板收敛）: shared toast state + bubble
+// Shared toast state + bubble (settings boilerplate convergence)
 import { ToastBubble, useToast } from '../../../shared/components/Toast';
 import {
   btnBadge,
@@ -30,16 +30,19 @@ import {
   setProviderConfigs,
   modelsCatalog,
   modelsCatalogGeneratedAt,
+  reloadCatalogIntoStore,
+  providerShowAll,
+  persistProviderShowAll,
 } from '../../../core/store/store';
 import {
   updateModelsCatalog,
   formatRelativeTime,
   searchProviders,
-  loadModelsCatalog,
   LOCAL_ENGINE_PROVIDERS,
   isLocalEngineProvider,
   type LocalEngineProvider,
 } from '../../../core/utils/models';
+import { featuredProviderRank, isFeaturedProvider } from '../../../core/utils/providerFeatured';
 import { getProviderLogo } from '../../../core/utils/modelLogo';
 import type { ProviderConfig, ProviderMeta } from '../../../core/utils/models';
 import { formatNumber, reportError, t } from '../../../core/i18n';
@@ -56,14 +59,14 @@ const CatalogStats: Component = () => {
     try {
       const r = await updateModelsCatalog();
       if (r.success) {
-        await loadModelsCatalog();
+        await reloadCatalogIntoStore();
         setResult({
           ok: true,
           msg: t('provider.syncSuccess', { count: formatNumber(r.modelCount) }),
         });
       } else {
         console.error('[catalog] sync failed:', r.error);
-        setResult({ ok: false, msg: t('common.failed') });
+        setResult({ ok: false, msg: r.error ?? t('common.failed') });
       }
     } catch {
       setResult({ ok: false, msg: t('error.connection') });
@@ -89,7 +92,7 @@ const CatalogStats: Component = () => {
             {result()!.msg}
           </span>
         </Show>
-        <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.3)]">
+        <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.4)]">
           {t('provider.updatedAt', { time: formatRelativeTime(modelsCatalogGeneratedAt()) })}
         </span>
         <button type="button" class={btnBadge} onClick={handleSync} disabled={updating()}>
@@ -112,7 +115,7 @@ const ProviderList: Component<ProviderListProps> = (props) => {
   const openProvider = (providerId: string) => props.onOpenProvider(providerId);
 
   const [search, setSearch] = createSignal('');
-  // 阶段4（设置样板收敛）: shared toast state
+  // Shared toast state (settings boilerplate convergence)
   const { toast, showToast } = useToast();
 
   const [showAddCustom, setShowAddCustom] = createSignal(false);
@@ -121,7 +124,7 @@ const ProviderList: Component<ProviderListProps> = (props) => {
   const [catalogReady, setCatalogReady] = createSignal(false);
 
   onMount(async () => {
-    if (!modelsCatalog()) await loadModelsCatalog();
+    if (!modelsCatalog()) await reloadCatalogIntoStore();
     setCatalogReady(true);
   });
 
@@ -132,14 +135,32 @@ const ProviderList: Component<ProviderListProps> = (props) => {
     );
   });
 
-  /** Searched catalog providers (local engine suppliers excluded; rendered separately) */
+  /** Every catalog provider (local engine suppliers excluded; rendered separately) */
+  const catalogProviders = createMemo(() => {
+    const c = modelsCatalog();
+    if (!c) return [] as ProviderMeta[];
+    return c.providers.filter((p) => !isLocalEngineProvider(p.id));
+  });
+
+  /** Catalog providers matching the search box (search always covers the full catalog) */
   const filteredCatalog = createMemo(() => {
     const c = modelsCatalog();
     if (!c) return [] as ProviderMeta[];
-    return searchProviders(c, search()).filter((p) => !isLocalEngineProvider(p.id));
+    const matched = searchProviders(c, search()).filter((p) => !isLocalEngineProvider(p.id));
+    // A search must never be limited by the featured collapse; without one, the
+    // list defaults to featured providers plus anything the user already configured.
+    if (search().trim() || providerShowAll()) return matched;
+    const cfgs = providerConfigs();
+    return matched.filter((p) => isFeaturedProvider(p.id) || !!cfgs[p.id]);
   });
 
-  /** Searched catalog providers, alphabetically sorted, enabled first */
+  /** Providers the collapsed view hides (not featured and not configured yet). */
+  const hiddenCatalogCount = createMemo(() => {
+    const cfgs = providerConfigs();
+    return catalogProviders().filter((p) => !isFeaturedProvider(p.id) && !cfgs[p.id]).length;
+  });
+
+  /** Searched catalog providers, enabled first, then curated featured order */
   const sortedCatalog = createMemo(() => {
     const providers = filteredCatalog();
     const cfgs = providerConfigs();
@@ -148,9 +169,12 @@ const ProviderList: Component<ProviderListProps> = (props) => {
     for (const p of providers) {
       (cfgs[p.id]?.enabled ? enabled : disabled).push(p);
     }
-    const byName = (a: ProviderMeta, b: ProviderMeta) => a.name.localeCompare(b.name);
-    enabled.sort(byName);
-    disabled.sort(byName);
+    const byFeaturedThenName = (a: ProviderMeta, b: ProviderMeta) => {
+      const rank = featuredProviderRank(a.id) - featuredProviderRank(b.id);
+      return rank !== 0 ? rank : a.name.localeCompare(b.name);
+    };
+    enabled.sort(byFeaturedThenName);
+    disabled.sort(byFeaturedThenName);
     return { enabled, disabled };
   });
 
@@ -266,12 +290,12 @@ const ProviderList: Component<ProviderListProps> = (props) => {
           <Icon
             name="search"
             size={14}
-            class="absolute left-3 top-1/2 -translate-y-1/2 text-[rgba(var(--text-base-rgb),0.4)] pointer-events-none"
+            class="absolute left-3 top-1/2 -translate-y-1/2 text-[rgba(var(--text-base-rgb),0.5)] pointer-events-none"
           />
           <input
             type="text"
             placeholder={t('provider.search')}
-            class="bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.3)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none w-full pl-9 pr-3 py-1.5 text-sm"
+            class="bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.4)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none w-full pl-9 pr-3 py-1.5 text-sm"
             value={search()}
             onInput={(e) => setSearch(e.currentTarget.value)}
           />
@@ -299,28 +323,28 @@ const ProviderList: Component<ProviderListProps> = (props) => {
             <h3 class="text-lg font-bold text-[rgb(var(--text-base-rgb))] mb-1">
               {t('provider.addCustom')}
             </h3>
-            <p class="text-xs text-[rgba(var(--text-base-rgb),0.55)] mb-5">
+            <p class="text-xs text-[rgba(var(--text-base-rgb),0.65)] mb-5">
               {t('provider.customDescription')}
             </p>
             <div class="mb-3">
-              <label class="block text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold mb-1.5">
+              <label class="block text-[10px] text-[rgba(var(--text-base-rgb),0.55)] uppercase tracking-[1.5px] font-semibold mb-1.5">
                 {t('provider.displayName')}
               </label>
               <input
                 type="text"
-                class="bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.3)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none w-full px-3 py-2 text-sm"
+                class="bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.4)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none w-full px-3 py-2 text-sm"
                 placeholder="My OpenAI Gateway"
                 value={newCustomName()}
                 onInput={(e) => setNewCustomName(e.currentTarget.value)}
               />
             </div>
             <div class="mb-5">
-              <label class="block text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold mb-1.5">
+              <label class="block text-[10px] text-[rgba(var(--text-base-rgb),0.55)] uppercase tracking-[1.5px] font-semibold mb-1.5">
                 {t('provider.apiUrlLabel')}
               </label>
               <input
                 type="text"
-                class="bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.3)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none w-full px-3 py-2 text-sm font-mono"
+                class="bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.4)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none w-full px-3 py-2 text-sm font-mono"
                 placeholder="https://my-gateway.example.com/v1"
                 value={newCustomUrl()}
                 onInput={(e) => setNewCustomUrl(e.currentTarget.value)}
@@ -352,7 +376,7 @@ const ProviderList: Component<ProviderListProps> = (props) => {
       <Show when={sortedCustom().enabled.length > 0}>
         <div class="flex items-center gap-3 mt-5 mb-2">
           <div class="flex-1 h-px bg-[rgba(var(--overlay-rgb),0.06)]" />
-          <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold shrink-0">
+          <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)] uppercase tracking-[1.5px] font-semibold shrink-0">
             {t('provider.enabledCount', { count: formatNumber(sortedCustom().enabled.length) })}
           </span>
           <div class="flex-1 h-px bg-[rgba(var(--overlay-rgb),0.06)]" />
@@ -376,13 +400,13 @@ const ProviderList: Component<ProviderListProps> = (props) => {
       <Show
         when={catalogReady()}
         fallback={
-          <div class="text-center text-[rgba(var(--text-base-rgb),0.55)] py-8">
+          <div class="text-center text-[rgba(var(--text-base-rgb),0.65)] py-8">
             {t('provider.loadingCatalog')}
           </div>
         }
       >
         <Show when={sortedCatalog().enabled.length === 0 && sortedCatalog().disabled.length === 0}>
-          <div class="text-center text-[rgba(var(--text-base-rgb),0.4)] py-8 italic text-sm">
+          <div class="text-center text-[rgba(var(--text-base-rgb),0.5)] py-8 italic text-sm">
             {t('provider.noMatch')}
           </div>
         </Show>
@@ -406,7 +430,7 @@ const ProviderList: Component<ProviderListProps> = (props) => {
         {/* Local inference engines */}
         <div class="flex items-center gap-3 mt-5 mb-2">
           <div class="flex-1 h-px bg-[rgba(var(--overlay-rgb),0.06)]" />
-          <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold shrink-0">
+          <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)] uppercase tracking-[1.5px] font-semibold shrink-0">
             {t('provider.localEngines')}
           </span>
           <div class="flex-1 h-px bg-[rgba(var(--overlay-rgb),0.06)]" />
@@ -427,7 +451,7 @@ const ProviderList: Component<ProviderListProps> = (props) => {
         <Show when={sortedCustom().disabled.length > 0}>
           <div class="flex items-center gap-3 mt-5 mb-2">
             <div class="flex-1 h-px bg-[rgba(var(--overlay-rgb),0.06)]" />
-            <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.3)] uppercase tracking-[1.5px] font-semibold shrink-0">
+            <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.4)] uppercase tracking-[1.5px] font-semibold shrink-0">
               {t('provider.customNotEnabled')}
             </span>
             <div class="flex-1 h-px bg-[rgba(var(--overlay-rgb),0.06)]" />
@@ -452,7 +476,7 @@ const ProviderList: Component<ProviderListProps> = (props) => {
         <Show when={sortedCatalog().disabled.length > 0}>
           <div class="flex items-center gap-3 my-4">
             <div class="flex-1 h-px bg-[rgba(var(--overlay-rgb),0.06)]" />
-            <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.3)] uppercase tracking-[1.5px] font-semibold shrink-0">
+            <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.4)] uppercase tracking-[1.5px] font-semibold shrink-0">
               {t('provider.notEnabled')}
             </span>
             <div class="flex-1 h-px bg-[rgba(var(--overlay-rgb),0.06)]" />
@@ -474,9 +498,26 @@ const ProviderList: Component<ProviderListProps> = (props) => {
             </For>
           </div>
         </Show>
+        <Show when={!search().trim() && hiddenCatalogCount() > 0}>
+          <button
+            type="button"
+            class="mt-3 w-full flex items-center justify-center gap-1.5 py-2 rounded-lg bg-transparent text-xs text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgba(var(--text-base-rgb),0.8)] hover:bg-[rgba(var(--overlay-rgb),0.06)] transition-colors duration-200 cursor-pointer"
+            onClick={() => persistProviderShowAll(!providerShowAll())}
+          >
+            <span>
+              {providerShowAll() ? t('provider.collapseProviders') : t('provider.expandProviders')}
+            </span>
+            <Icon
+              name="triangle-down"
+              size={10}
+              class="transition-transform duration-200"
+              classList={{ 'rotate-180': providerShowAll() }}
+            />
+          </button>
+        </Show>
       </Show>
 
-      {/* 阶段4（设置样板收敛）: shared toast bubble */}
+      {/* Shared toast bubble (settings boilerplate convergence) */}
       <ToastBubble toast={toast()} />
     </div>
   );
@@ -505,11 +546,11 @@ const CustomProviderRow: Component<{
       <div class="text-sm text-[rgb(var(--text-base-rgb))] truncate font-medium">
         {props.cfg.displayName}
       </div>
-      <div class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)] font-mono truncate mt-0.5">
+      <div class="text-[10px] text-[rgba(var(--text-base-rgb),0.65)] font-mono truncate mt-0.5">
         {props.cfg.apiUrl || `(${t('provider.notConfigured')})`} · {t('provider.custom')}
       </div>
     </div>
-    <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.4)] hidden sm:inline">
+    <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.5)] hidden sm:inline">
       {t('provider.enabledModels', { count: formatNumber(props.cfg.enabledModels.length) })}
     </span>
     <Switch
@@ -546,7 +587,7 @@ const ProviderRow: Component<{
     if (!c)
       return {
         label: t('provider.notConfigured'),
-        cls: 'bg-[rgba(var(--overlay-rgb),0.05)] text-[rgba(var(--text-base-rgb),0.4)] border border-[rgba(var(--border-rgb),0.06)]',
+        cls: 'bg-[rgba(var(--overlay-rgb),0.05)] text-[rgba(var(--text-base-rgb),0.5)] border border-[rgba(var(--border-rgb),0.06)]',
       };
     if (isEnabled() && c.apiKey)
       return {
@@ -560,7 +601,7 @@ const ProviderRow: Component<{
       };
     return {
       label: t('provider.notConfigured'),
-      cls: 'bg-[rgba(var(--overlay-rgb),0.05)] text-[rgba(var(--text-base-rgb),0.4)] border border-[rgba(var(--border-rgb),0.06)]',
+      cls: 'bg-[rgba(var(--overlay-rgb),0.05)] text-[rgba(var(--text-base-rgb),0.5)] border border-[rgba(var(--border-rgb),0.06)]',
     };
   });
   const enabledCount = createMemo(() => cfg()?.enabledModels.length ?? 0);
@@ -607,7 +648,7 @@ const ProviderRow: Component<{
             </span>
           </Show>
         </div>
-        <div class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)] font-mono mt-0.5">
+        <div class="text-[10px] text-[rgba(var(--text-base-rgb),0.65)] font-mono mt-0.5">
           {t('provider.modelCount', { count: props.provider.modelCount })}
           <Show when={enabledCount() > 0}>
             <span class="ml-2 text-pri">
@@ -623,7 +664,7 @@ const ProviderRow: Component<{
         stopPropagation
         label={isEnabled() ? t('mcp.detail.clickToDisable') : t('mcp.detail.clickToEnable')}
       />
-      <span class="text-[rgba(var(--text-base-rgb),0.4)] text-lg transition-transform duration-200 group-hover:translate-x-0.5">
+      <span class="text-[rgba(var(--text-base-rgb),0.5)] text-lg transition-transform duration-200 group-hover:translate-x-0.5">
         ›
       </span>
     </div>
@@ -644,7 +685,7 @@ const LocalEngineRow: Component<{
       };
     return {
       label: t('provider.localInstallGuide'),
-      cls: 'bg-[rgba(var(--overlay-rgb),0.05)] text-[rgba(var(--text-base-rgb),0.4)] border border-[rgba(var(--border-rgb),0.06)]',
+      cls: 'bg-[rgba(var(--overlay-rgb),0.05)] text-[rgba(var(--text-base-rgb),0.5)] border border-[rgba(var(--border-rgb),0.06)]',
     };
   });
   const modelCount = () => props.config?.enabledModels.length ?? 0;
@@ -676,11 +717,11 @@ const LocalEngineRow: Component<{
             {status().label}
           </span>
         </div>
-        <div class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)] font-mono mt-0.5">
+        <div class="text-[10px] text-[rgba(var(--text-base-rgb),0.65)] font-mono mt-0.5">
           {t('provider.modelCount', { count: modelCount() })}
         </div>
       </div>
-      <span class="text-[rgba(var(--text-base-rgb),0.4)] text-lg transition-transform duration-200">
+      <span class="text-[rgba(var(--text-base-rgb),0.5)] text-lg transition-transform duration-200">
         ›
       </span>
     </div>

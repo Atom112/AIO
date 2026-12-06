@@ -1,6 +1,6 @@
 # App Settings and Shortcuts
 
-"Settings -> App Settings" centrally manages app state, visual theme, and keyboard shortcuts. Provider, MCP, Skill, usage, and sub-agent model settings are located on separate pages in the settings sidebar.
+"Settings -> App Settings" centrally manages app state, visual theme, and keyboard shortcuts. Provider, MCP, Skill, usage, and subagent model settings are located on separate pages in the settings sidebar.
 
 ![App settings and shortcuts](../../assets/screenshots/app-settings-shortcuts.webp)
 
@@ -96,7 +96,6 @@ On macOS, shortcuts are displayed using `^`, `⌥`, `⇧`, `⌘` symbols; on Win
 | --------------------------- | ------------------------------- |
 | Open command palette        | `Ctrl+K`                        |
 | Toggle left sidebar         | `Ctrl+B`                        |
-| Toggle right sidebar        | `Ctrl+Alt+B`                    |
 | Open settings               | `Ctrl+,`                        |
 | Back to chat                | `Ctrl+1`                        |
 | New topic                   | `Ctrl+N`                        |
@@ -114,7 +113,7 @@ On macOS, shortcuts are displayed using `^`, `⌥`, `⇧`, `⌘` symbols; on Win
 
 "New Assistant" and "New Project" currently share the same default key combination; which one executes depends on the command registered by the current page. If this default behavior causes issues, you can set a dedicated key combination for either action.
 
-The i18n keys for sidebar collapse shortcuts are `command.toggleLeftSidebar` and `command.toggleRightSidebar`, allowing users to find these actions when customizing bindings. See [Chat and Agent -> Topic Management](../usage/chat-and-agent.md#messages-and-topics) for details on collapse behavior.
+The i18n key for the sidebar collapse shortcut is `command.toggleLeftSidebar`, allowing users to find the action when customizing bindings. See [Chat and Agent -> Topic Management](../usage/chat-and-agent.md#messages-and-topics) for details on collapse behavior.
 
 ## Customizing and Restoring
 

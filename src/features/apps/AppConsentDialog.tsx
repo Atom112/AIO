@@ -71,7 +71,7 @@ const AppConsentDialog: Component<{
             })}
           </span>
         </div>
-        <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
+        <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.6)' }}>
           {`${props.prepared.id} · ${t('apps.version', { version: props.prepared.version })}`}
         </div>
         <div class="text-xs text-[rgba(var(--text-base-rgb),0.65)] whitespace-pre-wrap">
@@ -81,7 +81,7 @@ const AppConsentDialog: Component<{
         </div>
 
         <div>
-          <div class="text-[11px] mb-1.5" style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
+          <div class="text-[11px] mb-1.5" style={{ color: 'rgba(var(--text-base-rgb),0.6)' }}>
             {t('apps.consent.capabilities')}
           </div>
           <div class="flex flex-col gap-1.5">
@@ -95,7 +95,7 @@ const AppConsentDialog: Component<{
                     <span class="text-xs text-[rgba(var(--text-base-rgb),0.8)]">
                       {capabilityLabel(capability)}
                     </span>
-                    <span class="text-[10px] font-mono text-[rgba(var(--text-base-rgb),0.35)]">
+                    <span class="text-[10px] font-mono text-[rgba(var(--text-base-rgb),0.45)]">
                       {capability}
                     </span>
                     <Show when={props.prepared.newCapabilities.includes(capability)}>
@@ -108,7 +108,7 @@ const AppConsentDialog: Component<{
               )}
             </For>
           </div>
-          <div class="text-[11px] mt-2" style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}>
+          <div class="text-[11px] mt-2" style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}>
             {t('apps.consent.note')}
           </div>
         </div>

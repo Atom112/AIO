@@ -106,7 +106,7 @@ const BackgroundTaskMenu: Component<BackgroundTaskMenuProps> = (props) => {
             'px-1.5 py-0.5 rounded-md text-[11px] bg-[rgba(var(--surface-alt-bg),0.5)] ' + btnGhost
           }
           style={{
-            color: 'rgba(var(--text-base-rgb),0.55)',
+            color: 'rgba(var(--text-base-rgb),0.65)',
             'font-weight': '400',
           }}
           classList={{
@@ -149,7 +149,7 @@ const BackgroundTaskMenu: Component<BackgroundTaskMenuProps> = (props) => {
             <div
               class="px-3 py-2 text-[11px] font-bold uppercase tracking-widest"
               style={{
-                color: 'rgba(var(--text-base-rgb),0.35)',
+                color: 'rgba(var(--text-base-rgb),0.45)',
                 background: 'rgba(var(--text-base-rgb),0.04)',
                 'border-bottom': '1px solid var(--border-dim)',
               }}
@@ -164,7 +164,7 @@ const BackgroundTaskMenu: Component<BackgroundTaskMenuProps> = (props) => {
                       <Icon
                         name={KIND_ICON[task.kind]}
                         size={12}
-                        style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
+                        style={{ color: 'rgba(var(--text-base-rgb),0.65)' }}
                       />
                     </span>
                     <span class="flex-1 min-w-0 text-left">
@@ -177,7 +177,7 @@ const BackgroundTaskMenu: Component<BackgroundTaskMenuProps> = (props) => {
                         </span>
                         <span
                           class="text-[10px] truncate shrink-0"
-                          style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
+                          style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
                         >
                           {scopeLabel(task)}
                         </span>
@@ -185,7 +185,7 @@ const BackgroundTaskMenu: Component<BackgroundTaskMenuProps> = (props) => {
                       <Show when={task.detail && task.status === 'running'}>
                         <span
                           class="block truncate text-[11px]"
-                          style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
+                          style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
                         >
                           {task.detail}
                         </span>
@@ -207,7 +207,7 @@ const BackgroundTaskMenu: Component<BackgroundTaskMenuProps> = (props) => {
                           </span>
                           <span
                             class="font-mono text-[10px] shrink-0"
-                            style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                            style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                           >
                             {progressText(task)}
                           </span>
@@ -216,7 +216,7 @@ const BackgroundTaskMenu: Component<BackgroundTaskMenuProps> = (props) => {
                       <Show when={task.status === 'running' && task.elapsedMs !== undefined}>
                         <span
                           class="block font-mono text-[10px] mt-0.5"
-                          style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                          style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                         >
                           {t('agent.background.elapsed', {
                             duration: formatDuration(task.elapsedMs!),
@@ -248,7 +248,7 @@ const BackgroundTaskMenu: Component<BackgroundTaskMenuProps> = (props) => {
                                     fallback={
                                       <span
                                         class="text-[10px]"
-                                        style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+                                        style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
                                       >
                                         {formatDuration(task.endedAt! - task.startedAt)}
                                       </span>
@@ -256,7 +256,7 @@ const BackgroundTaskMenu: Component<BackgroundTaskMenuProps> = (props) => {
                                   >
                                     <span
                                       class="text-[10px]"
-                                      style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+                                      style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
                                     >
                                       {t('agent.background.cancelled')}
                                     </span>
@@ -265,7 +265,7 @@ const BackgroundTaskMenu: Component<BackgroundTaskMenuProps> = (props) => {
                               >
                                 <span
                                   class="text-[10px]"
-                                  style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+                                  style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
                                 >
                                   {t('agent.background.paused')}
                                 </span>

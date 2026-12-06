@@ -80,7 +80,7 @@ const UsageSummaryCards: Component<Props> = (props) => {
       >
         <span
           class="text-[10px] uppercase tracking-widest font-bold"
-          style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+          style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
         >
           {t('usage.totalTokens')}
         </span>
@@ -91,8 +91,8 @@ const UsageSummaryCards: Component<Props> = (props) => {
           {fmt(totalTokens())}
         </span>
         <div class="flex gap-2 text-[10px] font-mono">
-          <span style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>↗ {fmt(totals().input)}</span>
-          <span style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>↘ {fmt(totals().output)}</span>
+          <span style={{ color: 'rgba(var(--text-base-rgb),0.6)' }}>↗ {fmt(totals().input)}</span>
+          <span style={{ color: 'rgba(var(--text-base-rgb),0.6)' }}>↘ {fmt(totals().output)}</span>
         </div>
       </div>
 
@@ -106,7 +106,7 @@ const UsageSummaryCards: Component<Props> = (props) => {
       >
         <span
           class="text-[10px] uppercase tracking-widest font-bold"
-          style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+          style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
         >
           {t('usage.totalRequests')}
         </span>
@@ -131,7 +131,7 @@ const UsageSummaryCards: Component<Props> = (props) => {
       >
         <span
           class="text-[10px] uppercase tracking-widest font-bold"
-          style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+          style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
         >
           {t('usage.estimatedCost')}
         </span>
@@ -156,7 +156,7 @@ const UsageSummaryCards: Component<Props> = (props) => {
       >
         <span
           class="text-[10px] uppercase tracking-widest font-bold"
-          style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+          style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
         >
           {t('usage.activeDays')}
         </span>

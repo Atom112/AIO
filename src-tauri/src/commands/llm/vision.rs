@@ -6,7 +6,7 @@
 //! the raw image parts in the conversation (a non-vision model would
 //! otherwise ignore the base64 payloads or reject the request outright).
 
-// 阶段4 第1项（消 glob）：显式 use 取代原父模块 glob。
+// Phase 4 item 1 (glob removal): explicit use replaces the old parent-module glob.
 use crate::commands::llm::client::{
     chat_error_message, chat_text_content, non_streaming_http_client_pinned, post_chat_completion,
 };
@@ -170,30 +170,33 @@ pub async fn vision_analyze_images(
     Ok(text)
 }
 
-// ====== 电脑控制的视觉路由（截图描述用） ======
+// ====== Vision routing for computer control (for screenshot descriptions) ======
 
 use crate::commands::config::load_activated_models_inner;
 use crate::core::models::ProfileModelOverride;
 use crate::utils::computer::VisionRoute;
 use std::collections::HashSet;
 
-/// 截图描述所需的路由素材（主模型 + 语言 + 「视觉」档位覆盖，均来自当前回合）。
+/// Routing material needed for screenshot descriptions (main model + locale +
+/// the "vision" tier override, all from the current turn).
 #[derive(Clone)]
 pub(crate) struct ComputerVisionCtx {
-    /// 主模型端点
+    /// Main model endpoint
     pub api_url: String,
-    /// 主模型密钥
+    /// Main model API key
     pub api_key: String,
-    /// 主模型 ID
+    /// Main model ID
     pub model: String,
-    /// UI 语言（`en-US` 用英文描述）
+    /// UI locale (`en-US` yields English descriptions)
     pub locale: Option<String>,
-    /// 子智能体模型覆盖（`vision` 档位是用户显式指定视觉模型的入口）
+    /// Subagent model overrides (the `vision` tier is the user's entry point for
+    /// explicitly designating a vision model)
     pub overrides: Vec<ProfileModelOverride>,
 }
 
 impl ComputerVisionCtx {
-    /// 从回合参数构造（`overrides` 为回退到文件读取前的内存副本）。
+    /// Constructed from the turn's parameters (`overrides` is the in-memory copy
+    /// before falling back to reading the file).
     pub(crate) fn new(
         api_url: &str,
         api_key: &str,
@@ -211,13 +214,15 @@ impl ComputerVisionCtx {
     }
 }
 
-/// 选择截图描述用的视觉模型路由。
+/// Choose the vision-model route for screenshot descriptions.
 ///
-/// 顺序（前者恒优先）：
-/// 1. 用户显式配置的 `vision` 档位覆盖（三个字段齐全才算数——用户的选择胜过目录判断）；
-/// 2. 主模型本身具备视觉能力；
-/// 3. 已激活模型中第一个「目录标记为视觉可用」的；
-/// 4. 都没有 → `None`（快照仍可用，只是不带截图描述）。
+/// Order (earlier always wins):
+/// 1. the user's explicitly configured `vision` tier override (all three fields
+///    present — the user's choice beats the catalog);
+/// 2. the main model itself having vision capability;
+/// 3. the first activated model that the catalog marks vision-capable;
+/// 4. none of the above → `None` (the snapshot still works, just without a
+///    screenshot description).
 pub(crate) fn pick_vision_route(
     overrides: &[ProfileModelOverride],
     main: VisionRoute,
@@ -252,9 +257,10 @@ pub(crate) fn pick_vision_route(
         .map(|(route, _)| route.clone())
 }
 
-/// 汇总目录 + 已激活模型，解析出一次截图描述用的路由。
+/// Aggregate the catalog + activated models to resolve one screenshot-description route.
 ///
-/// 目录/密钥库都是阻塞 I/O，调用方负责放进阻塞池（见 `execute_builtin_tool`）。
+/// Catalog/keyring access is blocking I/O; the caller must run it on the blocking
+/// pool (see `execute_builtin_tool`).
 pub(crate) fn resolve_computer_vision_route(
     app: &AppHandle,
     ctx: &ComputerVisionCtx,
@@ -292,7 +298,8 @@ pub(crate) fn resolve_computer_vision_route(
     pick_vision_route(&ctx.overrides, main, main_has_vision, &activated)
 }
 
-/// 目录中被标记为视觉可用的模型 ID 集合（含 `provider/id` 形式的后缀与别名）。
+/// The set of model IDs the catalog marks vision-capable (including `provider/id`
+/// suffixed forms and aliases).
 fn vision_model_ids(json: &str) -> HashSet<String> {
     let mut out: HashSet<String> = HashSet::new();
     let Ok(catalog) = serde_json::from_str::<serde_json::Value>(json) else {
@@ -326,7 +333,8 @@ fn vision_model_ids(json: &str) -> HashSet<String> {
     out
 }
 
-/// 模型 ID 是否被目录标记为视觉可用（大小写不敏感，兼容 `provider/id` 写法）。
+/// Whether a model ID is catalog-marked vision-capable (case-insensitive; accepts
+/// the `provider/id` form).
 fn supports_vision(vision_models: &HashSet<String>, model_id: &str) -> bool {
     let lower = model_id.trim().to_lowercase();
     if lower.is_empty() {
@@ -400,7 +408,7 @@ mod computer_vision_tests {
     fn pick_route_ignores_override_without_key() {
         let overrides = vec![override_for("vision", "  ")];
         assert!(pick_vision_route(&overrides, route("main", "k"), false, &[]).is_none());
-        // 非 vision 档位的覆盖不参与
+        // Non-vision-tier overrides don't participate
         let overrides = vec![override_for("coder", "k")];
         assert!(pick_vision_route(&overrides, route("main", "k"), false, &[]).is_none());
     }

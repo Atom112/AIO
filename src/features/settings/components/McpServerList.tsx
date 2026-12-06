@@ -63,8 +63,8 @@ interface McpCatalogCache {
   nextCursor?: string;
 }
 
-// 阶段4（设置样板收敛）: localStorage JSON cache via the shared factory
-// (core/utils/cache) — read is parse-memoized, write swallows quota errors.
+// localStorage JSON cache via the shared factory (core/utils/cache) — read is
+// parse-memoized, write swallows quota errors.
 const catalogCache = createJsonCache<McpCatalogCache>(CATALOG_CACHE_KEY, (raw) => {
   if (!raw || typeof raw !== 'object') return null;
   const cache = raw as Partial<McpCatalogCache>;
@@ -81,6 +81,7 @@ const McpServerList: Component = () => {
   const [query, setQuery] = createSignal('');
   const [loading, setLoading] = createSignal(false);
   const [refreshing, setRefreshing] = createSignal(false);
+  const [notice, setNotice] = createSignal<string | null>(null);
   const [editingConfig, setEditingConfig] = createSignal<McpServerConfig | null>(null);
   const [installing, setInstalling] = createSignal<McpCatalogServer | null>(null);
   const [selectedDeliveryId, setSelectedDeliveryId] = createSignal('');
@@ -107,7 +108,7 @@ const McpServerList: Component = () => {
   // The market now works on the FULL registry table (backend downloads every
   // page once and disk-caches it 6h): typing filters locally with zero network
   // round-trips; the refresh button is the only path that re-downloads.
-  const loadCatalog = async (forceRefresh = false) => {
+  const loadCatalog = async (forceRefresh = false): Promise<boolean> => {
     // Only show the blocking spinner when there is nothing to render yet;
     // with cached data the refresh happens silently in the background.
     if (catalog().length === 0) setLoading(true);
@@ -121,8 +122,10 @@ const McpServerList: Component = () => {
         updatedAt: Date.now(),
         servers: all.slice(0, 30),
       });
+      return true;
     } catch (e) {
       setError(reportError('error.load', e));
+      return false;
     } finally {
       setLoading(false);
     }
@@ -191,8 +194,23 @@ const McpServerList: Component = () => {
 
   const refresh = async () => {
     setRefreshing(true);
-    await loadCatalog(true);
+    setNotice(null);
+    if (view() === 'downloaded') {
+      try {
+        await loadLocal();
+      } catch (e) {
+        setError(reportError('error.load', e));
+      } finally {
+        setRefreshing(false);
+      }
+      return;
+    }
+    const ok = await loadCatalog(true);
     setRefreshing(false);
+    if (ok) {
+      setNotice(t('mcp.refreshSuccess', { count: formatNumber(catalog().length) }));
+      setTimeout(() => setNotice(null), 3000);
+    }
   };
 
   const handleStart = async (id: string) => {
@@ -349,40 +367,48 @@ const McpServerList: Component = () => {
             {t('mcp.downloaded', { count: formatNumber(sortedServers().length) })}
           </button>
         </div>
-        <div class="flex gap-2">
+        <div class="flex items-center gap-2">
           <div class="relative">
             <Icon
               name="search"
               size={13}
-              class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[rgba(var(--text-base-rgb),0.4)] pointer-events-none"
+              class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[rgba(var(--text-base-rgb),0.5)] pointer-events-none"
             />
             <input
-              class="w-[280px] max-w-full bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.3)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none pl-8 pr-3 py-2 text-sm"
+              class="w-[280px] max-w-full bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.4)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none pl-8 pr-3 py-2 text-sm"
               value={query()}
               onInput={(event) => onQueryInput(event.currentTarget.value)}
               placeholder={t('mcp.search')}
             />
           </div>
-          <span class="text-xs self-center" style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}>
-            {t('mcp.results', {
-              count: formatNumber(resultCount()),
-            })}
-          </span>
-          <Show when={view() === 'market'}>
-            <button
-              type="button"
-              class={btnBadgeBar}
-              disabled={refreshing()}
-              onClick={() => void refresh()}
-            >
-              <Show when={refreshing()} fallback={<Icon name="refresh" size={11} />}>
-                <Icon name="spinner" size={11} class="animate-spin" />
-              </Show>
-              {refreshing() ? t('common.loading') : t('mcp.refresh')}
-            </button>
-          </Show>
+          <button
+            type="button"
+            class={btnBadgeBar}
+            disabled={refreshing()}
+            onClick={() => void refresh()}
+          >
+            <Show when={refreshing()} fallback={<Icon name="refresh" size={11} />}>
+              <Icon name="spinner" size={11} class="animate-spin" />
+            </Show>
+            {refreshing() ? t('common.loading') : t('common.refresh')}
+          </button>
         </div>
       </div>
+
+      {/* Market status: exact result count + transient refresh feedback */}
+      <Show when={view() === 'market' || notice()}>
+        <div
+          class="flex items-center gap-3 text-[10px] -mt-2"
+          style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+        >
+          <Show when={view() === 'market'}>
+            <span>{t('mcp.results', { count: formatNumber(resultCount()) })}</span>
+          </Show>
+          <Show when={notice()}>
+            <span class="text-success">{notice()}</span>
+          </Show>
+        </div>
+      </Show>
 
       <Show when={error()}>
         <div
@@ -400,7 +426,7 @@ const McpServerList: Component = () => {
         <Show when={loading()}>
           <div
             class="py-16 flex items-center justify-center text-sm"
-            style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+            style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
           >
             {t('mcp.loadingRegistry')}
           </div>
@@ -413,7 +439,7 @@ const McpServerList: Component = () => {
               fallback={
                 <div
                   class="col-span-full py-12 text-center text-sm"
-                  style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                  style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                 >
                   {t('mcp.noMatch')}
                 </div>
@@ -451,7 +477,7 @@ const McpServerList: Component = () => {
                     </div>
                     <p
                       class="text-xs leading-relaxed line-clamp-3 min-h-[3rem]"
-                      style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
+                      style={{ color: 'rgba(var(--text-base-rgb),0.65)' }}
                     >
                       {server.description || t('mcp.noDescription')}
                     </p>
@@ -467,7 +493,7 @@ const McpServerList: Component = () => {
                     <div class="flex items-center justify-between gap-3">
                       <button
                         class="text-[11px] hover:underline"
-                        style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+                        style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
                         disabled={!server.repositoryUrl && !server.websiteUrl}
                         onClick={() => void openSafeUrl(server.repositoryUrl || server.websiteUrl)}
                       >
@@ -506,7 +532,7 @@ const McpServerList: Component = () => {
               fallback={
                 <div
                   class="py-12 text-center text-sm"
-                  style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                  style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                 >
                   {t('mcp.noInstalled')}
                 </div>
@@ -544,7 +570,7 @@ const McpServerList: Component = () => {
                             class="text-[10px] px-1.5 py-0.5 rounded"
                             style={{
                               background: 'rgba(var(--text-base-rgb),0.07)',
-                              color: 'rgba(var(--text-base-rgb),0.55)',
+                              color: 'rgba(var(--text-base-rgb),0.65)',
                             }}
                           >
                             {t('mcp.scopeBadgeProject')}
@@ -553,7 +579,7 @@ const McpServerList: Component = () => {
                       </div>
                       <div
                         class="text-xs truncate mt-1"
-                        style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
+                        style={{ color: 'rgba(var(--text-base-rgb),0.6)' }}
                       >
                         {transportLabel(config.transport)}
                         {status() === 'connected'
@@ -610,7 +636,7 @@ const McpServerList: Component = () => {
               <h3 class="font-semibold">
                 {t('mcp.installTitle', { name: installing()!.displayName })}
               </h3>
-              <p class="text-xs mt-1" style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}>
+              <p class="text-xs mt-1" style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}>
                 {t('mcp.securityNotice')}
               </p>
             </div>

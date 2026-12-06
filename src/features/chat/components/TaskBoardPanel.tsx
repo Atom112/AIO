@@ -59,7 +59,7 @@ const TaskBoardPanel: Component<TaskBoardPanelProps> = (props) => {
             size={11}
             class="shrink-0 ml-auto transition-transform duration-200"
             classList={{ '-rotate-90': collapsed() }}
-            style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+            style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
           />
         </button>
 
@@ -104,7 +104,7 @@ const TaskBoardPanel: Component<TaskBoardPanelProps> = (props) => {
                                 : 'transparent',
                             border:
                               task.status === 'pending'
-                                ? '1px solid rgba(var(--text-base-rgb),0.35)'
+                                ? '1px solid rgba(var(--text-base-rgb),0.45)'
                                 : 'none',
                           }}
                         />
@@ -123,7 +123,7 @@ const TaskBoardPanel: Component<TaskBoardPanelProps> = (props) => {
                       style={{
                         color:
                           task.status === 'completed'
-                            ? 'rgba(var(--text-base-rgb),0.35)'
+                            ? 'rgba(var(--text-base-rgb),0.45)'
                             : 'rgba(var(--text-base-rgb),0.75)',
                       }}
                     >

@@ -7,7 +7,7 @@
 //!
 //! 1. **`reasoning_content` round-trip**: when a request carries `tools`, every
 //!    assistant message in the conversation must carry its `reasoning_content`
-//!    back to the API ("让模型继续之前的思考") — it is the model's cross-round
+//!    back to the API ("letting the model continue its earlier thinking") — it is the model's cross-round
 //!    WORKING MEMORY. Dropping it (the historic behavior) made each round start
 //!    thinking from scratch and re-read files to re-establish understanding: the
 //!    re-read loop behind the report. OpenAI's strict message schema rejects the

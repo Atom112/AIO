@@ -19,7 +19,7 @@ import {
   setProjects,
   setCurrentProjectId,
   ensureProjectAssistant,
-  saveSingleAssistantToBackend,
+  exitSubagentView,
   setDatas,
   deleteAssistantFile,
   initMcpServers,
@@ -28,13 +28,10 @@ import {
   openSettingsTab,
   setSettingsTabActive,
 } from '../../../core/store/store';
-import {
-  deleteProject as deleteProjectApi,
-  listProjects,
-  updateProject,
-} from '../../../core/api/project';
+import { deleteProject as deleteProjectApi, listProjects } from '../../../core/api/project';
 import Icon from '../../../shared/components/Icon';
 import {
+  menuItem,
   menuItemDanger,
   sidebarRow,
   sidebarRowAction,
@@ -63,11 +60,11 @@ interface ProjectSidebarProps {
 
 /** Muted one-line placeholder for an empty topic submenu. */
 const sidebarEmptyHint =
-  'px-2.5 py-2 text-[0.75rem] select-none leading-relaxed text-[rgba(var(--text-base-rgb),0.3)]';
+  'px-2.5 py-2 text-[0.75rem] select-none leading-relaxed text-[rgba(var(--text-base-rgb),0.4)]';
 
-/** Larger section heading used by 话题 / 项目 (the shared label stays compact for other sidebars). */
+/** Larger section heading used by the topics / projects panes (the shared label stays compact for other sidebars). */
 const sidebarSectionTitle =
-  'flex items-center h-7 px-2.5 text-[0.9rem] font-medium text-[rgba(var(--text-base-rgb),0.5)] select-none';
+  'flex items-center h-7 px-2.5 text-[0.9rem] font-medium text-[rgba(var(--text-base-rgb),0.6)] select-none';
 
 /** Round icon button used for the section "+" actions. */
 const sectionAddButton =
@@ -97,7 +94,6 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
   });
 
   let menuCloseTimeoutId: ReturnType<typeof setTimeout>;
-  const [editingProjectId, setEditingProjectId] = createSignal<string | null>(null);
 
   // Auto-close when clicking outside the menu (matches the topic sidebar "more" button behavior)
   onMount(() => {
@@ -144,7 +140,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
     });
   };
 
-  // ---- Draggable divider between the 话题 and 项目 panes ----
+  // ---- Draggable divider between the topics and projects panes ----
   const [topicsRatio, setTopicsRatio] = createSignal(0.5);
   let splitAreaRef: HTMLDivElement | undefined;
 
@@ -248,6 +244,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
    */
   const selectProjectTopic = async (projectId: string, topicId: string) => {
     setSettingsTabActive(false);
+    exitSubagentView();
     if (activeProjectId() !== projectId) {
       await switchToProject(projectId, topicId);
       // Switching can fail (project deleted/moved); never point the active
@@ -266,6 +263,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
   /** Select a topic from the top list: always pure chat (no project context). */
   const selectChatTopic = (topicId: string) => {
     setSettingsTabActive(false);
+    exitSubagentView();
     setCurrentProjectId(null);
     setCurrentAssistantId(DIALOG_ASST_ID);
     setCurrentTopicId(topicId);
@@ -284,22 +282,6 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
     setSettingsTabActive(false);
     await switchToProject(projectId);
     props.onAddTopic();
-  };
-
-  /** Rename a project */
-  const renameProject = async (projectId: string, newName: string) => {
-    if (!newName.trim()) return;
-    try {
-      await updateProject(projectId, newName.trim());
-      // Also update the assistant name
-      const asst = datas.assistants.find((a) => a.projectId === projectId);
-      if (asst) {
-        setDatas('assistants', (a) => a.id === asst.id, 'name', newName.trim());
-        await saveSingleAssistantToBackend(asst.id);
-      }
-    } catch (e) {
-      alert(t('project.renameFailed') + '\n' + e);
-    }
   };
 
   /** Delete a project */
@@ -369,12 +351,12 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
     return `linear-gradient(to right, black calc(100% - ${fadePx}px), transparent 100%)`;
   };
   /**
-   * Page container left inset (ChatPage root px-[6px]). The right divider sits flush against the panel edge,
+   * Page container left inset (ChatPage root px-[6px]). The panel's right edge sits at the resize handle,
    * while left-side elements are 6px away from the window edge. Adding the same value to the right padding
-   * makes the spacing to the left window edge and to the right divider equal (each state keeps its own spacing values).
+   * makes the spacing to the left window edge and to the panel edge equal (each state keeps its own spacing values).
    */
   const PAGE_SIDE_INSET_PX = 6;
-  /** Collapsed rail width: 54px leaves 12px on each side of the icons (matching the window-edge spacing), centering icons between window edge and divider */
+  /** Collapsed rail width: 54px leaves 12px on each side of the icons (matching the window-edge spacing), centering icons between window edge and panel edge */
   const RAIL_WIDTH_PX = 54;
   /** Effective padding (px): rail value when collapsed; when expanded, interpolated from the rail value to 15px by width */
   const padY = () => (props.isCollapsed ? 6 : 6 + 9 * expandRatio());
@@ -398,7 +380,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
         '--reveal-min': `${props.revealMinPx ?? 0}px`,
         width: props.isCollapsed ? `${RAIL_WIDTH_PX}px` : `${props.width}%`,
         // Right padding exceeds the left by PAGE_SIDE_INSET_PX to compensate the page container's left inset,
-        // equalizing spacing to the left window edge and the right divider (interpolated by width; each state takes its own value)
+        // equalizing spacing to the left window edge and the panel edge (interpolated by width; each state takes its own value)
         padding: `${padTop()}px ${padX() + PAGE_SIDE_INSET_PX}px ${padY()}px ${padX()}px`,
         transition: props.isResizing ? 'none' : 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
       }}
@@ -431,7 +413,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                 <div class="flex-1 h-full [app-region:drag]" />
                 <button
                   type="button"
-                  class="flex items-center justify-center w-8 h-8 rounded-md text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors [app-region:no-drag]"
+                  class="flex items-center justify-center w-8 h-8 rounded-md text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors [app-region:no-drag]"
                   title={t('nav.apps')}
                   onClick={() => navigate('/apps')}
                 >
@@ -439,7 +421,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                 </button>
                 <button
                   type="button"
-                  class="flex items-center justify-center w-8 h-8 rounded-md text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors [app-region:no-drag]"
+                  class="flex items-center justify-center w-8 h-8 rounded-md text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors [app-region:no-drag]"
                   title={t('nav.harness')}
                   onClick={() => navigate('/harness')}
                 >
@@ -537,7 +519,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                           >
                             <button
                               type="button"
-                              class="flex items-center justify-center shrink-0 w-5 h-5 -ml-1 rounded-md border-none bg-transparent cursor-pointer text-[rgba(var(--text-base-rgb),0.4)] hover:text-[rgba(var(--text-base-rgb),0.85)] hover:bg-[var(--hover-bg)] transition-colors duration-150"
+                              class="flex items-center justify-center shrink-0 w-5 h-5 -ml-1 rounded-md border-none bg-transparent cursor-pointer text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgba(var(--text-base-rgb),0.85)] hover:bg-[var(--hover-bg)] transition-colors duration-150"
                               title={
                                 isExpanded()
                                   ? t('project.sidebar.collapseProject')
@@ -558,42 +540,8 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                                 }
                               />
                             </button>
-                            <Show
-                              when={editingProjectId() === project.id}
-                              fallback={
-                                <>
-                                  <Icon name="folder" size={15} class="shrink-0" />
-                                  <span class="flex-1 min-w-0 truncate">{project.name}</span>
-                                </>
-                              }
-                            >
-                              <input
-                                class="flex-grow rounded-md px-2 py-1 text-[0.85rem] h-7 outline-none w-full"
-                                style={{
-                                  background: 'rgba(var(--overlay-rgb),0.06)',
-                                  border: '1px solid var(--border-dim)',
-                                  color: 'rgba(var(--text-base-rgb),0.85)',
-                                }}
-                                value={project.name}
-                                ref={(el) => {
-                                  setTimeout(() => {
-                                    el.focus();
-                                    el.select();
-                                  }, 0);
-                                }}
-                                onBlur={(e) => {
-                                  renameProject(project.id, e.currentTarget.value);
-                                  setEditingProjectId(null);
-                                }}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    renameProject(project.id, e.currentTarget.value);
-                                    setEditingProjectId(null);
-                                  } else if (e.key === 'Escape') setEditingProjectId(null);
-                                }}
-                                onClick={(e) => e.stopPropagation()}
-                              />
-                            </Show>
+                            <Icon name="folder" size={15} class="shrink-0 -ml-1" />
+                            <span class="flex-1 min-w-0 truncate -ml-1">{project.name}</span>
 
                             <button
                               class={sidebarRowAction}
@@ -607,7 +555,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                               <Icon name="plus" size={12} stroke-width={2.6} />
                             </button>
                             <button
-                              class={sidebarRowAction}
+                              class={sidebarRowAction + ' -ml-1 -mr-1'}
                               onClick={(e) => openMenu(e as MouseEvent, project.id)}
                               title={t('common.more')}
                             >
@@ -676,7 +624,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
         </div>
       </div>
 
-      {/* Collapsed state (icon rail) - attached to the panel root with right inset PAGE_SIDE_INSET_PX: icons center in the window-edge-to-divider band with equal spacing on both sides; fades to zero with opacity when expanded, so the right inset has no visual effect */}
+      {/* Collapsed state (icon rail) - attached to the panel root with right inset PAGE_SIDE_INSET_PX: icons center in the window-edge-to-panel-edge band with equal spacing on both sides; fades to zero with opacity when expanded, so the right inset has no visual effect */}
       <div
         class="absolute ease-out"
         style={{
@@ -692,21 +640,21 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
           </div>
           <div class="flex-1 w-full" />
           <button
-            class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.5)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
+            class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
             onClick={() => navigate('/apps')}
             title={t('nav.apps') as string}
           >
             <Icon src="/icons/app-logo/app-grid.svg" class="w-5 h-5" />
           </button>
           <button
-            class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.5)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
+            class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
             onClick={() => navigate('/harness')}
             title={t('nav.harness') as string}
           >
             <Icon src="/icons/app-logo/terminal.svg" class="w-5 h-5" />
           </button>
           <button
-            class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.5)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
+            class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
             onClick={() => openSettingsTab()}
             title={t('nav.settings') as string}
           >
@@ -733,7 +681,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
             onClick={(e) => e.stopPropagation()}
           >
             <button
-              class="w-full text-left px-3 py-2 bg-transparent border-none cursor-pointer rounded-lg transition-all duration-200 text-[rgba(var(--text-base-rgb),0.75)] hover:bg-pri-10 hover:text-[rgb(var(--text-base-rgb))]"
+              class={menuItem}
               onClick={() => {
                 const pid = menuState().targetProjectId;
                 if (pid) {
@@ -743,22 +691,14 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                 closeMenu();
               }}
             >
+              <Icon name="gear" size={14} class="shrink-0" />
               {t('project.settings')}
-            </button>
-            <button
-              class="w-full text-left px-3 py-2 bg-transparent border-none cursor-pointer rounded-lg transition-all duration-200 text-[rgba(var(--text-base-rgb),0.75)] hover:bg-pri-10 hover:text-[rgb(var(--text-base-rgb))]"
-              onClick={() => {
-                const pid = menuState().targetProjectId;
-                if (pid) setEditingProjectId(pid);
-                closeMenu();
-              }}
-            >
-              {t('project.rename')}
             </button>
             <button
               class={menuItemDanger}
               onClick={() => deleteProject(menuState().targetProjectId!)}
             >
+              <Icon name="trash" size={14} class="shrink-0" />
               {t('project.delete')}
             </button>
           </div>
@@ -775,14 +715,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
         </Portal>
       </Show>
 
-      {/* Three-pane divider line: placed on the panel edge (+/-0.5px), its center exactly aligned with the resize handle below */}
-      <span
-        aria-hidden="true"
-        class="absolute top-[41px] bottom-0 w-px pointer-events-none"
-        style={{ right: '-0.5px', background: 'rgba(var(--text-base-rgb),0.07)' }}
-      />
-
-      {/* Resize handle: 6px grab strip centered on the panel edge (concentric with the divider line); when collapsed it can still be dragged outward to expand */}
+      {/* Resize handle: 6px grab strip centered on the panel edge; when collapsed it can still be dragged outward to expand */}
       <div
         class="absolute top-0 bottom-0 right-[-3px] w-[6px] flex items-center justify-center cursor-ew-resize z-[1000] group"
         onMouseDown={(e) => props.onResize(e as MouseEvent)}

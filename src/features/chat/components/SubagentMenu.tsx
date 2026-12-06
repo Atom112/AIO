@@ -1,5 +1,5 @@
 /**
- * Subagent pull-up menu (阶段4 第2项拆分切片：ChatInterface <900 目标).
+ * Subagent pull-up menu (extracted from ChatInterface for the sub-900-line target).
  *
  * Verbatim extraction of the subagent menu from ChatInterface's status bar: the
  * trigger button (count + running spinner) and the dropdown listing every subagent
@@ -10,11 +10,20 @@
  */
 import { For, Show, createMemo, createSignal, onCleanup, onMount, type Component } from 'solid-js';
 import { t } from '../../../core/i18n';
-import { collectSubagents, setActiveSubagentView, type Topic } from '../../../core/store/store';
+import {
+  collectSubagents,
+  currentAssistantId,
+  datas,
+  openSubagentViewTab,
+  type Topic,
+} from '../../../core/store/store';
 import { btnGhost } from '../../../shared/components/buttonStyles';
 import Icon from '../../../shared/components/Icon';
-import { formatSubagentDuration, subagentProfileLabel } from './SubagentConversationView';
-import { getSubagentProfileStyle } from '../../../core/utils/subagentProfileStyle';
+import { formatSubagentDuration } from './SubagentConversationView';
+import {
+  getSubagentProfileStyle,
+  subagentProfileLabel,
+} from '../../../core/utils/subagentProfileStyle';
 
 export interface SubagentMenuProps {
   /** Active topic (the subagent collection source). */
@@ -25,6 +34,20 @@ const SubagentMenu: Component<SubagentMenuProps> = (props) => {
   const [subagentMenuOpen, setSubagentMenuOpen] = createSignal(false);
   const subagents = createMemo(() => collectSubagents(props.activeTopic()));
   const hasRunningSubagent = () => subagents().some((s) => s.status === 'running');
+
+  /** Open a subagent tab with the full (assistant, topic, subagent) identity. */
+  const openTab = (subagentId: string) => {
+    const topic = props.activeTopic();
+    const assistantId = currentAssistantId();
+    if (!topic || !assistantId) return;
+    const asst = datas.assistants.find((a) => a.id === assistantId);
+    openSubagentViewTab({
+      assistantId,
+      projectId: asst?.projectId,
+      topicId: topic.id,
+      subagentId,
+    });
+  };
 
   // Close the pull-up menu on outside click (the container class is the boundary)
   const closeMenu = (e: MouseEvent) => {
@@ -45,7 +68,7 @@ const SubagentMenu: Component<SubagentMenuProps> = (props) => {
             'px-1.5 py-0.5 rounded-md text-[11px] bg-[rgba(var(--surface-alt-bg),0.5)] ' + btnGhost
           }
           style={{
-            color: 'rgba(var(--text-base-rgb),0.55)',
+            color: 'rgba(var(--text-base-rgb),0.65)',
             'font-weight': '400',
           }}
           classList={{
@@ -85,85 +108,73 @@ const SubagentMenu: Component<SubagentMenuProps> = (props) => {
             }}
             onClick={(e) => e.stopPropagation()}
           >
+            {/* shadcn dropdown-menu styling: plain-medium label + DropdownMenuItem
+                geometry (px-2 py-1.5 rounded-sm, pure-CSS hover). */}
             <div
-              class="px-3 py-2 text-[11px] font-bold uppercase tracking-widest"
-              style={{
-                color: 'rgba(var(--text-base-rgb),0.35)',
-                background: 'rgba(var(--text-base-rgb),0.04)',
-                'border-bottom': '1px solid var(--border-dim)',
-              }}
+              class="px-2 py-1.5 text-[13px] font-medium"
+              style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
             >
               {t('agent.subagent.menuTitle')}
             </div>
-            <div class="py-1 max-h-[280px] overflow-y-auto">
+            <div class="px-1 pb-1 max-h-[280px] overflow-y-auto">
               <For each={subagents()}>
                 {(sub) => {
                   const ps = getSubagentProfileStyle(sub.subagentProfile);
                   return (
                     <button
                       type="button"
-                      class="w-full flex items-center gap-2 px-3 py-2 text-left transition-colors cursor-pointer border-none bg-transparent hover:bg-[rgba(var(--text-base-rgb),0.05)]"
+                      class="w-full flex items-center gap-2 px-2 py-1.5 rounded-sm text-left transition-colors cursor-pointer border-none bg-transparent hover:bg-[var(--hover-bg)]"
                       style={{ color: 'rgba(var(--text-base-rgb),0.75)' }}
                       onClick={() => {
-                        if (sub.subagentId) setActiveSubagentView(sub.subagentId);
+                        openTab(sub.subagentId!);
                         setSubagentMenuOpen(false);
                       }}
                     >
                       <span
                         class="relative flex items-center justify-center w-5 h-5 rounded shrink-0"
+                        classList={{ 'agent-step-icon-running': sub.status === 'running' }}
                         style={{
                           background: ps.bgColor,
                           border: `1px solid ${ps.borderColor}`,
                           color: ps.color,
-                          animation:
-                            sub.status === 'running'
-                              ? 'subagentPulse 1.6s ease-in-out infinite'
-                              : 'none',
+                          '--step-icon-color': ps.color,
                         }}
                       >
                         <Icon name={ps.icon} size={11} />
-                        <Show when={sub.status === 'running'}>
-                          <span class="subagent-work-orbit" style={{ color: ps.color }} />
-                        </Show>
                       </span>
                       <span class="flex items-center justify-center w-3.5 h-3.5 shrink-0">
-                        <Show
-                          when={sub.status === 'running'}
-                          fallback={
-                            <Show
-                              when={sub.status === 'error'}
-                              fallback={
-                                <Icon
-                                  name="check"
-                                  size={12}
-                                  class="text-[rgba(var(--text-base-rgb),0.3)] shrink-0"
-                                />
-                              }
-                            >
-                              <Icon name="x" size={12} class="text-red-400/70 shrink-0" />
-                            </Show>
-                          }
-                        >
-                          <Icon name="spinner" size={12} class="animate-spin shrink-0" />
+                        <Show when={sub.status !== 'running'}>
+                          <Show
+                            when={sub.status === 'error'}
+                            fallback={
+                              <Icon
+                                name="check"
+                                size={12}
+                                class="text-[rgba(var(--text-base-rgb),0.4)] shrink-0"
+                              />
+                            }
+                          >
+                            <Icon name="x" size={12} class="text-red-400/70 shrink-0" />
+                          </Show>
                         </Show>
                       </span>
                       <span class="flex-1 min-w-0 text-left">
                         <span class="flex items-center gap-1.5">
-                          <span class="text-[12px] font-medium truncate">
+                          <span class="text-[13px] font-medium truncate">
                             {sub.subagentName || subagentProfileLabel(sub.subagentProfile)}
                           </span>
-                          <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.35)] shrink-0">
+                          <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] shrink-0">
                             {subagentProfileLabel(sub.subagentProfile)}
                           </span>
                         </span>
                         <Show when={sub.subagentTask}>
-                          <span class="block truncate text-[11px] text-[rgba(var(--text-base-rgb),0.35)]">
+                          <span class="block truncate text-[11px] text-[rgba(var(--text-base-rgb),0.45)]">
                             {sub.subagentTask}
                           </span>
                         </Show>
                       </span>
                       <Show when={sub.status !== 'running' && sub.duration !== undefined}>
-                        <span class="font-mono text-[10px] text-[rgba(var(--text-base-rgb),0.25)] shrink-0">
+                        <span class="font-mono text-[10px] text-[rgba(var(--text-base-rgb),0.35)] shrink-0">
                           {formatSubagentDuration(sub.duration!)}
                         </span>
                       </Show>

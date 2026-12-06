@@ -142,8 +142,10 @@ fn ollama_http_reachable_at(host: &str, port: u16) -> bool {
     .unwrap_or(false)
 }
 
-/// (PERF 审查修复) 就绪探测单例：start() 的就绪轮询每 500ms 一次，此前每次迭代
-/// `Client::new()` 新建一个连接池——一次启动凭空新建数十个 Client。
+/// (PERF review fix) readiness-probe singleton: start() polls readiness every
+/// 500ms and previously built a fresh `Client::new()` (a fresh connection
+/// pool) per iteration — one startup created dozens of Clients out of thin
+/// air.
 static REACHABLE_PROBE_CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
     reqwest::Client::builder()
         .timeout(Duration::from_secs(2))
@@ -357,8 +359,10 @@ impl LocalEnginePlugin for OllamaPlugin {
         _gpu_layers: i32,
     ) -> std::process::Command {
         let mut cmd = std::process::Command::new(exe_path);
-        // ENG-07: serve 进程的双管道此前均 piped 且无人读——ollama serve 日志量大，
-        // 64KB 管道填满后引擎静默挂死（长会话必现）。日志本就无人消费，改 null。
+        // ENG-07: both serve-process pipes were piped with no reader — ollama
+        // serve logs heavily, and once a 64KB pipe filled the engine silently
+        // hung (guaranteed on long sessions). The logs have no consumer, so
+        // they go to null.
         cmd.arg("serve")
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
@@ -426,17 +430,22 @@ impl LocalEnginePlugin for OllamaPlugin {
                 let deadline = std::time::Instant::now() + Duration::from_secs(30);
                 loop {
                     if std::time::Instant::now() > deadline {
-                        // (审查修复 M-5) 超时路径必须回收子进程并撤销注册——此前
-                        // 直接 return Err，残留一个后台 `ollama serve` 孤儿进程，
-                        // 且状态表仍登记为"运行中"（与 llama.cpp 超时路径的 kill+wait
-                        // 行为对齐，ENG-06：kill 后 wait 防僵尸）。
+                        // (review fix M-5) The timeout path must reap the child
+                        // and unregister it — it previously returned Err
+                        // directly, leaving an orphaned `ollama serve` in the
+                        // background while the state table still said
+                        // "running" (aligned with the llama.cpp timeout path's
+                        // kill+wait; ENG-06: wait after kill prevents a
+                        // zombie).
                         let child = {
                             let mut engines = state.lock();
                             let child = engines
                                 .get_mut(self.identifier())
                                 .and_then(|inner| inner.child_process.take());
-                            // 子进程已被取走：撤销整个注册条目（LocalEngineInner
-                            // 只有 child_process 一个字段，空条目无保留价值）
+                            // The child was already taken: drop the whole
+                            // registry entry (LocalEngineInner has only the
+                            // child_process field; an empty entry has no
+                            // value)
                             if child.is_none() {
                                 engines.remove(self.identifier());
                             }

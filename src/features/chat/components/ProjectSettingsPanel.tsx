@@ -1,9 +1,15 @@
 import {
   getProjectPermissionsStatus,
+  getProjectPermissionsConfig,
+  saveProjectPermissionsConfig,
   confirmProjectPermissions,
+  listProjectDirs,
   type ProjectPermissionsStatus,
+  type ProjectPermissionsConfig,
+  type PermissionRule,
 } from '../../../core/api/project';
-import { Component, createSignal, createEffect, For, Show } from 'solid-js';
+import { listSystemCommands } from '../../../core/api/config';
+import { Component, createSignal, createEffect, createMemo, For, Show } from 'solid-js';
 import {
   datas,
   setDatas,
@@ -18,6 +24,7 @@ import {
   mcpServers,
   mcpServerStatus,
   skills,
+  projects,
   initSkills,
   startMcpServerAndRefresh,
 } from '../../../core/store/store';
@@ -28,15 +35,27 @@ import { memoryGetStatus, memorySetEnabled } from '../../../core/api/memory';
 import type { MemoryStatus } from '../../../core/types/memory';
 import MemoryPanel from './MemoryPanel';
 import Icon from '../../../shared/components/Icon';
-import { btnSecondary, btnSecondarySm } from '../../../shared/components/buttonStyles';
+import {
+  btnDangerOutline,
+  btnSecondarySm,
+  btnTabXs,
+  tabActive,
+} from '../../../shared/components/buttonStyles';
 import Switch from '../../../shared/components/Switch';
 import { t } from '../../../core/i18n';
 
 interface ProjectSettingsPanelProps {
   assistantId: string | null;
   projectId: string | null;
-  onClose: () => void;
 }
+
+/** File tools covered by a trusted directory (read-only vs read/write). */
+const TRUST_READ_TOOLS = ['read_file', 'list_directory', 'search_content', 'glob'];
+const TRUST_WRITE_TOOLS = ['write_file', 'replace_in_file', 'delete_file', 'make_directory'];
+/** Trust rules apply to the auto mode only — danger mode intentionally bypasses permission gating. */
+const TRUST_MODES = ['auto'];
+/** Session cache for the one-time PATH scan (settings autocomplete). */
+let systemCommandsCache: string[] | null = null;
 
 /**
  * Project settings panel (rendered as a tab)
@@ -45,27 +64,48 @@ interface ProjectSettingsPanelProps {
  * - Model: click takes effect immediately (setAssistantModel syncs selectedModel + persists + starts the local engine if needed)
  */
 const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
-  const [nameText, setNameText] = createSignal<string>('');
   const [memoryStatus, setMemoryStatus] = createSignal<MemoryStatus | null>(null);
   const [showPanel, setShowPanel] = createSignal(false);
 
   const [permStatus, setPermStatus] = createSignal<ProjectPermissionsStatus | null>(null);
-  const [showPermRules, setShowPermRules] = createSignal(false);
   const [permConfirming, setPermConfirming] = createSignal(false);
+  const [permConfig, setPermConfig] = createSignal<ProjectPermissionsConfig | null>(null);
+  const [permSaving, setPermSaving] = createSignal(false);
+  const [permError, setPermError] = createSignal<string | null>(null);
+  const [dirFormOpen, setDirFormOpen] = createSignal(false);
+  const [dirPattern, setDirPattern] = createSignal('src/**');
+  const [dirAccess, setDirAccess] = createSignal<'read' | 'write'>('read');
+  const [dirPopupOpen, setDirPopupOpen] = createSignal(false);
+  const [dirActiveIndex, setDirActiveIndex] = createSignal(-1);
+  const [projectDirs, setProjectDirs] = createSignal<string[] | null>(null);
+  const [cmdFormOpen, setCmdFormOpen] = createSignal(false);
+  const [cmdPrefix, setCmdPrefix] = createSignal('');
+  const [cmdPopupOpen, setCmdPopupOpen] = createSignal(false);
+  const [cmdActiveIndex, setCmdActiveIndex] = createSignal(-1);
+  const [systemCommands, setSystemCommands] = createSignal<string[] | null>(null);
+  let dirListRef: HTMLDivElement | undefined;
+  let cmdListRef: HTMLDivElement | undefined;
+  const trustInputClass =
+    'w-full p-2 bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs focus:outline-none focus:border-pri-50';
 
   createEffect(() => {
     if (props.assistantId && props.projectId) {
       void memoryGetStatus(props.projectId)
         .then(setMemoryStatus)
         .catch(() => setMemoryStatus(null));
-      // Skills 池同步刷新：商店下载 / npx 导入发生在设置页（另一个 store 写入方），
-      // 打开面板时重读，避免依赖各处都记得 setSkills 的隐式约定（陈旧 store 曾导致
-      // 「商店已下载、项目设置面板却显示未配置」）
+      // Refresh the skills pool on open: store downloads / npx imports happen in
+      // settings (another store writer), so re-read here instead of relying on
+      // every writer remembering setSkills (a stale store once showed
+      // "downloaded in store, unconfigured in this panel").
       void initSkills(props.projectId);
-      // 仓库自带的权限规则：面板打开时刷新确认状态
+      // Repo-provided permission rules: refresh confirmation status on open
       void getProjectPermissionsStatus(props.projectId)
         .then(setPermStatus)
         .catch(() => setPermStatus(null));
+      // Editable custom rules (trusted directories / commands)
+      void getProjectPermissionsConfig(props.projectId)
+        .then(setPermConfig)
+        .catch(() => setPermConfig(null));
     }
   });
 
@@ -108,6 +148,231 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
     }
   };
 
+  /** Content equality for dedupe (IDs are ignored by design). */
+  const sameRule = (a: PermissionRule, b: PermissionRule) =>
+    a.toolPattern === b.toolPattern &&
+    a.action === b.action &&
+    (a.serverId ?? '') === (b.serverId ?? '') &&
+    (a.pathPattern ?? '') === (b.pathPattern ?? '') &&
+    (a.commandPrefix ?? '') === (b.commandPrefix ?? '') &&
+    [...a.modes].sort().join(',') === [...b.modes].sort().join(',');
+
+  const persistRules = async (next: PermissionRule[]) => {
+    const pid = props.projectId;
+    if (!pid || permSaving()) return;
+    setPermSaving(true);
+    setPermError(null);
+    try {
+      const cfg = await saveProjectPermissionsConfig(pid, next);
+      setPermConfig(cfg);
+      const st = await getProjectPermissionsStatus(pid);
+      setPermStatus(st);
+    } catch (err) {
+      setPermError(String(err));
+    } finally {
+      setPermSaving(false);
+    }
+  };
+
+  /** Create Allow rules for one trusted directory (read-only or read/write file tools). */
+  const addDirectoryTrust = () => {
+    const raw = dirPattern().trim().replace(/\\/g, '/').replace(/\/+$/, '');
+    if (!raw) {
+      setPermError(t('project.permissions.dirRequired'));
+      return;
+    }
+    const patterns = raw.includes('*') ? [raw] : [raw, `${raw}/**`];
+    const tools =
+      dirAccess() === 'read' ? TRUST_READ_TOOLS : [...TRUST_READ_TOOLS, ...TRUST_WRITE_TOOLS];
+    const stamp = Date.now().toString(36);
+    const next = [...(permConfig()?.rules ?? [])];
+    for (const tool of tools) {
+      for (let i = 0; i < patterns.length; i++) {
+        const candidate: PermissionRule = {
+          id: `ui-dir-${stamp}-${tool}-${i}`,
+          toolPattern: tool,
+          modes: [...TRUST_MODES],
+          action: 'allow',
+          pathPattern: patterns[i],
+          priority: 50,
+        };
+        if (!next.some((rule) => sameRule(rule, candidate))) next.push(candidate);
+      }
+    }
+    setDirFormOpen(false);
+    void persistRules(next);
+  };
+
+  /** Create one Allow rule for a command's first token. */
+  const addCommandTrust = () => {
+    const token = cmdPrefix().trim().split(/\s+/)[0] ?? '';
+    if (!token) {
+      setPermError(t('project.permissions.cmdRequired'));
+      return;
+    }
+    const candidate: PermissionRule = {
+      id: `ui-cmd-${Date.now().toString(36)}`,
+      toolPattern: 'execute_command',
+      modes: [...TRUST_MODES],
+      action: 'allow',
+      commandPrefix: token,
+      priority: 50,
+    };
+    const next = [...(permConfig()?.rules ?? [])];
+    if (!next.some((rule) => sameRule(rule, candidate))) next.push(candidate);
+    setCmdFormOpen(false);
+    setCmdPrefix('');
+    void persistRules(next);
+  };
+
+  const removeRule = (rule: PermissionRule) => {
+    void persistRules((permConfig()?.rules ?? []).filter((item) => item.id !== rule.id));
+  };
+
+  /** UI-created trust points grouped back into one row per directory / command. */
+  const trustGroups = createMemo(() => {
+    const groups = new Map<
+      string,
+      {
+        key: string;
+        kind: 'dir' | 'cmd';
+        label: string;
+        modes: string[];
+        tools: Set<string>;
+        ids: Set<string>;
+      }
+    >();
+    for (const rule of permConfig()?.rules ?? []) {
+      if (rule.action !== 'allow') continue;
+      if (rule.id.startsWith('ui-dir-') && rule.pathPattern) {
+        const key = rule.id.split('-').slice(0, 3).join('-');
+        const group = groups.get(key) ?? {
+          key,
+          kind: 'dir' as const,
+          label: rule.pathPattern.replace(/\/\*\*$/, ''),
+          modes: rule.modes,
+          tools: new Set<string>(),
+          ids: new Set<string>(),
+        };
+        group.tools.add(rule.toolPattern);
+        group.ids.add(rule.id);
+        groups.set(key, group);
+      } else if (rule.id.startsWith('ui-cmd-') && rule.commandPrefix) {
+        groups.set(rule.id, {
+          key: rule.id,
+          kind: 'cmd',
+          label: rule.commandPrefix,
+          modes: rule.modes,
+          tools: new Set([rule.toolPattern]),
+          ids: new Set([rule.id]),
+        });
+      }
+    }
+    return [...groups.values()];
+  });
+
+  const otherRules = createMemo(() =>
+    (permConfig()?.rules ?? []).filter((rule) => {
+      if (rule.action !== 'allow') return true;
+      if (rule.id.startsWith('ui-dir-') || rule.id.startsWith('ui-cmd-')) return false;
+      return true;
+    }),
+  );
+
+  const modesLabel = (modes: string[]) => {
+    if (modes.length === 0) return t('project.permissions.allModes');
+    const label = (mode: string) => {
+      switch (mode) {
+        case 'auto':
+          return t('agent.mode.auto');
+        case 'danger':
+          return t('agent.mode.danger');
+        case 'normal':
+          return t('agent.mode.normal');
+        case 'plan':
+          return t('agent.mode.plan');
+        default:
+          return t('agent.mode.chat');
+      }
+    };
+    return modes.map(label).join(' / ');
+  };
+
+  const removeTrustGroup = (group: { ids: Set<string> }) => {
+    void persistRules((permConfig()?.rules ?? []).filter((rule) => !group.ids.has(rule.id)));
+  };
+
+  const projectRootPath = () =>
+    projects().find((project) => project.id === props.projectId)?.path ?? null;
+
+  const ensureProjectDirs = async () => {
+    if (projectDirs() !== null) return;
+    const path = projectRootPath();
+    if (!path) {
+      setProjectDirs([]);
+      return;
+    }
+    try {
+      setProjectDirs(await listProjectDirs(path));
+    } catch {
+      setProjectDirs([]);
+    }
+  };
+
+  const ensureSystemCommands = async () => {
+    if (systemCommands() !== null) return;
+    if (systemCommandsCache) {
+      setSystemCommands(systemCommandsCache);
+      return;
+    }
+    try {
+      const list = await listSystemCommands();
+      systemCommandsCache = list;
+      setSystemCommands(list);
+    } catch {
+      setSystemCommands([]);
+    }
+  };
+
+  /** `dir/**` → `dir/*` → matching subdirectories alphabetically. */
+  const dirSuggestions = createMemo(() => {
+    const dirs = projectDirs() ?? [];
+    const raw = dirPattern().trim().replace(/\\/g, '/');
+    if (/\*$/.test(raw)) return [] as string[];
+    const cleaned = raw.replace(/\/+$/, '');
+    if (!cleaned) {
+      return [...new Set(dirs.map((dir) => dir.split('/')[0]))]
+        .filter(Boolean)
+        .sort((a, b) => a.localeCompare(b))
+        .slice(0, 12);
+    }
+    const lower = cleaned.toLowerCase();
+    const exact = dirs.some((dir) => dir.toLowerCase() === lower);
+    const out: string[] = [];
+    if (exact) {
+      out.push(`${cleaned}/**`, `${cleaned}/*`);
+    }
+    const prefix = exact ? `${lower}/` : lower;
+    for (const dir of dirs
+      .filter((dir) => dir.toLowerCase().startsWith(prefix) && dir.toLowerCase() !== lower)
+      .sort((a, b) => a.localeCompare(b))) {
+      if (out.length >= 12) break;
+      out.push(dir);
+    }
+    return out;
+  });
+
+  /** PATH executable names filtered by prefix, alphabetically sorted. */
+  const cmdSuggestions = createMemo(() => {
+    const raw = cmdPrefix().trim();
+    if (!raw) return [] as string[];
+    const lower = raw.toLowerCase();
+    return (systemCommands() ?? [])
+      .filter((command) => command.toLowerCase().startsWith(lower))
+      .sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()))
+      .slice(0, 12);
+  });
+
   const asst = () =>
     datas.assistants.find((a: any) => a.id === props.assistantId) as
       | {
@@ -120,24 +385,6 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
           agentMode?: string;
         }
       | undefined;
-
-  /** Sync the name into local edit state when the panel opens or the project changes. */
-  createEffect(() => {
-    if (props.assistantId) {
-      setNameText(asst()?.name ?? '');
-    }
-  });
-
-  const handleClose = () => props.onClose();
-
-  /** Save the project name immediately */
-  const saveName = async () => {
-    const id = props.assistantId;
-    const newName = nameText().trim();
-    if (!id || !newName) return;
-    setDatas('assistants', (a) => a.id === id, 'name', newName);
-    await saveSingleAssistantToBackend(id);
-  };
 
   /** Pick a model: bind at once + sync global state + persist (local models also start the engine) */
   const handlePickModel = (model: ActivatedModel) => {
@@ -253,24 +500,9 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
     <>
       <div class="h-full overflow-y-auto p-6 text-[rgba(var(--text-base-rgb),0.88)]">
         <div class="w-full max-w-[900px] mx-auto flex flex-col gap-4">
-          {/* Name */}
-          <div class="flex flex-col gap-1.5">
-            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold">
-              {t('project.name')}
-            </label>
-            <input
-              value={nameText()}
-              onInput={(e) => setNameText(e.currentTarget.value)}
-              onBlur={() => saveName()}
-              onKeyDown={(e) => e.key === 'Enter' && saveName()}
-              placeholder={t('project.namePlaceholder')}
-              class="w-full p-2.5 bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-sm focus:outline-none focus:border-pri-50"
-            />
-          </div>
-
           {/* Model */}
           <div class="flex flex-col gap-1.5">
-            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold">
+            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)] uppercase tracking-[1.5px] font-semibold">
               {t('project.bindModel')}
             </label>
             <div class="flex flex-row h-[240px] rounded-lg overflow-hidden border border-[var(--border-dim)]">
@@ -279,7 +511,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                 <div
                   class="px-3 py-2 text-[11px] font-bold uppercase tracking-widest"
                   style={{
-                    color: 'rgba(var(--text-base-rgb),0.35)',
+                    color: 'rgba(var(--text-base-rgb),0.45)',
                     background: 'rgba(var(--text-base-rgb),0.04)',
                     'border-bottom': '1px solid var(--border-dim)',
                   }}
@@ -295,7 +527,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                       return (
                         <div
                           class="flex flex-row items-center gap-2.5 p-2 text-sm rounded-lg cursor-pointer select-none transition-all"
-                          style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
+                          style={{ color: 'rgba(var(--text-base-rgb),0.6)' }}
                           classList={{
                             '!bg-[rgba(var(--primary-rgb),0.12)] !border-l-[3px] !border-[rgba(var(--primary-rgb),0.2)]':
                               selected(),
@@ -310,7 +542,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                           onMouseLeave={(e) => {
                             if (!selected()) {
                               e.currentTarget.style.background = 'transparent';
-                              e.currentTarget.style.color = 'rgba(var(--text-base-rgb),0.5)';
+                              e.currentTarget.style.color = 'rgba(var(--text-base-rgb),0.6)';
                             }
                           }}
                         >
@@ -382,7 +614,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                       <div>{t('chat.model.noCloud')}</div>
                       <div
                         class="text-[10px] mt-1.5 leading-relaxed"
-                        style={{ color: 'rgba(var(--text-base-rgb),0.25)' }}
+                        style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
                       >
                         {t('chat.model.noCloudGoTo')}{' '}
                         <span
@@ -412,7 +644,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                 <div
                   class="px-3 py-2 text-[11px] font-bold uppercase tracking-widest"
                   style={{
-                    color: 'rgba(var(--text-base-rgb),0.35)',
+                    color: 'rgba(var(--text-base-rgb),0.45)',
                     background: 'rgba(var(--text-base-rgb),0.04)',
                     'border-bottom': '1px solid var(--border-dim)',
                   }}
@@ -426,7 +658,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                       return (
                         <div
                           class="flex flex-row items-center gap-2.5 p-2 text-sm rounded-lg cursor-pointer select-none transition-all"
-                          style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
+                          style={{ color: 'rgba(var(--text-base-rgb),0.6)' }}
                           classList={{
                             '!bg-[rgba(var(--primary-rgb),0.12)] !border-l-[3px] !border-[rgba(var(--primary-rgb),0.2)]':
                               selected(),
@@ -441,7 +673,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                           onMouseLeave={(e) => {
                             if (!selected()) {
                               e.currentTarget.style.background = 'transparent';
-                              e.currentTarget.style.color = 'rgba(var(--text-base-rgb),0.5)';
+                              e.currentTarget.style.color = 'rgba(var(--text-base-rgb),0.6)';
                             }
                           }}
                         >
@@ -484,7 +716,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
 
           {/* Project memory */}
           <div class="flex flex-col gap-1.5">
-            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold">
+            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)] uppercase tracking-[1.5px] font-semibold">
               {t('project.memory.title')}
             </label>
             <div class="flex flex-col gap-2 rounded-lg border border-[var(--border-dim)] p-2.5">
@@ -493,13 +725,13 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                   <div class="text-sm text-[rgb(var(--text-base-rgb))] truncate">
                     {t('project.memory.enabled')}
                   </div>
-                  <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}>
+                  <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
                     {memoryReady()
                       ? t('project.memory.statusReady')
                       : t('project.memory.statusNotReady')}
                   </div>
                   <Show when={memoryStatsText()}>
-                    <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}>
+                    <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}>
                       {memoryStatsText()}
                     </div>
                   </Show>
@@ -520,11 +752,11 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
 
           {/* MCP servers */}
           <div class="flex flex-col gap-1.5">
-            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold">
+            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)] uppercase tracking-[1.5px] font-semibold">
               {t('mcp.title')}
               <span
                 class="ml-2 text-[11px] font-normal"
-                style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
               >
                 {t('project.skillHint')}
               </span>
@@ -542,7 +774,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                         </div>
                         <div
                           class="text-[11px] truncate"
-                          style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                          style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                         >
                           {transportLabel(server.transport)}
                         </div>
@@ -568,7 +800,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
               <Show when={sortedMcpServers().length === 0}>
                 <div
                   class="px-3 py-5 text-center text-xs"
-                  style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
+                  style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
                 >
                   {t('project.mcpEmpty')}
                 </div>
@@ -578,11 +810,11 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
 
           {/* Skills */}
           <div class="flex flex-col gap-1.5">
-            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold">
+            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)] uppercase tracking-[1.5px] font-semibold">
               {t('project.skill')}
               <span
                 class="ml-2 text-[11px] font-normal"
-                style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
               >
                 {t('project.skillHint')}
               </span>
@@ -599,7 +831,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
                         </div>
                         <div
                           class="text-[11px] line-clamp-2"
-                          style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                          style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                         >
                           {skill.description || skill.content}
                         </div>
@@ -616,7 +848,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
               <Show when={sortedSkills().length === 0}>
                 <div
                   class="px-3 py-5 text-center text-xs"
-                  style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
+                  style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
                 >
                   {t('project.skillEmpty')}
                 </div>
@@ -627,50 +859,43 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
           {/* Repo-shipped permission rules confirmation (security gate) */}
           <Show when={permStatus()?.hasRules && !permStatus()!.confirmed}>
             <div class="flex flex-col gap-1.5">
-              <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.45)] uppercase tracking-[1.5px] font-semibold">
+              <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)] uppercase tracking-[1.5px] font-semibold">
                 {t('project.permissions.title')}
               </label>
               <div class="flex flex-col gap-2 rounded-lg border border-[var(--border-dim)] p-2.5">
-                <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
+                <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.6)' }}>
                   {t('project.permissions.pending', {
                     count: String(permStatus()!.pendingAllowRules.length),
                   })}
                 </div>
-                <button class={btnSecondarySm} onClick={() => setShowPermRules((v) => !v)}>
-                  {showPermRules()
-                    ? t('project.permissions.hideRules')
-                    : t('project.permissions.viewRules')}
-                </button>
-                <Show when={showPermRules()}>
-                  <ul class="m-0 p-0 flex flex-col gap-1.5 list-none max-h-[180px] overflow-y-auto">
-                    <For each={permStatus()!.pendingAllowRules}>
-                      {(rule) => (
-                        <li
-                          class="text-[11px] rounded-md px-2 py-1.5 flex flex-col gap-0.5"
-                          style={{
-                            background: 'rgba(var(--text-base-rgb),0.04)',
-                            color: 'rgba(var(--text-base-rgb),0.65)',
-                          }}
-                        >
-                          <span class="font-medium">
-                            {rule.toolPattern} → {rule.action}
-                            {rule.commandPrefix ? ` (${rule.commandPrefix})` : ''}
-                            {rule.pathPattern ? ` (${rule.pathPattern})` : ''}
-                          </span>
-                          <span style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}>
-                            {t('project.permissions.ruleMeta', {
-                              priority: String(rule.priority),
-                              modes:
-                                rule.modes.length === 0
-                                  ? t('project.permissions.allModes')
-                                  : rule.modes.join(', '),
-                            })}
-                          </span>
-                        </li>
-                      )}
-                    </For>
-                  </ul>
-                </Show>
+                <ul class="m-0 p-0 flex flex-col gap-1.5 list-none max-h-[180px] overflow-y-auto">
+                  <For each={permStatus()!.pendingAllowRules}>
+                    {(rule) => (
+                      <li
+                        class="text-[11px] rounded-md px-2 py-1.5 flex flex-col gap-0.5"
+                        style={{
+                          background: 'rgba(var(--text-base-rgb),0.04)',
+                          color: 'rgba(var(--text-base-rgb),0.65)',
+                        }}
+                      >
+                        <span class="font-medium">
+                          {rule.toolPattern} → {rule.action}
+                          {rule.commandPrefix ? ` (${rule.commandPrefix})` : ''}
+                          {rule.pathPattern ? ` (${rule.pathPattern})` : ''}
+                        </span>
+                        <span style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
+                          {t('project.permissions.ruleMeta', {
+                            priority: String(rule.priority),
+                            modes:
+                              rule.modes.length === 0
+                                ? t('project.permissions.allModes')
+                                : rule.modes.join(', '),
+                          })}
+                        </span>
+                      </li>
+                    )}
+                  </For>
+                </ul>
                 <div class="flex justify-end">
                   <button
                     class={btnSecondarySm}
@@ -685,10 +910,378 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
               </div>
             </div>
           </Show>
-          <div class="flex justify-end gap-3">
-            <button onClick={handleClose} class={btnSecondary}>
-              {t('common.close')}
-            </button>
+
+          {/* Graphical trust points for full permission (writes .aio/permissions.json) */}
+          <div class="flex flex-col gap-1.5">
+            <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)] uppercase tracking-[1.5px] font-semibold">
+              {t('project.permissions.trustTitle')}
+            </label>
+            <div class="flex flex-col gap-2.5 rounded-lg border border-[var(--border-dim)] p-2.5">
+              <div class="flex items-center gap-2">
+                <button
+                  class={btnSecondarySm}
+                  onClick={() => {
+                    setCmdFormOpen(false);
+                    setCmdPopupOpen(false);
+                    setDirFormOpen((open) => !open);
+                    void ensureProjectDirs();
+                  }}
+                >
+                  {t('project.permissions.dirAdd')}
+                </button>
+                <button
+                  class={btnSecondarySm}
+                  onClick={() => {
+                    setDirFormOpen(false);
+                    setDirPopupOpen(false);
+                    setCmdFormOpen((open) => !open);
+                    void ensureSystemCommands();
+                  }}
+                >
+                  {t('project.permissions.cmdAdd')}
+                </button>
+              </div>
+
+              <Show when={dirFormOpen()}>
+                <div
+                  class="flex flex-col gap-2 rounded-md p-2"
+                  style={{ background: 'rgba(var(--text-base-rgb),0.03)' }}
+                >
+                  <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)]">
+                    {t('project.permissions.dirPattern')}
+                  </label>
+                  <div class="relative">
+                    <input
+                      class={trustInputClass}
+                      value={dirPattern()}
+                      onInput={(e) => {
+                        setDirPattern(e.currentTarget.value);
+                        setDirActiveIndex(-1);
+                        setDirPopupOpen(true);
+                      }}
+                      onFocus={(e) => {
+                        e.currentTarget.scrollIntoView({ block: 'center' });
+                        void ensureProjectDirs();
+                        setDirActiveIndex(-1);
+                        setDirPopupOpen(true);
+                      }}
+                      onBlur={() => window.setTimeout(() => setDirPopupOpen(false), 120)}
+                      onKeyDown={(e) => {
+                        const list = dirSuggestions();
+                        if (e.key === 'Escape') {
+                          setDirPopupOpen(false);
+                          setDirActiveIndex(-1);
+                          return;
+                        }
+                        if (!dirPopupOpen() || list.length === 0) return;
+                        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                          e.preventDefault();
+                          const current = dirActiveIndex();
+                          const next =
+                            current < 0
+                              ? 0
+                              : (current + (e.key === 'ArrowDown' ? 1 : -1) + list.length) %
+                                list.length;
+                          setDirActiveIndex(next);
+                          requestAnimationFrame(() =>
+                            dirListRef
+                              ?.querySelectorAll('button')
+                              [next]?.scrollIntoView({ block: 'nearest' }),
+                          );
+                        } else if (
+                          e.key === 'Enter' &&
+                          dirActiveIndex() >= 0 &&
+                          dirActiveIndex() < list.length
+                        ) {
+                          e.preventDefault();
+                          setDirPattern(list[dirActiveIndex()]);
+                          setDirPopupOpen(false);
+                          setDirActiveIndex(-1);
+                        }
+                      }}
+                      placeholder="src/**"
+                    />
+                    <Show when={dirPopupOpen() && dirSuggestions().length > 0}>
+                      <div
+                        ref={dirListRef}
+                        class="absolute left-0 right-0 top-full mt-1 z-30 max-h-[200px] overflow-y-auto rounded-lg border border-[var(--border-dim)] shadow-lg"
+                        style={{
+                          background: 'var(--popup-bg)',
+                          'backdrop-filter': 'var(--popup-blur)',
+                        }}
+                      >
+                        <For each={dirSuggestions()}>
+                          {(suggestion, index) => (
+                            <button
+                              type="button"
+                              class="w-full text-left px-2.5 py-1.5 text-xs truncate border-none cursor-pointer text-[rgba(var(--text-base-rgb),0.75)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
+                              classList={{
+                                'bg-transparent': dirActiveIndex() !== index(),
+                                'bg-[var(--hover-bg)] text-[rgb(var(--text-base-rgb))]':
+                                  dirActiveIndex() === index(),
+                              }}
+                              onMouseDown={(e) => e.preventDefault()}
+                              onMouseEnter={() => setDirActiveIndex(index())}
+                              onClick={() => {
+                                setDirPattern(suggestion);
+                                setDirPopupOpen(false);
+                                setDirActiveIndex(-1);
+                              }}
+                            >
+                              {suggestion}
+                            </button>
+                          )}
+                        </For>
+                      </div>
+                    </Show>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <div
+                      class="flex items-center gap-1 p-1 rounded-lg"
+                      style={{ background: 'rgba(var(--text-base-rgb),0.04)' }}
+                    >
+                      <button
+                        class={btnTabXs}
+                        classList={{ [tabActive]: dirAccess() === 'read' }}
+                        onClick={() => setDirAccess('read')}
+                      >
+                        {t('project.permissions.dirRead')}
+                      </button>
+                      <button
+                        class={btnTabXs}
+                        classList={{ [tabActive]: dirAccess() === 'write' }}
+                        onClick={() => setDirAccess('write')}
+                      >
+                        {t('project.permissions.dirWrite')}
+                      </button>
+                    </div>
+                    <div class="flex-1" />
+                    <button class={btnSecondarySm} onClick={() => setDirFormOpen(false)}>
+                      {t('common.cancel')}
+                    </button>
+                    <button
+                      class={btnSecondarySm}
+                      disabled={permSaving()}
+                      onClick={addDirectoryTrust}
+                    >
+                      {t('project.permissions.dirSave')}
+                    </button>
+                  </div>
+                </div>
+              </Show>
+
+              <Show when={cmdFormOpen()}>
+                <div
+                  class="flex flex-col gap-2 rounded-md p-2"
+                  style={{ background: 'rgba(var(--text-base-rgb),0.03)' }}
+                >
+                  <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)]">
+                    {t('project.permissions.cmdPrefix')}
+                  </label>
+                  <div class="relative">
+                    <input
+                      class={trustInputClass}
+                      value={cmdPrefix()}
+                      onInput={(e) => {
+                        setCmdPrefix(e.currentTarget.value);
+                        setCmdActiveIndex(-1);
+                        setCmdPopupOpen(true);
+                      }}
+                      onFocus={(e) => {
+                        e.currentTarget.scrollIntoView({ block: 'center' });
+                        void ensureSystemCommands();
+                        setCmdActiveIndex(-1);
+                        setCmdPopupOpen(true);
+                      }}
+                      onBlur={() => window.setTimeout(() => setCmdPopupOpen(false), 120)}
+                      onKeyDown={(e) => {
+                        const list = cmdSuggestions();
+                        if (e.key === 'Escape') {
+                          setCmdPopupOpen(false);
+                          setCmdActiveIndex(-1);
+                          return;
+                        }
+                        if (!cmdPopupOpen() || list.length === 0) return;
+                        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                          e.preventDefault();
+                          const current = cmdActiveIndex();
+                          const next =
+                            current < 0
+                              ? 0
+                              : (current + (e.key === 'ArrowDown' ? 1 : -1) + list.length) %
+                                list.length;
+                          setCmdActiveIndex(next);
+                          requestAnimationFrame(() =>
+                            cmdListRef
+                              ?.querySelectorAll('button')
+                              [next]?.scrollIntoView({ block: 'nearest' }),
+                          );
+                        } else if (
+                          e.key === 'Enter' &&
+                          cmdActiveIndex() >= 0 &&
+                          cmdActiveIndex() < list.length
+                        ) {
+                          e.preventDefault();
+                          setCmdPrefix(list[cmdActiveIndex()]);
+                          setCmdPopupOpen(false);
+                          setCmdActiveIndex(-1);
+                        }
+                      }}
+                      placeholder="npm"
+                    />
+                    <Show when={cmdPopupOpen() && cmdSuggestions().length > 0}>
+                      <div
+                        ref={cmdListRef}
+                        class="absolute left-0 right-0 top-full mt-1 z-30 max-h-[200px] overflow-y-auto rounded-lg border border-[var(--border-dim)] shadow-lg"
+                        style={{
+                          background: 'var(--popup-bg)',
+                          'backdrop-filter': 'var(--popup-blur)',
+                        }}
+                      >
+                        <For each={cmdSuggestions()}>
+                          {(suggestion, index) => (
+                            <button
+                              type="button"
+                              class="w-full text-left px-2.5 py-1.5 text-xs truncate border-none cursor-pointer text-[rgba(var(--text-base-rgb),0.75)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
+                              classList={{
+                                'bg-transparent': cmdActiveIndex() !== index(),
+                                'bg-[var(--hover-bg)] text-[rgb(var(--text-base-rgb))]':
+                                  cmdActiveIndex() === index(),
+                              }}
+                              onMouseDown={(e) => e.preventDefault()}
+                              onMouseEnter={() => setCmdActiveIndex(index())}
+                              onClick={() => {
+                                setCmdPrefix(suggestion);
+                                setCmdPopupOpen(false);
+                                setCmdActiveIndex(-1);
+                              }}
+                            >
+                              {suggestion}
+                            </button>
+                          )}
+                        </For>
+                      </div>
+                    </Show>
+                  </div>
+                  <div class="flex justify-end gap-2">
+                    <button class={btnSecondarySm} onClick={() => setCmdFormOpen(false)}>
+                      {t('common.cancel')}
+                    </button>
+                    <button
+                      class={btnSecondarySm}
+                      disabled={permSaving()}
+                      onClick={addCommandTrust}
+                    >
+                      {t('project.permissions.cmdSave')}
+                    </button>
+                  </div>
+                </div>
+              </Show>
+
+              <Show
+                when={trustGroups().length > 0}
+                fallback={
+                  <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}>
+                    {t('project.permissions.trustEmpty')}
+                  </div>
+                }
+              >
+                <div class="flex flex-col gap-1.5">
+                  <For each={trustGroups()}>
+                    {(group) => (
+                      <div
+                        class="flex items-center gap-2 rounded-md px-2 py-1.5"
+                        style={{ background: 'rgba(var(--text-base-rgb),0.04)' }}
+                      >
+                        <Icon
+                          name={group.kind === 'dir' ? 'folder' : 'terminal'}
+                          size={13}
+                          class="shrink-0 text-pri"
+                        />
+                        <div class="flex-1 min-w-0">
+                          <div
+                            class="text-[12px] truncate"
+                            style={{ color: 'rgba(var(--text-base-rgb),0.8)' }}
+                          >
+                            {group.label}
+                          </div>
+                          <div
+                            class="text-[10px]"
+                            style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
+                          >
+                            {group.kind === 'dir'
+                              ? t('project.permissions.dirGroupMeta', {
+                                  count: String(group.tools.size),
+                                  modes: modesLabel(group.modes),
+                                })
+                              : t('project.permissions.cmdGroupMeta', {
+                                  modes: modesLabel(group.modes),
+                                })}
+                          </div>
+                        </div>
+                        <button class={btnDangerOutline} onClick={() => removeTrustGroup(group)}>
+                          {t('common.delete')}
+                        </button>
+                      </div>
+                    )}
+                  </For>
+                </div>
+              </Show>
+
+              <Show when={otherRules().length > 0}>
+                <div class="flex flex-col gap-1">
+                  <div class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)]">
+                    {t('project.permissions.otherRules')}
+                  </div>
+                  <For each={otherRules()}>
+                    {(rule) => (
+                      <div
+                        class="flex items-center gap-2 rounded-md px-2 py-1.5"
+                        style={{ background: 'rgba(var(--text-base-rgb),0.03)' }}
+                      >
+                        <span
+                          class="text-[10px] px-1.5 py-0.5 rounded shrink-0 bg-[rgba(var(--text-base-rgb),0.06)]"
+                          classList={{
+                            'text-success': rule.action === 'allow',
+                            'text-danger': rule.action === 'deny',
+                            'text-[rgba(var(--text-base-rgb),0.65)]': rule.action === 'ask',
+                          }}
+                        >
+                          {rule.action}
+                        </span>
+                        <div
+                          class="flex-1 min-w-0 text-[11px] truncate"
+                          style={{ color: 'rgba(var(--text-base-rgb),0.7)' }}
+                        >
+                          {rule.toolPattern}
+                          {rule.serverId ? ` · ${rule.serverId}` : ''}
+                          {rule.pathPattern ? ` · ${rule.pathPattern}` : ''}
+                          {rule.commandPrefix ? ` · ${rule.commandPrefix}` : ''}
+                        </div>
+                        <span
+                          class="text-[10px] shrink-0"
+                          style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+                        >
+                          {modesLabel(rule.modes)}
+                        </span>
+                        <button class={btnDangerOutline} onClick={() => removeRule(rule)}>
+                          {t('common.delete')}
+                        </button>
+                      </div>
+                    )}
+                  </For>
+                </div>
+              </Show>
+
+              <Show when={permSaving()}>
+                <div class="text-[10px]" style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
+                  {t('common.loading')}
+                </div>
+              </Show>
+              <Show when={permError()}>
+                <div class="text-[11px] text-danger">{permError()}</div>
+              </Show>
+            </div>
           </div>
         </div>
       </div>

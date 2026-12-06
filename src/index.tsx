@@ -103,7 +103,7 @@ render(
   () => (
     <Suspense
       fallback={
-        <div class="flex items-center justify-center h-screen w-screen text-[rgba(var(--text-base-rgb),0.4)]">
+        <div class="flex items-center justify-center h-screen w-screen text-[rgba(var(--text-base-rgb),0.5)]">
           {t('common.loading')}
         </div>
       }

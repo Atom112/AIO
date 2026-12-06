@@ -23,11 +23,16 @@ import {
   untrack,
 } from 'solid-js';
 import type { AgentStep, ToolCallDisplay } from '../../../core/store/store';
-import { setActiveSubagentView } from '../../../core/store/store';
+import {
+  currentAssistantId,
+  currentTopicId,
+  datas,
+  openSubagentViewTab,
+} from '../../../core/store/store';
 import Icon, { type IconName } from '../../../shared/components/Icon';
 import ToolCallBubble from './ToolCallBubble';
 import Markdown from '../../../shared/components/Markdown';
-import { subagentProfileLabel } from './SubagentConversationView';
+import { subagentProfileLabel } from '../../../core/utils/subagentProfileStyle';
 import { hydrateMessagePayload } from '../../../core/store/cloud';
 import { getSubagentProfileStyle } from '../../../core/utils/subagentProfileStyle';
 import { stopSubagent } from '../../../core/api/chat';
@@ -55,10 +60,17 @@ interface AgentProcessBlockProps {
    * false renders them as plain expandable cards (harness — its subagents are
    * reported by the CLI tool, not AIO's subagent registry). */
   subagentInteractive?: boolean;
-  /** Owning topic id; together with `messageId` enables cloud payload hydration. */
+  /** Owning topic id; together with `threadId` enables cloud payload hydration. */
   threadId?: string;
   /** Owning message id; expanding a synced message fetches agent steps on demand. */
   messageId?: string;
+  /**
+   * Keep the trailing content step inside the timeline. The main topic drops it
+   * (the final reply renders as the message's own Markdown bubble), but the
+   * subagent standalone view has no such bubble — its per-round narration IS
+   * timeline content.
+   */
+  keepContentStep?: boolean;
 }
 
 // ---- Step type configuration ----
@@ -168,12 +180,10 @@ function stepToolLabel(step: AgentStep): string {
 }
 
 function stepStatusIcon(step: AgentStep): IconName | null {
-  if (step.type === 'subagent')
-    return step.status === 'running' ? 'spinner' : step.status === 'error' ? 'x' : 'check';
-  if (step.type !== 'tool_call') return null;
-  if (step.status === 'running') return 'spinner';
+  if (step.status === 'running') return null; // running state is the glowing icon box
   if (step.status === 'error') return 'x';
-  return 'check';
+  if (step.type === 'subagent' || step.type === 'tool_call') return 'check';
+  return null;
 }
 
 // ---- Single step card component ----
@@ -304,48 +314,62 @@ const StepCard: Component<{
       <div class="flex items-center w-full">
         <button
           type="button"
-          class="flex items-center flex-1 min-w-0 gap-1.5 px-2.5 py-1.5 cursor-pointer select-none bg-transparent border-none text-[rgba(var(--text-base-rgb),0.45)] text-[11px] transition-colors duration-200 hover:text-[rgba(var(--text-base-rgb),0.7)]"
+          class="flex items-center flex-1 min-w-0 gap-1.5 px-2.5 py-1.5 cursor-pointer select-none bg-transparent border-none text-[rgba(var(--text-base-rgb),0.55)] text-[11px] transition-colors duration-200 hover:text-[rgba(var(--text-base-rgb),0.7)]"
           onClick={() => {
             if (props.step.type === 'subagent' && props.subagentInteractive) {
-              // Subagent: the whole card is the entry point; clicking opens its standalone conversation view (inner steps are never expanded)
-              if (props.step.subagentId) setActiveSubagentView(props.step.subagentId);
+              // Subagent: the whole card is the entry point; clicking opens its
+              // standalone conversation view (inner steps are never expanded).
+              // The step lives in the current topic's timeline, so the tab
+              // identity resolves from the live store context.
+              const assistantId = currentAssistantId();
+              const topicId = currentTopicId();
+              if (assistantId && topicId && props.step.subagentId) {
+                const asst = datas.assistants.find((a) => a.id === assistantId);
+                openSubagentViewTab({
+                  assistantId,
+                  projectId: asst?.projectId,
+                  topicId,
+                  subagentId: props.step.subagentId,
+                });
+              }
             } else {
               props.onToggle();
             }
           }}
           disabled={props.step.status === 'running' && props.step.type !== 'subagent'}
         >
-          <span class="flex items-center justify-center w-4 h-4 rounded bg-[rgba(var(--overlay-rgb),0.05)] shrink-0">
-            <Icon
-              name={cfg().icon}
-              size={12}
-              class="w-3 h-3"
-              classList={{
-                // Tailwind v4 theme utility (index.css --animate-agent-process-spin +
-                // agentProcessIconSpin keyframes); the old 'is-spinning' class had no CSS
-                // definition anywhere, so the running step icon never animated.
-                'animate-agent-process-spin': props.step.status === 'running',
-              }}
-              style={
-                props.step.type === 'subagent'
-                  ? { color: getSubagentProfileStyle(props.step.subagentProfile).color }
-                  : undefined
-              }
-            />
+          <span
+            class="flex items-center justify-center w-4 h-4 rounded bg-[rgba(var(--overlay-rgb),0.05)] shrink-0"
+            classList={{
+              // Running step: the glyph stays still; the icon box has a breathing
+              // halo glow (agentStepIconGlow, blur+alpha only — no animated border).
+              // Spinning/orbiting non-circular glyphs (wrench, brain) looked wrong,
+              // so motion lives on the box, not the glyph.
+              'agent-step-icon-running': props.step.status === 'running',
+            }}
+            style={
+              props.step.type === 'subagent'
+                ? {
+                    '--step-icon-color': getSubagentProfileStyle(props.step.subagentProfile).color,
+                  }
+                : undefined
+            }
+          >
+            <Icon name={cfg().icon} size={12} class="w-3 h-3" />
           </span>
           <span class="font-medium flex-none">{stepTypeLabel(props.step.type)}</span>
           {props.step.type === 'tool_call' && (
-            <span class="truncate text-[rgba(var(--text-base-rgb),0.55)] flex-initial min-w-0">
+            <span class="truncate text-[rgba(var(--text-base-rgb),0.65)] flex-initial min-w-0">
               · {stepToolLabel(props.step)}
             </span>
           )}
           {props.step.type === 'subagent' && (
-            <span class="truncate text-[rgba(var(--text-base-rgb),0.55)] flex-initial min-w-0">
+            <span class="truncate text-[rgba(var(--text-base-rgb),0.65)] flex-initial min-w-0">
               · {props.step.subagentName || subagentProfileLabel(props.step.subagentProfile)}
             </span>
           )}
           {props.step.type === 'subagent' && props.step.subagentTask && (
-            <span class="truncate text-[rgba(var(--text-base-rgb),0.3)] flex-1 min-w-0">
+            <span class="truncate text-[rgba(var(--text-base-rgb),0.4)] flex-1 min-w-0">
               {props.step.subagentTask}
             </span>
           )}
@@ -355,22 +379,18 @@ const StepCard: Component<{
           {props.step.type === 'subagent' &&
             props.step.status === 'running' &&
             latestSubagentProgress() && (
-              <span class="truncate text-[rgba(var(--text-base-rgb),0.4)] flex-1 min-w-0 tabular-nums">
+              <span class="truncate text-[rgba(var(--text-base-rgb),0.5)] flex-1 min-w-0 tabular-nums">
                 {latestSubagentProgress()}
               </span>
             )}
           {(props.step.type === 'tool_call' || props.step.type === 'subagent') &&
             stepStatusIcon(props.step) && (
               <span class="flex items-center justify-center shrink-0">
-                <Icon
-                  name={stepStatusIcon(props.step)!}
-                  size={10}
-                  classList={{ 'animate-spin': props.step.status === 'running' }}
-                />
+                <Icon name={stepStatusIcon(props.step)!} size={10} />
               </span>
             )}
           {durationMs() !== undefined && (
-            <span class="font-mono text-[rgba(var(--text-base-rgb),0.25)] text-[10px] flex-none ml-auto">
+            <span class="font-mono text-[rgba(var(--text-base-rgb),0.35)] text-[10px] flex-none ml-auto">
               {formatDuration(durationMs()!)}
             </span>
           )}
@@ -402,7 +422,7 @@ const StepCard: Component<{
         >
           <button
             type="button"
-            class="flex items-center justify-center w-6 h-6 mr-2 rounded shrink-0 bg-transparent border-none cursor-pointer text-[rgba(var(--text-base-rgb),0.4)] hover:text-red-400/80 transition-colors"
+            class="flex items-center justify-center w-6 h-6 mr-2 rounded shrink-0 bg-transparent border-none cursor-pointer text-[rgba(var(--text-base-rgb),0.5)] hover:text-red-400/80 transition-colors"
             title={t('agent.subagent.stop')}
             aria-label={t('agent.subagent.stop')}
             onClick={(e) => {
@@ -453,7 +473,7 @@ const StepCard: Component<{
               if (el.scrollHeight - el.scrollTop - el.clientHeight < 50)
                 thinkingFollowPaused = false;
             }}
-            class="text-[12px] leading-relaxed italic whitespace-pre-wrap break-words text-[rgba(var(--text-base-rgb),0.5)] px-2 py-1.5 max-h-[300px] overflow-y-auto"
+            class="text-[12px] leading-relaxed italic whitespace-pre-wrap break-words text-[rgba(var(--text-base-rgb),0.6)] px-2 py-1.5 max-h-[300px] overflow-y-auto"
           >
             {props.step.thinkingText}
           </div>
@@ -480,7 +500,7 @@ const StepCard: Component<{
             {/* File-change diff preview */}
             {props.step.type === 'tool_call' && props.step.toolCall?.fileChanges?.length && (
               <div class="mt-1.5">
-                <DiffView changes={props.step.toolCall.fileChanges} detailMode="side-panel" />
+                <DiffView changes={props.step.toolCall.fileChanges} detailMode="tab" />
               </div>
             )}
           </div>
@@ -494,12 +514,12 @@ const StepCard: Component<{
                 <For each={props.step.subagentSteps}>
                   {(inner) => (
                     <div class="flex items-center gap-1.5 min-w-0 px-2 py-0.5">
-                      <span class="shrink-0 text-[rgba(var(--text-base-rgb),0.25)] text-[10px]">
+                      <span class="shrink-0 text-[rgba(var(--text-base-rgb),0.35)] text-[10px]">
                         {inner.type === 'tool_call'
                           ? t('agent.step.toolCall')
                           : t('agent.step.content')}
                       </span>
-                      <span class="truncate text-[rgba(var(--text-base-rgb),0.5)]">
+                      <span class="truncate text-[rgba(var(--text-base-rgb),0.6)]">
                         {inner.toolName ?? inner.summary ?? ''}
                       </span>
                     </div>
@@ -508,7 +528,7 @@ const StepCard: Component<{
               </div>
             </Show>
             <Show when={props.step.subagentResult}>
-              <div class="whitespace-pre-wrap break-words text-[rgba(var(--text-base-rgb),0.55)] px-2 py-1.5 max-h-[240px] overflow-y-auto">
+              <div class="whitespace-pre-wrap break-words text-[rgba(var(--text-base-rgb),0.65)] px-2 py-1.5 max-h-[240px] overflow-y-auto">
                 {props.step.subagentResult}
               </div>
             </Show>
@@ -739,9 +759,13 @@ const AgentProcessBlock: Component<AgentProcessBlockProps> = (props) => {
   const timeline = createMemo(() => {
     const steps = props.agentSteps;
     if (!steps || steps.length === 0) return [] as AgentStep[];
+    // Exclude the last content step (the final reply, shown in the Markdown bubble
+    // below) — unless the host has no Markdown bubble and keeps narration inline
     const last = steps[steps.length - 1];
-    // Exclude the last content step (the final reply, shown in the Markdown bubble below)
-    return last.type === 'content' ? steps.slice(0, -1) : steps;
+    const kept = last.type === 'content' && !props.keepContentStep ? steps.slice(0, -1) : steps;
+    // Whitespace-only thinking steps render an expandable card with an empty body
+    // (user-reported: "expanded thinking shows nothing") — drop them entirely.
+    return kept.filter((s) => s.type !== 'thinking' || (s.thinkingText ?? '').trim().length > 0);
   });
   const stepIndex = createMemo(() => {
     const map = new Map<string, AgentStep>();
@@ -818,18 +842,18 @@ const AgentProcessBlock: Component<AgentProcessBlockProps> = (props) => {
         {/* Outer header */}
         <button
           type="button"
-          class="flex items-center w-full gap-2 px-3 py-2 cursor-pointer select-none bg-transparent border-none text-[rgba(var(--text-base-rgb),0.5)] text-xs transition-colors duration-200 hover:text-[rgba(var(--text-base-rgb),0.75)]"
+          class="flex items-center w-full gap-2 px-3 py-2 cursor-pointer select-none bg-transparent border-none text-[rgba(var(--text-base-rgb),0.6)] text-xs transition-colors duration-200 hover:text-[rgba(var(--text-base-rgb),0.75)]"
           onClick={toggleOuter}
           aria-expanded={isExpanded()}
         >
           <span class="font-medium flex-none">
             {props.isActive ? t('agent.status.working') : t('agent.status.worked')}
           </span>
-          <span class="font-mono text-[rgba(var(--text-base-rgb),0.3)] text-[11px] flex-none ml-0.5">
+          <span class="font-mono text-[rgba(var(--text-base-rgb),0.4)] text-[11px] flex-none ml-0.5">
             {props.startTime ? formatDuration(elapsedMs()) : ''}
           </span>
           <span
-            class="flex items-center justify-center ml-auto w-5 h-5 rounded-full bg-[rgba(var(--overlay-rgb),0.08)] text-[rgba(var(--text-base-rgb),0.4)] transition-colors duration-200"
+            class="flex items-center justify-center ml-auto w-5 h-5 rounded-full bg-[rgba(var(--overlay-rgb),0.08)] text-[rgba(var(--text-base-rgb),0.5)] transition-colors duration-200"
             aria-hidden="true"
           >
             <Icon
@@ -865,7 +889,7 @@ const AgentProcessBlock: Component<AgentProcessBlockProps> = (props) => {
                     <Show when={hiddenStepCount() > 0}>
                       <button
                         type="button"
-                        class="flex justify-center w-full cursor-pointer select-none bg-transparent border-none text-xs text-[rgba(var(--text-base-rgb),0.4)] transition-colors duration-200 hover:text-[rgba(var(--text-base-rgb),0.7)] py-1"
+                        class="flex justify-center w-full cursor-pointer select-none bg-transparent border-none text-xs text-[rgba(var(--text-base-rgb),0.5)] transition-colors duration-200 hover:text-[rgba(var(--text-base-rgb),0.7)] py-1"
                         onClick={() => setRevealCount((c) => c + STEP_WINDOW)}
                       >
                         {t('agent.step.showEarlier', { count: formatNumber(hiddenStepCount()) })}
@@ -900,11 +924,11 @@ const AgentProcessBlock: Component<AgentProcessBlockProps> = (props) => {
                         class="mb-2 border-l-2 pl-2.5"
                         style={{ 'border-left-color': 'rgba(var(--primary-rgb),0.55)' }}
                       >
-                        <div class="flex items-center text-[11px] font-medium mb-1 text-[rgba(var(--text-base-rgb),0.4)]">
+                        <div class="flex items-center text-[11px] font-medium mb-1 text-[rgba(var(--text-base-rgb),0.5)]">
                           <Icon name="brain" size={11} class="mr-1.5 opacity-60" />
                           {t('agent.step.thinking')}
                         </div>
-                        <div class="text-[12.5px] leading-relaxed italic whitespace-pre-wrap break-words text-[rgba(var(--text-base-rgb),0.55)] px-2.5 py-2 max-h-[360px] overflow-y-auto">
+                        <div class="text-[12.5px] leading-relaxed italic whitespace-pre-wrap break-words text-[rgba(var(--text-base-rgb),0.65)] px-2.5 py-2 max-h-[360px] overflow-y-auto">
                           {props.reasoning}
                         </div>
                       </div>
@@ -915,11 +939,11 @@ const AgentProcessBlock: Component<AgentProcessBlockProps> = (props) => {
                         class="mb-2 border-l-2 pl-2.5"
                         style={{ 'border-left-color': 'rgba(156,163,175,0.35)' }}
                       >
-                        <div class="flex items-center text-[11px] font-medium mb-1 text-[rgba(var(--text-base-rgb),0.4)]">
+                        <div class="flex items-center text-[11px] font-medium mb-1 text-[rgba(var(--text-base-rgb),0.5)]">
                           <Icon name="document" size={11} class="mr-1.5 opacity-60" />
                           {t('agent.step.interim')}
                         </div>
-                        <div class="text-[12.5px] leading-relaxed italic whitespace-pre-wrap break-words text-[rgba(var(--text-base-rgb),0.55)] px-2.5 py-2 max-h-[360px] overflow-y-auto">
+                        <div class="text-[12.5px] leading-relaxed italic whitespace-pre-wrap break-words text-[rgba(var(--text-base-rgb),0.65)] px-2.5 py-2 max-h-[360px] overflow-y-auto">
                           <Markdown content={props.interimContent!} />
                         </div>
                       </div>

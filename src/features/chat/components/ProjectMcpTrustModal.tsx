@@ -16,7 +16,7 @@ import { t } from '../../../core/i18n';
 /** One label + value row; values are security-relevant and shown in full with wrapping. */
 const DetailRow: Component<{ label: string; value: string }> = (props) => (
   <div class="flex flex-col gap-0.5 min-w-0">
-    <span class="text-[10px] uppercase tracking-[1px] font-semibold text-[rgba(var(--text-base-rgb),0.45)] shrink-0">
+    <span class="text-[10px] uppercase tracking-[1px] font-semibold text-[rgba(var(--text-base-rgb),0.55)] shrink-0">
       {props.label}
     </span>
     <span
@@ -84,7 +84,7 @@ const ProjectMcpTrustModal: Component = () => {
               <Icon name="x" size={18} class="stroke-[2.5]" />
             </button>
           </div>
-          <p class="m-0 text-xs" style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}>
+          <p class="m-0 text-xs" style={{ color: 'rgba(var(--text-base-rgb),0.65)' }}>
             {t('mcp.trust.description')}
           </p>
           <div class="flex flex-col gap-3">

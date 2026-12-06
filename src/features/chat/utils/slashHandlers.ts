@@ -1,5 +1,5 @@
 /**
- * Slash-command handlers (阶段4 第2项拆分切片：ChatPage <900 目标).
+ * Slash-command handlers (extracted from ChatPage for the sub-900-line target).
  *
  * Verbatim extraction of the two slash dispatch branches from ChatPage:
  * - prompt-type commands (/review, /explain, ...): the resolved promptBody goes to

@@ -98,7 +98,7 @@ const HarnessModelSelect: Component<HarnessModelSelectProps> = (props) => {
         <div
           class="px-3 py-2 text-[11px] font-bold uppercase tracking-widest sticky top-0"
           style={{
-            color: 'rgba(var(--text-base-rgb),0.35)',
+            color: 'rgba(var(--text-base-rgb),0.45)',
             background: 'rgba(var(--text-base-rgb),0.04)',
             'border-bottom': '1px solid var(--border-dim)',
           }}

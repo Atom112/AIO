@@ -1,10 +1,13 @@
-//! Built-in agent tool name constants (P3 魔法串：单一来源).
+//! Built-in agent tool name constants (P3 magic strings: single source).
 //!
-//! 工具名此前以字符串字面量散布 14 个模块（subagent 配置表 / permission 内建
-//! 规则 / mod 与 turn_runner 的分发与比较 / file_locks 与 diff 的写入分类 /
-//! mcp 审批分类 …）——改名任一工具要全仓追字符串。此表是唯一来源：改一处
-//! 即全仓生效。**MCP 服务器自定义工具名不在此列**（运行时来自服务器）；
-//! glob 模式（`"delete_*"`/`"*_file"`）是模式字面量，非工具名，不收编。
+//! Tool names previously lived as string literals scattered across 14 modules
+//! (the subagent profile table / permission built-in rules / dispatch and
+//! comparison in mod and turn_runner / write classification in file_locks and
+//! diff / mcp approval classification …) — renaming any tool meant chasing
+//! strings across the repo. This table is the single source: one change takes
+//! effect everywhere. **MCP server custom tool names are not here** (they come
+//! from the server at runtime); glob patterns (`"delete_*"`/`"*_file"`) are
+//! pattern literals, not tool names, and are not covered.
 
 /// Read a file's content from the project root.
 pub const READ_FILE: &str = "read_file";

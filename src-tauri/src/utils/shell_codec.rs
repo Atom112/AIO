@@ -20,7 +20,8 @@
 // ====== Console output decoding (harness round 3, hidden P0) =====
 //
 // cmd.exe on zh-CN Windows emits localized messages in GBK (code page 936); the
-// previous lossy-UTF-8 conversion rendered "拒绝访问。" as mojibake, which
+// previous lossy-UTF-8 conversion rendered "access denied." messages as
+// mojibake, which
 // silently KILLED every text-signature feature built on command output:
 // sandbox-expansion detection (is_sandbox_access_denied), not-found detection,
 // and env-class failure classification. Decode UTF-8-first (most modern tools

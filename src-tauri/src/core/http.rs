@@ -1,39 +1,48 @@
-//! 出站 HTTP 的公共约定（默认身份 / 客户端起手式）。
+//! Shared conventions for outbound HTTP (default identity / client
+//! bootstrap).
 //!
-//! **reqwest 默认不发送 `User-Agent`**（与 curl、浏览器不同）——这在本项目里已经
-//! 造成过真实故障，不是风格问题：
+//! **reqwest does not send a `User-Agent` by default** (unlike curl and
+//! browsers) — this has already caused a real outage in this project, so
+//! it is not a style matter:
 //!
-//! - 2026-10：本地模型市场下载 ModelScope 模型全部失败，报
-//!   `403 Forbidden`（`download DeepCoder-14B-Preview-Q4_K_M.gguf failed
-//!   (all sources tried): HTTP 403 Forbidden`），而同一台机器用浏览器从
-//!   modelscope.cn 网页下载完全正常。原因：`/models/<repo>/resolve/<rev>/<file>`
-//!   302 到对象存储 CDN `cdn-lfs-cn-1.modelscope.cn`，该 CDN 前置的 WAF
-//!   （响应带 `acw_tc` cookie）对**缺失 UA 的取流请求直接回 403**；ModelScope
-//!   自身的 JSON API（`/api/v1/...`）不校验 UA，所以市场搜索、文件列表都正常，
-//!   只有文件下载全灭。
-//! - 同理，GitHub REST API 与 HuggingFace Hub 的使用条款都要求可识别的 UA
-//!   （GitHub 对无 UA 请求直接 403）。
+//! - 2026-10: local-model market downloads from ModelScope failed across
+//!   the board with `403 Forbidden` (`download
+//!   DeepCoder-14B-Preview-Q4_K_M.gguf failed (all sources tried): HTTP 403
+//!   Forbidden`), while the same machine downloaded fine from modelscope.cn
+//!   in a browser. Cause: `/models/<repo>/resolve/<rev>/<file>` 302s to the
+//!   object-storage CDN `cdn-lfs-cn-1.modelscope.cn`, whose fronting WAF
+//!   (responses carry an `acw_tc` cookie) answers UA-less streaming
+//!   requests with a direct 403; ModelScope's own JSON API
+//!   (`/api/v1/...`) does not check the UA, so market search and file
+//!   listing kept working while every file download died.
+//! - Likewise, the GitHub REST API and HuggingFace Hub terms of use require
+//!   an identifiable UA (GitHub 403s UA-less requests outright).
 //!
-//! 因此：**任何面向第三方站点/对象存储/API 的出站客户端都必须带 UA**。新增
-//! 出站客户端请用 [`client_builder`] 起手（已带默认 UA），不要裸
-//! `reqwest::Client::new()`；确需自定义（例如 MCP Registry、Skill Market 想用
-//! 更细的产品标识）时，`.user_agent(...)` 也必须带上版本号。
+//! Hence: **every outbound client talking to third-party sites / object
+//! storage / APIs must carry a UA**. New outbound clients must start from
+//! [`client_builder`] (already carries the default UA), never bare
+//! `reqwest::Client::new()`; a custom identity (e.g. MCP Registry or Skill
+//! Market wanting a finer product tag) must still include the version in
+//! `.user_agent(...)`.
 //!
-//! 注意 UA 只在**跨主机重定向**中保留——reqwest 只剥离 `Authorization` /
-//! `Cookie` / `Proxy-Authorization`，所以 resolve → CDN 的两跳链路里 UA 会带到
-//! 真正取流的那一跳（这正是修复生效的原因）。
+//! Note the UA survives only **cross-host redirects** — reqwest strips only
+//! `Authorization` / `Cookie` / `Proxy-Authorization`, so along the resolve →
+//! CDN two-hop chain the UA reaches the hop that actually streams the file
+//! (which is exactly why the fix works).
 
-/// 出站请求的默认身份：`AIO-Desktop/<包版本>`。
+/// Default identity for outbound requests: `AIO-Desktop/<package version>`.
 ///
-/// 版本号随包版本自动更新，便于上游按版本排查异常流量；LLM 网关（如 OpenCode Go）
-/// 也会据此识别非通用 SDK 客户端。
+/// The version updates automatically with the package, letting upstreams
+/// trace anomalous traffic by version; LLM gateways (e.g. OpenCode Go) also
+/// use it to recognize a non-generic-SDK client.
 pub fn user_agent() -> String {
     format!("AIO-Desktop/{}", env!("CARGO_PKG_VERSION"))
 }
 
-/// 出站客户端的起手 builder（已带默认 [`user_agent`]）。
+/// Bootstrap builder for outbound clients (already carries the default
+/// [`user_agent`]).
 ///
-/// 调用方按需继续追加超时/代理/连接池参数后 `.build()`。
+/// Callers append timeouts/proxy/pool options as needed, then `.build()`.
 pub fn client_builder() -> reqwest::ClientBuilder {
     reqwest::Client::builder().user_agent(user_agent())
 }
@@ -42,7 +51,8 @@ pub fn client_builder() -> reqwest::ClientBuilder {
 mod tests {
     use super::*;
 
-    /// UA 必须自报产品名与版本（上游 WAF 只要求"有 UA"，但排查问题靠版本号）。
+    /// The UA must carry the product name and version (upstream WAFs only
+    /// require "a UA", but troubleshooting needs the version).
     #[test]
     fn user_agent_identifies_product_and_version() {
         let ua = user_agent();
@@ -54,11 +64,13 @@ mod tests {
         assert!(!ua.contains(' '), "UA must not contain spaces: {ua}");
     }
 
-    /// 回归护栏：`client_builder()` 起手的客户端必须真的把 UA 发出去。
+    /// Regression guard: a client bootstrapped from `client_builder()` must
+    /// actually send the UA.
     ///
-    /// 这是 2026-10 ModelScope 403 的直接回归测试——当时下载器用
-    /// `Client::builder()` 裸起，请求里没有 UA 头，被对象存储 CDN 挡下。
-    /// 用一个最小本地 HTTP 服务器抓取请求头，不依赖外网。
+    /// Direct regression test for the 2026-10 ModelScope 403 — the downloader
+    /// then used a bare `Client::builder()` with no UA header and was
+    /// blocked by the object-storage CDN. A minimal local HTTP server
+    /// captures request headers; no internet needed.
     #[test]
     fn client_builder_sends_user_agent_header() {
         use std::io::{Read, Write};

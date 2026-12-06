@@ -1,8 +1,9 @@
 //! One streaming round: request build -> POST -> SSE accumulation -> delta events.
 //!
-//! 阶段4 第1项（子目标 2/5）：`stream_one_round` 与其累积产物 `RoundResult` /
-//! `ToolCallAccum` 从 mod.rs 搬家至此（SSE 解析与轮次累积自成一体；mod.rs 只留
-//! 主循环编排）。字段 pub(crate) 化——主循环/subagents 直接读取。
+//! Stage-4 item 1 (sub-goal 2/5): `stream_one_round` and its accumulators
+//! `RoundResult` / `ToolCallAccum` moved here from mod.rs (SSE parsing and
+//! round accumulation as one unit; mod.rs keeps only main-loop orchestration).
+//! Fields are pub(crate) — the main loop and subagents read them directly.
 
 use crate::core::events as ev;
 use crate::core::models::{GeneratedImage, StreamPayload, ToolCallPayload, ToolSpec};
@@ -115,8 +116,10 @@ pub(crate) async fn stream_one_round(
     body_map.insert("model".into(), json!(model));
     body_map.insert("messages".into(), json!(messages));
     body_map.insert("stream".into(), json!(true));
-    // PROV-6: OpenAI 兼容流式 usage 只在 include_usage=true 时随末 chunk 下发
-    // （否则输入/输出 token 统计恒空）；Anthropic 走原生协议转换，不加此字段。
+    // PROV-6: OpenAI-compatible streaming usage is only delivered with the
+    // final chunk when include_usage=true (otherwise the input/output token
+    // counts stay empty); Anthropic goes through native protocol conversion
+    // and does not take this field.
     if !crate::plugins::provider::anthropic::is_anthropic_url(api_url.as_str()) {
         body_map.insert("stream_options".into(), json!({"include_usage": true}));
     }
@@ -288,7 +291,8 @@ pub(crate) async fn stream_one_round(
                                 suppress_events,
                             )
                         {
-                            // PROV-2：错误事件必须浮出——截断回复不再被当成功返回
+                            // PROV-2: error events must surface — a truncated
+                            // reply is no longer returned as success
                             return Err(ierr!(
                                 "Anthropic 流错误: {}",
                                 "Anthropic stream error: {}",
@@ -307,8 +311,10 @@ pub(crate) async fn stream_one_round(
                             mark_first_token(&mut ttft_ms);
                         }
                     } else if let Some(err) = crate::plugins::llm::chat_error_message(&val) {
-                        // PROV-2（OpenAI 兼容分支，与 btw.rs 对齐——此前双实现漂移）：
-                        // 200 + {"error":{...}} 的流式错误事件不再被静默吞掉
+                        // PROV-2 (OpenAI-compatible branch, aligned with btw.rs
+                        // — the two implementations had drifted): a streaming
+                        // error event in a 200 + {"error":{...}} response is
+                        // no longer swallowed silently
                         return Err(ierr!("LLM 流错误: {}", "LLM stream error: {}", err));
                     } else if let Some(content) = val["choices"][0]["delta"]["content"].as_str() {
                         content_buf.push_str(content);

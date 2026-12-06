@@ -35,17 +35,20 @@ function getLevel(val: number, levels: [number, number, number, number]): number
 }
 
 function levelColor(level: number): string {
+  // Alpha ladder: light-primary palettes blend into the page background at the
+  // old 0.15/0.30 low tiers (near-invisible cells); the wider spread keeps
+  // every level distinguishable for both saturated and pale primaries.
   switch (level) {
     case 0:
       return 'rgba(var(--overlay-rgb),0.09)';
     case 1:
-      return 'rgba(var(--primary-rgb), 0.15)';
-    case 2:
       return 'rgba(var(--primary-rgb), 0.30)';
+    case 2:
+      return 'rgba(var(--primary-rgb), 0.45)';
     case 3:
-      return 'rgba(var(--primary-rgb), 0.50)';
+      return 'rgba(var(--primary-rgb), 0.65)';
     case 4:
-      return 'rgba(var(--primary-rgb), 0.75)';
+      return 'rgba(var(--primary-rgb), 0.90)';
     default:
       return 'rgba(var(--overlay-rgb),0.09)';
   }
@@ -187,7 +190,7 @@ const UsageHeatmap: Component<Props> = (props) => {
                   class="text-[9px] font-bold absolute whitespace-nowrap"
                   style={{
                     left: `${left}px`,
-                    color: 'rgba(var(--text-base-rgb),0.5)',
+                    color: 'rgba(var(--text-base-rgb),0.6)',
                     'line-height': '14px',
                   }}
                 >
@@ -226,7 +229,7 @@ const UsageHeatmap: Component<Props> = (props) => {
               <span
                 class="w-3 h-3 flex items-center justify-center text-[8px] font-bold"
                 style={{
-                  color: i() % 2 === 0 ? 'rgba(var(--text-base-rgb),0.3)' : 'transparent',
+                  color: i() % 2 === 0 ? 'rgba(var(--text-base-rgb),0.4)' : 'transparent',
                   'line-height': '12px',
                 }}
               >
@@ -282,32 +285,27 @@ const UsageHeatmap: Component<Props> = (props) => {
         </span>
       </div>
 
-      {/* Tooltip - absolutely positioned, follows the hovered cell */}
+      {/* Tooltip - absolutely positioned, follows the hovered cell.
+          Reuses the global .app-tooltip look (TooltipHost palette); the
+          .heatmap-tooltip override re-anchors it inside this container. */}
       <Show when={tooltip()}>
         {(tip) => (
           <div
-            class="absolute z-50 pointer-events-none px-3 py-2 rounded-lg text-xs font-mono"
+            class="app-tooltip heatmap-tooltip"
             style={{
               left: `${tip().x}px`,
               top: `${tip().y}px`,
-              transform: 'translate(-50%, -100%)',
-              background: 'var(--popup-bg)',
-              border: '1px solid var(--border-dim)',
-              color: 'rgba(var(--text-base-rgb),0.85)',
-              'white-space': 'nowrap',
-              'box-shadow': '0 4px 16px rgba(0,0,0,0.4)',
+              'max-width': 'none',
             }}
           >
-            <div style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
+            <div style={{ color: 'color-mix(in srgb, var(--on-primary) 75%, transparent)' }}>
               {formatDateTime(`${tip().date}T00:00:00`, { dateStyle: 'medium' })}
             </div>
             <div>
-              <span style={{ color: 'rgba(var(--text-base-rgb),0.85)' }}>
-                {fmtTokens(tip().tokens)}
-              </span>{' '}
+              <span style={{ color: 'var(--on-primary)' }}>{fmtTokens(tip().tokens)}</span>{' '}
               {t('usage.tokens')}
             </div>
-            <div style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}>
+            <div style={{ color: 'color-mix(in srgb, var(--on-primary) 70%, transparent)' }}>
               {t('usage.requestCount', { count: formatNumber(tip().requests) })}
             </div>
           </div>

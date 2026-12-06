@@ -240,7 +240,7 @@ const HarnessMessageList: Component = () => {
       </Show>
       <Show when={empty()}>
         <div class="flex-1 flex items-center justify-center">
-          <div class="text-xs text-[rgba(var(--text-base-rgb),0.3)] text-center max-w-[420px] leading-5">
+          <div class="text-xs text-[rgba(var(--text-base-rgb),0.4)] text-center max-w-[420px] leading-5">
             {t('harness.chat.emptyHint')}
           </div>
         </div>

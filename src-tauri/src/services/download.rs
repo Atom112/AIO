@@ -1,5 +1,6 @@
-//! Shared resumable-download engine (阶段4 第4项: `commands/local_model_download` 与
-//! `commands/model_download` 的同构实现收敛为单一来源).
+//! Shared resumable-download engine (the isomorphic implementations of
+//! `commands/local_model_download` and `commands/model_download`
+//! consolidated into a single source).
 //!
 //! Both downloaders historically carried private copies of the same machinery:
 //! the per-id control table (pause/cancel flags), the control-registration guard,
@@ -101,7 +102,7 @@ pub(crate) enum DownloadInterrupt {
 ///
 /// `emit` receives `(event, payload)` — the caller wraps its window; taking a
 /// closure instead of `&Window` keeps the engine testable without a Tauri app
-/// (the 阶段5 kill-recovery integration tests below drive it with synthetic 206
+/// (the kill-recovery integration tests below drive it with synthetic 206
 /// responses).
 #[allow(clippy::too_many_arguments)] // one streamed-copy engine, parameterized by event/payload/cleanup
 pub(crate) async fn stream_to_checkpoint(
@@ -180,7 +181,8 @@ pub(crate) async fn stream_to_checkpoint(
     if interrupted.is_some() {
         return Ok(Some(DownloadInterrupt::Paused));
     }
-    // ENG-04: 终长核对——截断流不再被当完成 rename 成"永久完成"
+    // ENG-04: final-length check — a truncated stream is never renamed into
+    // a "permanent completion"
     if total > 0 && downloaded != total {
         return Err(ierr!(
             "下载不完整（{}/{} 字节），检查点已保留可续传",
@@ -200,7 +202,9 @@ pub(crate) async fn stream_to_checkpoint(
 mod tests {
     use super::*;
 
-    /// 阶段4 回归：控制表注册 + ENG-5 身份匹配注销——前任退出不得删掉继任的条目。
+    /// Regression: control-table registration + ENG-5 identity-matched
+    /// unregister — a predecessor's exit must not drop its successor's
+    /// entry.
     #[test]
     fn control_unregister_is_identity_matched() {
         let id = "test-model-x";
@@ -214,7 +218,8 @@ mod tests {
             .insert(id.to_string(), first.clone());
         {
             let _guard = UnregisterGuard::new(id, &first);
-            // 前任还在场时继任注册（覆盖表项，但 first 仍持有自己的 Arc）
+            // The successor registers while the predecessor is still around
+            // (overwriting the table entry, but first still holds its own Arc)
             let second = DownloadControl {
                 cancel: Arc::new(AtomicBool::new(false)),
                 pause: Arc::new(AtomicBool::new(false)),
@@ -223,19 +228,21 @@ mod tests {
                 .lock()
                 .unwrap()
                 .insert(id.to_string(), second.clone());
-            // 前任退出：ptr_eq 不匹配 → 继任条目必须保留
+            // Predecessor exits: ptr_eq mismatch → the successor's entry must
+            // stay
             drop(_guard);
             assert!(
                 download_controls().lock().unwrap().contains_key(id),
                 "前任退出不得移除继任的控制条目"
             );
-            // 继任的旗标可被设置（signal 命中继任）
+            // The successor's flag is settable (the signal hits the successor)
             assert!(signal_download(id, |c| c
                 .pause
                 .store(true, Ordering::Relaxed)));
             let second_flag = second.pause.load(Ordering::Relaxed);
             assert!(second_flag);
-            // 继任退出：此时表项指向继任 → 正常移除
+            // Successor exits: the entry now points at the successor →
+            // normal removal
             let _guard2 = UnregisterGuard::new(id, &second);
         }
         assert!(!download_controls().lock().unwrap().contains_key(id));
@@ -247,25 +254,33 @@ mod tests {
 
 #[cfg(test)]
 mod kill_recovery_tests {
-    //! 下载中途 kill 恢复（报告阶段5第3项）。
+    //! Kill-during-download recovery.
     //!
-    //! 用 `http::Response` 合成 206/200 响应（`reqwest::Response: From<http::Response>`，
-    //! http 已在依赖树内）直接驱动共享下载引擎，无需真实 HTTP 服务器。覆盖：
-    //! - A. 进程 kill 后重试：`.part` 检查点续传 → 追加 → 终长核对 → 原子 rename → 完整文件
-    //! - B. 服务器中途断流（Content-Length 虚高）：报"不完整"且检查点保留已收字节
-    //! - C. 取消：`.part` 与 `.etag` sidecar 一并清理
-    //! - D. 暂停：检查点保留（前缀+已收字节），下次继续
-    //! - E. 全新下载（Range 被忽略/无检查点）：truncate 分支，陈旧检查点被整体覆盖
+    //! Synthetic 206/200 responses built from `http::Response`
+    //! (`reqwest::Response: From<http::Response>`, http is already in the
+    //! dependency tree) drive the shared download engine directly, without a
+    //! real HTTP server. Covers:
+    //! - A. retry after a process kill: `.part` checkpoint resume → append →
+    //!   final-length check → atomic rename → complete file
+    //! - B. server dropping the stream mid-way (inflated Content-Length):
+    //!   reports "incomplete" and keeps the received bytes in the checkpoint
+    //! - C. cancel: `.part` and `.etag` sidecar are cleaned up together
+    //! - D. pause: the checkpoint is kept (prefix + received bytes) and
+    //!   continues next time
+    //! - E. fresh download (Range ignored / no checkpoint): the truncate
+    //!   branch, a stale checkpoint is wholly overwritten
 
     use super::*;
     use std::path::PathBuf;
 
-    /// Kill 发生时已落盘的字节（GGUF 魔数开头，贴近真实产物）。
+    /// Bytes already on disk when the kill happened (GGUF magic prefix,
+    /// close to a real artifact).
     const PREFIX: &[u8] = b"GGUF\x03\x00\x00\x00\x12\x34\x56\x78\x9a\xbc";
-    /// 续传响应携带的剩余字节。
+    /// Remaining bytes carried by the resume response.
     const SUFFIX: &[u8] = b"0123456789abcdefghijklmnopqrstuv";
 
-    /// 合成 (status, headers, body) 响应供引擎流式消费。
+    /// Synthesizes a (status, headers, body) response for the engine to
+    /// consume as a stream.
     fn synth_response(status: u16, headers: &[(&str, &str)], body: Vec<u8>) -> reqwest::Response {
         let mut builder = http::Response::builder().status(status);
         for (k, v) in headers {
@@ -300,7 +315,8 @@ mod kill_recovery_tests {
         fn dest(&self) -> PathBuf {
             self.root.join("model.gguf")
         }
-        /// 模拟下完 PREFIX 字节后被 kill：检查点 + ETag sidecar 留在磁盘。
+        /// Simulates being killed after PREFIX bytes were written: checkpoint
+        /// + ETag sidecar left on disk.
         fn killed_state(&self) {
             std::fs::write(self.part(), PREFIX).unwrap();
             std::fs::write(self.etag(), "\"etag-v1\"").unwrap();
@@ -317,7 +333,8 @@ mod kill_recovery_tests {
         |_: &str, _: Value| {}
     }
 
-    /// A. 主恢复路径：kill 后重试拿到 206 → 追加 → rename 出完整文件，sidecar 清理。
+    /// A. Main recovery path: retry after a kill gets a 206 → append → rename
+    /// yields the complete file, sidecar cleaned up.
     #[tokio::test]
     async fn kill_then_resume_appends_and_renames_complete_file() {
         let dir = KillDir::new();
@@ -358,18 +375,22 @@ mod kill_recovery_tests {
             matches!(out, Ok(None)),
             "完整续传应以 Ok(None) 完成: {out:?}"
         );
-        // 终文件 = 前缀 + 续传字节（kill 的字节一分不丢）
+        // Final file = prefix + resumed bytes (not one byte of the killed
+        // download lost)
         let content = std::fs::read(dir.dest()).unwrap();
         assert_eq!(content, [PREFIX, SUFFIX].concat());
-        // .part 与 .etag 均已清理
+        // Both .part and .etag are cleaned up
         assert!(!dir.part().exists());
         assert!(!dir.etag().exists());
     }
 
-    /// B. 服务器中途断流：声明 32 字节只送到 10 字节——终长核对报"不完整"，
-    /// 检查点保留前缀+已收字节（下次 Range 从这里续传），绝不 rename 半截文件。
-    /// 真实断流是"头已声明、body 未送完"：用 wrap_stream（size_hint 未知）构造，
-    /// 使 content_length 走 Content-Length 头而非完整 body 的精确长度。
+    /// B. Server drops the stream mid-way: declares 32 bytes but delivers
+    /// only 10 — the final-length check reports "incomplete" and keeps the
+    /// checkpoint holding prefix + received bytes (the next Range resumes
+    /// from there); a half-file is never renamed. A real drop is "headers
+    /// sent, body truncated": built with wrap_stream (unknown size_hint) so
+    /// content_length comes from the Content-Length header rather than the
+    /// exact length of the complete body.
     #[tokio::test]
     async fn server_kill_midstream_keeps_resumable_checkpoint() {
         let dir = KillDir::new();
@@ -410,14 +431,15 @@ mod kill_recovery_tests {
         .await;
         let err = out.expect_err("截断流必须报错");
         assert!(err.contains("下载不完整"), "终长核对必须报不完整: {err}");
-        // 检查点 = 前缀 + 已收到的 10 字节
+        // Checkpoint = prefix + the 10 received bytes
         let part = std::fs::read(dir.part()).unwrap();
         assert_eq!(part, [PREFIX, truncated].concat());
         assert!(dir.etag().exists(), "ETag sidecar 保留供下次 If-Range");
         assert!(!dir.dest().exists(), "不得 rename 半截文件");
     }
 
-    /// C. 取消：`.part` 检查点与 `.etag` sidecar 一并清理。
+    /// C. Cancel: the `.part` checkpoint and `.etag` sidecar are cleaned up
+    /// together.
     #[tokio::test]
     async fn cancel_midstream_removes_checkpoint_and_sidecar() {
         let dir = KillDir::new();
@@ -448,7 +470,8 @@ mod kill_recovery_tests {
         assert!(!dir.dest().exists());
     }
 
-    /// D. 暂停：检查点保留前缀+本次已收字节，sidecar 保留——下次 Range 续传。
+    /// D. Pause: the checkpoint keeps prefix + bytes received this round and
+    /// the sidecar stays — the next Range resumes from there.
     #[tokio::test]
     async fn pause_midstream_preserves_checkpoint_for_next_resume() {
         let dir = KillDir::new();
@@ -480,12 +503,15 @@ mod kill_recovery_tests {
         assert!(!dir.dest().exists());
     }
 
-    /// E. 全新下载（服务器忽略 Range 回 200 / 无检查点）：truncate 分支——
-    /// 磁盘上的陈旧检查点被整体覆盖，终文件只含新响应的字节。
+    /// E. Fresh download (server ignores Range and answers 200 / no
+    /// checkpoint): the truncate branch — a stale checkpoint on disk is
+    /// wholly overwritten and the final file contains only the new
+    /// response's bytes.
     #[tokio::test]
     async fn fresh_download_truncates_stale_checkpoint() {
         let dir = KillDir::new();
-        // 上一次中断留下的陈旧检查点（若无 truncate 会与新响应拼接成损坏文件）
+        // Stale checkpoint left by a previous interruption (without truncate
+        // it would splice with the new response into a corrupted file)
         std::fs::write(dir.part(), b"stale-bytes-from-previous-attempt").unwrap();
         let resp = synth_response(
             200,

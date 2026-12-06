@@ -208,9 +208,11 @@ pub async fn extract_and_store(
                             }
                         }
                     }
-                    // MEM-05: get_fact 失败（幽灵向量——clear 残留等）视为"无重复"，
-                    // 落到下方正常插入；此前"读取失败"被当作"已判重"，与旧幽灵
-                    // 相似的新事实被静默丢弃
+                    // MEM-05: a failed get_fact (ghost vector — clear residue,
+                    // etc.) counts as "no duplicate" and falls through to the
+                    // normal insert below; "read failed" was previously
+                    // treated as "already judged duplicate", silently dropping
+                    // new facts similar to old ghosts
                 }
             }
         }

@@ -1,5 +1,5 @@
 /**
- * Chat send primitive (阶段4 第2项拆分切片：useChatSend 路径).
+ * Chat send primitive (extracted into the useChatSend hook).
  *
  * `startAgentTurn` centralizes the run_agent_turn payload assembly that every
  * send path repeats (credentials + ids + mode + project + web-search + locale +

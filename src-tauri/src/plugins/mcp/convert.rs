@@ -90,7 +90,7 @@ pub fn parse_prompts(prompts: Vec<Value>) -> Vec<McpPrompt> {
         .collect()
 }
 
-/// `initialize` result payload → McpServerInfo (阶段4: stdio/http previously
+/// `initialize` result payload → McpServerInfo (stage 4: stdio/http previously
 /// carried two diverging copies of this parsing — name/version/capabilities).
 ///
 /// `result` is the UNWRAPPED initialize result object (the caller is responsible
@@ -130,7 +130,8 @@ mod tests {
         let specs = tools_to_specs(vec![
             json!({"name": "read", "description": "读文件", "inputSchema": {"type": "object"}}),
             json!({"description": "缺少 name，应跳过"}),
-            // MCP-11: description 是可选字段——无 description 的合法工具不再被丢弃
+            // MCP-11: description is an optional field — a valid tool without
+            // one is no longer dropped
             json!({"name": "write"}),
         ]);
         assert_eq!(specs.len(), 2);
@@ -141,8 +142,9 @@ mod tests {
         assert_eq!(specs[1].function.description, "");
     }
 
-    /// 阶段4 回归：共享 initialize 解析——缺字段的降级行为（unknown/None）
-    /// 与 capabilities 反序列化保持一致。
+    /// Stage-4 regression: shared initialize parsing — the missing-field
+    /// degradation (unknown/None) and capabilities deserialization stay
+    /// consistent.
     #[test]
     fn parse_server_info_degrades_missing_fields() {
         let full = json!({
@@ -154,7 +156,7 @@ mod tests {
         assert_eq!(info.version.as_deref(), Some("1.2.3"));
         assert!(info.capabilities.is_some());
 
-        // 完全缺失 → 降级
+        // Everything missing → degrade
         let empty = parse_server_info(&json!({}));
         assert_eq!(empty.name, "unknown");
         assert!(empty.version.is_none());

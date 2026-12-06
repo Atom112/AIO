@@ -513,50 +513,51 @@ const ChatTabs: Component = () => {
             </Show>
           )}
         </For>
-      </div>
-
-      {/* Subagent tabs: independent peer tabs — one per opened subagent view,
-          not tied to the current topic. They live until closed by the user or
-          pruned when their topic/subagent data disappears. Labels re-derive
-          live, so renames apply. Clicking switches to the tab's own topic. */}
-      <For each={subagentViewTabs()}>
-        {(tab) => (
-          <Show when={subagentTabInfo(tab)}>
-            {(info) => (
-              <div
-                class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] min-w-[120px] max-w-[220px] pl-3 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
-                  isSubagentTabActive(tab)
-                    ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
-                    : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
-                }`}
-                title={info().project ? `${info().project} · ${info().label}` : info().label}
-                onClick={() => {
-                  void openSubagentTab(tab);
-                }}
-              >
-                <span class="truncate flex-1">{info().label}</span>
-                <button
-                  type="button"
-                  class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
+        {/* Subagent tabs: independent peer tabs — one per opened subagent view,
+            not tied to the current topic. They live until closed by the user or
+            pruned when their topic/subagent data disappears. Labels re-derive
+            live, so renames apply. Clicking switches to the tab's own topic.
+            Inside the scroller: identical gap-1 spacing to topic tabs (outside
+            it the root gap + scroller pr-2 double-spaced them). */}
+        <For each={subagentViewTabs()}>
+          {(tab) => (
+            <Show when={subagentTabInfo(tab)}>
+              {(info) => (
+                <div
+                  class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] min-w-[120px] max-w-[220px] pl-3 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
                     isSubagentTabActive(tab)
-                      ? 'opacity-70 hover:opacity-100'
-                      : 'opacity-0 group-hover:opacity-100'
+                      ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
+                      : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
                   }`}
-                  title={t('common.close')}
-                  aria-label={t('common.close')}
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    closeSubagentViewTab(tab);
+                  title={info().project ? `${info().project} · ${info().label}` : info().label}
+                  onClick={() => {
+                    void openSubagentTab(tab);
                   }}
                 >
-                  <Icon name="x" size={11} />
-                </button>
-              </div>
-            )}
-          </Show>
-        )}
-      </For>
+                  <span class="truncate flex-1">{info().label}</span>
+                  <button
+                    type="button"
+                    class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.45)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
+                      isSubagentTabActive(tab)
+                        ? 'opacity-70 hover:opacity-100'
+                        : 'opacity-0 group-hover:opacity-100'
+                    }`}
+                    title={t('common.close')}
+                    aria-label={t('common.close')}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      closeSubagentViewTab(tab);
+                    }}
+                  >
+                    <Icon name="x" size={11} />
+                  </button>
+                </div>
+              )}
+            </Show>
+          )}
+        </For>
+      </div>
 
       {/* Settings tab: opened from the sidebar; closable like a conversation tab. */}
       <Show when={settingsTabOpen()}>

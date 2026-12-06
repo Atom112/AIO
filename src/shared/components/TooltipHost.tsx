@@ -8,7 +8,9 @@
  * site untouched, avoids layout wrappers, and also covers dynamically injected
  * markup. The native tooltip is suppressed by detaching `title` on hover and
  * restoring it on leave, so the attribute stays available for accessibility
- * while the element is not being previewed.
+ * while the element is not being previewed. The trigger's titled ancestors are
+ * detached too (native tooltips fall back to them), and a MutationObserver
+ * strips reactive re-applications while the hover is active.
  *
  * Colors come from `--primary-rgb` / `--on-primary`, which the palette store
  * rewrites per scheme, so the tooltip always matches the selected color theme.
@@ -27,23 +29,28 @@ const TooltipHost: Component = () => {
   const [content, setContent] = createSignal<string | null>(null);
 
   let trigger: HTMLElement | null = null;
-  let savedTitle: string | null = null;
+  /** Titles detached while previewing: the trigger plus every titled ancestor. */
+  let suppressed: { el: HTMLElement; title: string }[] = [];
+  /** Watches reactive re-renders that would restore a `title` mid-hover. */
+  let titleObserver: MutationObserver | null = null;
   let showTimer = 0;
   let tipEl: HTMLDivElement | undefined;
 
-  /** Put the detached `title` back once the element is no longer previewed. */
-  const restoreTitle = () => {
-    if (trigger && savedTitle !== null && !trigger.hasAttribute('title')) {
-      trigger.setAttribute('title', savedTitle);
+  /** Put the detached `title`s back once the elements are no longer previewed. */
+  const restoreTitles = () => {
+    titleObserver?.disconnect();
+    titleObserver = null;
+    for (const { el, title } of suppressed) {
+      if (!el.hasAttribute('title')) el.setAttribute('title', title);
     }
+    suppressed = [];
     trigger = null;
-    savedTitle = null;
   };
 
   const hide = () => {
     window.clearTimeout(showTimer);
     showTimer = 0;
-    restoreTitle();
+    restoreTitles();
     setContent(null);
   };
 
@@ -55,9 +62,36 @@ const TooltipHost: Component = () => {
     const text = el.getAttribute('title');
     if (!text || !text.trim()) return;
     trigger = el;
-    savedTitle = text;
-    // Remove immediately: the native tooltip must never paint alongside ours.
-    el.removeAttribute('title');
+    // Native tooltips resolve from the nearest ancestor that still has a title:
+    // detaching only the trigger's title exposes the parent tab's title and the
+    // browser paints that native bubble underneath ours. Detach every titled
+    // ancestor for the duration of the hover.
+    for (let node: HTMLElement | null = el; node; node = node.parentElement) {
+      const title = node.getAttribute('title');
+      if (title !== null) {
+        suppressed.push({ el: node, title });
+        node.removeAttribute('title');
+      }
+    }
+    // Solid re-applies reactive title attributes (tab labels stream/rename while
+    // hovered), which would hand the browser a title again; keep the previewed
+    // subtree title-free and remember the latest text for restoration.
+    titleObserver = new MutationObserver((records) => {
+      for (const record of records) {
+        if (record.attributeName !== 'title') continue;
+        const node = record.target as HTMLElement;
+        const entry = suppressed.find((item) => item.el === node);
+        if (!entry) continue;
+        const title = node.getAttribute('title');
+        if (title !== null) {
+          entry.title = title;
+          node.removeAttribute('title');
+        }
+      }
+    });
+    for (const { el: node } of suppressed) {
+      titleObserver.observe(node, { attributes: true, attributeFilter: ['title'] });
+    }
     showTimer = window.setTimeout(() => {
       showTimer = 0;
       if (trigger === el) setContent(text);

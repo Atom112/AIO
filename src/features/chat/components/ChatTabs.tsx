@@ -58,7 +58,12 @@ import {
 // subagent tab never records (and thus never opens) its topic as a topic tab.
 let topicRecordSuppressDepth = 0;
 
-const ChatTabs: Component = () => {
+interface ChatTabsProps {
+  /** Enter the new-topic (welcome) view; used when the last conversation tab closes. */
+  onStartNewTopic: () => void;
+}
+
+const ChatTabs: Component<ChatTabsProps> = (props) => {
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -232,7 +237,9 @@ const ChatTabs: Component = () => {
     const remaining = recentTopicTabs();
     const next = remaining[index] ?? remaining[index - 1];
     if (next) void openTopicTab(next);
-    else navigate('/chat');
+    // No tab left: the conversation no longer has a tab to represent it, so
+    // fall into the new-topic (welcome) view instead of leaving tab-less content.
+    else props.onStartNewTopic();
   };
 
   const onTabDragStart = (e: DragEvent, index: number) => {
@@ -514,24 +521,22 @@ const ChatTabs: Component = () => {
                     <span class="absolute right-0 top-1 bottom-1 w-[2px] rounded bg-pri" />
                   </Show>
                   <span class="truncate flex-1">{info().title}</span>
-                  {/* Always keep one conversation tab: closing the only one would
-                      leave the page content without a tab to represent it. */}
-                  <Show when={recentTopicTabs().length > 1}>
-                    <button
-                      type="button"
-                      class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
-                        isTopicActive(tab)
-                          ? 'opacity-70 hover:opacity-100'
-                          : 'opacity-0 group-hover:opacity-100'
-                      }`}
-                      title={t('common.close')}
-                      aria-label={t('common.close')}
-                      onMouseDown={(e) => e.stopPropagation()}
-                      onClick={(e) => closeTopicTab(e, tab, index())}
-                    >
-                      <Icon name="x" size={11} />
-                    </button>
-                  </Show>
+                  {/* Every conversation tab is closable, including the last one:
+                      closing it falls through to the new-topic (welcome) view. */}
+                  <button
+                    type="button"
+                    class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
+                      isTopicActive(tab)
+                        ? 'opacity-70 hover:opacity-100'
+                        : 'opacity-0 group-hover:opacity-100'
+                    }`}
+                    title={t('common.close')}
+                    aria-label={t('common.close')}
+                    onMouseDown={(e) => e.stopPropagation()}
+                    onClick={(e) => closeTopicTab(e, tab, index())}
+                  >
+                    <Icon name="x" size={11} />
+                  </button>
                 </div>
               )}
             </Show>

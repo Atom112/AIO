@@ -1037,7 +1037,13 @@ const ChatPage: Component = () => {
       >
         {/* Tab strip: left-aligned, draggable empty space, room for the window controls */}
         <div class="flex items-end h-10 shrink-0 pl-0.5 pr-[108px] pt-1.5 [app-region:drag] select-none">
-          <ChatTabs />
+          <ChatTabs
+            onStartNewTopic={() => {
+              setSettingsTabActive(false);
+              setActiveProviderSettingsTabId(null);
+              startNewTopicDraft();
+            }}
+          />
           <div class="flex-1 h-full min-w-[24px] [app-region:drag]" />
         </div>
 

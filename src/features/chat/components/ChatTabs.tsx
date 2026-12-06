@@ -65,8 +65,8 @@ import {
 let topicRecordSuppressDepth = 0;
 
 interface ChatTabsProps {
-  /** Enter the new-topic (welcome) view; used when the last conversation tab closes. */
-  onStartNewTopic: () => void;
+  /** Enter the context-free welcome view when the last tab (conversation or settings) closes. */
+  onAllTabsClosed: () => void;
 }
 
 const ChatTabs: Component<ChatTabsProps> = (props) => {
@@ -258,20 +258,22 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     const remaining = recentTopicTabs();
     const last = remaining[remaining.length - 1];
     if (last) void openTopicTab(last);
-    else navigate('/chat');
+    else props.onAllTabsClosed();
   };
 
   const closeTopicTab = (e: MouseEvent, tab: RecentTopicTab, index: number) => {
     e.stopPropagation();
     const wasActive = isTopicActive(tab);
     removeRecentTopicTab(tab.assistantId, tab.topicId);
-    if (!wasActive) return;
     const remaining = recentTopicTabs();
+    // The last conversation tab is gone even if another tab (diff/settings) is
+    // currently visible: drop the topic/project context now, so closing that
+    // other tab lands on the context-free welcome view instead of resurrecting
+    // an untabbed conversation.
+    if (remaining.length === 0) props.onAllTabsClosed();
+    if (!wasActive) return;
     const next = remaining[index] ?? remaining[index - 1];
     if (next) void openTopicTab(next);
-    // No tab left: the conversation no longer has a tab to represent it, so
-    // fall into the new-topic (welcome) view instead of leaving tab-less content.
-    else props.onStartNewTopic();
   };
 
   const onTabDragStart = (e: DragEvent, index: number) => {
@@ -313,7 +315,7 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     if (!wasActive) return;
     const last = recentTopicTabs()[recentTopicTabs().length - 1];
     if (last) void openTopicTab(last);
-    else navigate('/chat');
+    else props.onAllTabsClosed();
   };
 
   /** Live tool name for the CLI-tool settings tab label. */
@@ -330,7 +332,7 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     if (!wasActive) return;
     const last = recentTopicTabs()[recentTopicTabs().length - 1];
     if (last) void openTopicTab(last);
-    else navigate('/chat');
+    else props.onAllTabsClosed();
   };
 
   /** Live provider name for a provider-settings tab label. */
@@ -359,7 +361,7 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     }
     const last = recentTopicTabs()[recentTopicTabs().length - 1];
     if (last) void openTopicTab(last);
-    else navigate('/chat');
+    else props.onAllTabsClosed();
   };
 
   // ---- Sliding active-tab indicator ----

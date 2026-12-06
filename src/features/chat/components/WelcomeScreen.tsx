@@ -1,9 +1,11 @@
-import { Component, For } from 'solid-js';
+import { Component, For, Show } from 'solid-js';
 import Icon, { type IconName } from '../../../shared/components/Icon';
 import { t, type TranslationKey } from '../../../core/i18n';
 
 interface WelcomeScreenProps {
-  onSuggestionClick: (text: string) => void;
+  onSuggestionClick?: (text: string) => void;
+  /** Show the four starter cards; off for the context-free home view. */
+  showSuggestions?: boolean;
 }
 
 interface Suggestion {
@@ -65,39 +67,41 @@ const WelcomeScreen: Component<WelcomeScreenProps> = (props) => {
       </div>
 
       {/* Suggestion cards */}
-      <div class="grid grid-cols-2 gap-3 w-full max-w-[420px] px-4">
-        <For each={suggestions}>
-          {(item, index) => (
-            <button
-              class="animate-welcome-card-in flex items-center gap-2.5 px-4 py-3 rounded-xl cursor-pointer border-none text-left transition-all duration-200"
-              style={{
-                'animation-delay': `${0.15 + index() * 0.08}s`,
-                background: 'rgba(var(--text-base-rgb),0.03)',
-                border: '1px solid var(--border-dim)',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.background = 'rgba(var(--text-base-rgb),0.06)';
-                e.currentTarget.style.borderColor = 'rgba(var(--primary-rgb),0.25)';
-                e.currentTarget.style.transform = 'translateY(-1px)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.background = 'rgba(var(--text-base-rgb),0.03)';
-                e.currentTarget.style.borderColor = 'var(--border-dim)';
-                e.currentTarget.style.transform = 'translateY(0)';
-              }}
-              onClick={() => props.onSuggestionClick(t(item.promptKey))}
-            >
-              <Icon name={item.icon} size={14} />
-              <span
-                class="text-[13px] font-medium whitespace-nowrap overflow-hidden text-ellipsis"
-                style={{ color: 'rgba(var(--text-base-rgb),0.75)' }}
+      <Show when={props.showSuggestions !== false}>
+        <div class="grid grid-cols-2 gap-3 w-full max-w-[420px] px-4">
+          <For each={suggestions}>
+            {(item, index) => (
+              <button
+                class="animate-welcome-card-in flex items-center gap-2.5 px-4 py-3 rounded-xl cursor-pointer border-none text-left transition-all duration-200"
+                style={{
+                  'animation-delay': `${0.15 + index() * 0.08}s`,
+                  background: 'rgba(var(--text-base-rgb),0.03)',
+                  border: '1px solid var(--border-dim)',
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.background = 'rgba(var(--text-base-rgb),0.06)';
+                  e.currentTarget.style.borderColor = 'rgba(var(--primary-rgb),0.25)';
+                  e.currentTarget.style.transform = 'translateY(-1px)';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.background = 'rgba(var(--text-base-rgb),0.03)';
+                  e.currentTarget.style.borderColor = 'var(--border-dim)';
+                  e.currentTarget.style.transform = 'translateY(0)';
+                }}
+                onClick={() => props.onSuggestionClick?.(t(item.promptKey))}
               >
-                {t(item.textKey)}
-              </span>
-            </button>
-          )}
-        </For>
-      </div>
+                <Icon name={item.icon} size={14} />
+                <span
+                  class="text-[13px] font-medium whitespace-nowrap overflow-hidden text-ellipsis"
+                  style={{ color: 'rgba(var(--text-base-rgb),0.75)' }}
+                >
+                  {t(item.textKey)}
+                </span>
+              </button>
+            )}
+          </For>
+        </div>
+      </Show>
     </div>
   );
 };

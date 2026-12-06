@@ -52,6 +52,7 @@ import {
   setCurrentAssistantId,
   currentTopicId,
   setCurrentTopicId,
+  setCurrentProjectId,
   saveSingleAssistantToBackend,
   saveTopicCoreToBackend,
   Assistant,
@@ -78,6 +79,7 @@ import {
   getLastAgentProjectId,
   initMcpServers,
   activeSubagentView,
+  setActiveSubagentView,
   // CHAT-12: stream signals now live in core/store/stream.ts (module-level singletons)
   isThinking,
   setIsThinking,
@@ -120,6 +122,7 @@ import ProjectSettingsPanel from './components/ProjectSettingsPanel';
 import HarnessToolConfigPage from '../settings/components/HarnessToolConfigPage';
 import ProjectMcpTrustModal from './components/ProjectMcpTrustModal';
 import ChatInterface from './components/ChatInterface';
+import WelcomeScreen from './components/WelcomeScreen';
 import ChatTabs from './components/ChatTabs';
 import SubagentConversationView from './components/SubagentConversationView';
 import DiffTabView from './components/DiffTabView';
@@ -186,6 +189,12 @@ const ChatPage: Component = () => {
   // core/store/stream.ts — the global stream listeners drive them app-wide.
   const [isProcessing, setIsProcessing] = createSignal(false); // whether a file is being processed (drives the file-parsing loading state)
   const [isDragging, setIsDragging] = createSignal(false); // whether files are being dragged over the window (drives drag-state styling)
+  /** Context-free welcome view shown after the last tab closes: no project, topic, input or starter cards. */
+  const [homeView, setHomeView] = createSignal(false);
+  // Any concrete selection (topic/project/new draft) leaves the context-free home view.
+  createEffect(() => {
+    if (currentAssistantId() || currentTopicId()) setHomeView(false);
+  });
   const [editingTopicId, setEditingTopicId] = createSignal<string | null>(null); // ID of the topic whose name is being edited; null when not editing
   // New-topic view is a local draft: it is not in datas (and therefore not in the
   // sidebar) until the first message is sent.
@@ -297,10 +306,31 @@ const ChatPage: Component = () => {
     return asst?.topics.find((t: Topic) => t.id === tab.topicId) ?? null;
   };
 
+  /**
+   * Enter the context-free welcome view (all tabs closed): no project/topic
+   * selection, no composer and no starter cards. Any later selection leaves it.
+   */
+  const enterHome = () => {
+    setDraftTopic(null);
+    draftAssistantId = null;
+    setInputMessage('');
+    setPendingFiles([]);
+    setActiveSubagentView(null);
+    setCurrentProjectId(null);
+    setCurrentAssistantId(null);
+    setCurrentTopicId(null);
+    setHomeView(true);
+  };
+
   /** Enter the welcome/new-topic view without persisting an empty topic. */
   const startNewTopicDraft = () => {
-    const asstId = currentAssistantId();
-    if (!asstId) return;
+    let asstId = currentAssistantId();
+    // From the context-free home view, a new topic explicitly starts a plain-chat topic.
+    if (!asstId) {
+      asstId = DEFAULT_ASST_ID;
+      setCurrentProjectId(null);
+      setCurrentAssistantId(asstId);
+    }
     const draft = createTopic();
     draftAssistantId = asstId;
     setDraftTopic(draft);
@@ -986,10 +1016,10 @@ const ChatPage: Component = () => {
         {/* Tab strip: left-aligned, draggable empty space, room for the window controls */}
         <div class="flex items-end h-10 shrink-0 pl-0.5 pr-[108px] pt-1.5 [app-region:drag] select-none">
           <ChatTabs
-            onStartNewTopic={() => {
+            onAllTabsClosed={() => {
               setSettingsTabActive(false);
               setActiveProviderSettingsTabId(null);
-              startNewTopicDraft();
+              enterHome();
             }}
           />
           <div class="flex-1 h-full min-w-[24px] [app-region:drag]" />
@@ -1025,66 +1055,77 @@ const ChatPage: Component = () => {
                         <Show
                           when={activeDiffTab()}
                           fallback={
-                            <>
-                              {/* Subagent standalone conversation view: replaces the whole chat column (incl. status bar and input); the back button top-left returns to the main conversation. Rendered only while the active tab's topic is the current topic (sidebar navigation elsewhere falls back to the main view; the tab itself stays open). */}
-                              <Show
-                                when={
-                                  !activeSubagentView() ||
-                                  activeSubagentView()!.topicId !== currentTopicId()
-                                }
-                                fallback={
-                                  <SubagentConversationView topic={activeSubagentTopic()} />
-                                }
-                              >
-                                <ChatInterface
-                                  activeTopic={activeTopic()}
-                                  isDraft={draftTopic()?.id === currentTopicId()}
-                                  isThinking={isThinking()}
-                                  isProcessing={isProcessing()}
-                                  isDragging={isDragging()}
-                                  typingIndex={typingIndex()}
-                                  inputMessage={inputMessage()}
-                                  setInputMessage={setInputMessage}
-                                  pendingFiles={pendingFiles()}
-                                  setPendingFiles={setPendingFiles}
-                                  handleSendMessage={handleSendMessage}
-                                  handleStopGeneration={handleStopGeneration}
-                                  handleFileUpload={handleFileUpload}
-                                  pendingApprovals={pendingApprovals()}
-                                  checkpointAvailable={!!activeCheckpoint()}
-                                  onResumeCheckpoint={() => void handleResumeTurn()}
-                                  onResolveApproval={(id) =>
-                                    setPendingApprovals((prev) =>
-                                      prev.filter((a) => a.approvalId !== id),
-                                    )
-                                  }
-                                  pendingQuestions={pendingQuestions()}
-                                  onResolveQuestion={(id) =>
-                                    setPendingQuestions((prev) =>
-                                      prev.filter((q) => q.requestId !== id),
-                                    )
-                                  }
-                                  canShare={
-                                    !!activeTopic() && draftTopic()?.id !== currentTopicId()
-                                  }
-                                  onOpenShare={() => enterSelectionMode(null)}
-                                  isSelectingMessages={isSelectingMessages()}
-                                  selectedMessageIds={selectedMessageIds()}
-                                  onToggleMessage={handleToggleMessage}
-                                  onSelectAll={handleSelectAll}
-                                  onCancelSelection={handleCancelSelection}
-                                  onConfirmSelection={handleConfirmSelection}
-                                  onBranchFromMessage={branchFromMessage}
-                                  btwOverlays={btwOverlays()}
-                                  onDismissBtw={dismissBtwOverlay}
-                                  onApproveCollabPrompt={(request) =>
-                                    void approveGuestPrompt(request)
-                                  }
-                                  onDenyCollabPrompt={(request) => void rejectGuestPrompt(request)}
-                                  onCollabApprovalDecision={publishApprovalDecision}
-                                />
-                              </Show>
-                            </>
+                            <Show
+                              when={homeView()}
+                              fallback={
+                                <>
+                                  {/* Subagent standalone conversation view: replaces the whole chat column (incl. status bar and input); the back button top-left returns to the main conversation. Rendered only while the active tab's topic is the current topic (sidebar navigation elsewhere falls back to the main view; the tab itself stays open). */}
+                                  <Show
+                                    when={
+                                      !activeSubagentView() ||
+                                      activeSubagentView()!.topicId !== currentTopicId()
+                                    }
+                                    fallback={
+                                      <SubagentConversationView topic={activeSubagentTopic()} />
+                                    }
+                                  >
+                                    <ChatInterface
+                                      activeTopic={activeTopic()}
+                                      isDraft={draftTopic()?.id === currentTopicId()}
+                                      isThinking={isThinking()}
+                                      isProcessing={isProcessing()}
+                                      isDragging={isDragging()}
+                                      typingIndex={typingIndex()}
+                                      inputMessage={inputMessage()}
+                                      setInputMessage={setInputMessage}
+                                      pendingFiles={pendingFiles()}
+                                      setPendingFiles={setPendingFiles}
+                                      handleSendMessage={handleSendMessage}
+                                      handleStopGeneration={handleStopGeneration}
+                                      handleFileUpload={handleFileUpload}
+                                      pendingApprovals={pendingApprovals()}
+                                      checkpointAvailable={!!activeCheckpoint()}
+                                      onResumeCheckpoint={() => void handleResumeTurn()}
+                                      onResolveApproval={(id) =>
+                                        setPendingApprovals((prev) =>
+                                          prev.filter((a) => a.approvalId !== id),
+                                        )
+                                      }
+                                      pendingQuestions={pendingQuestions()}
+                                      onResolveQuestion={(id) =>
+                                        setPendingQuestions((prev) =>
+                                          prev.filter((q) => q.requestId !== id),
+                                        )
+                                      }
+                                      canShare={
+                                        !!activeTopic() && draftTopic()?.id !== currentTopicId()
+                                      }
+                                      onOpenShare={() => enterSelectionMode(null)}
+                                      isSelectingMessages={isSelectingMessages()}
+                                      selectedMessageIds={selectedMessageIds()}
+                                      onToggleMessage={handleToggleMessage}
+                                      onSelectAll={handleSelectAll}
+                                      onCancelSelection={handleCancelSelection}
+                                      onConfirmSelection={handleConfirmSelection}
+                                      onBranchFromMessage={branchFromMessage}
+                                      btwOverlays={btwOverlays()}
+                                      onDismissBtw={dismissBtwOverlay}
+                                      onApproveCollabPrompt={(request) =>
+                                        void approveGuestPrompt(request)
+                                      }
+                                      onDenyCollabPrompt={(request) =>
+                                        void rejectGuestPrompt(request)
+                                      }
+                                      onCollabApprovalDecision={publishApprovalDecision}
+                                    />
+                                  </Show>
+                                </>
+                              }
+                            >
+                              <div class="flex-1 flex items-center justify-center">
+                                <WelcomeScreen showSuggestions={false} />
+                              </div>
+                            </Show>
                           }
                         >
                           {(tab) => <DiffTabView tab={tab()} />}

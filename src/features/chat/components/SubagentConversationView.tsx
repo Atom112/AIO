@@ -222,68 +222,65 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
 
   return (
     <div class="flex flex-col flex-grow items-stretch rounded-[12px] box-border overflow-hidden p-[15px] pb-5 relative h-full">
-      {/* Header — same card surface as the main topic's status bar
-          (rounded-2xl, surface-bg tint, border) instead of a bare border-b strip. */}
-      <div
-        class="flex items-center gap-2 px-3 h-10 shrink-0 rounded-2xl text-xs"
-        style={{
-          background: 'rgba(var(--surface-bg), 0.5)',
-          border: '1px solid rgba(var(--border-rgb), 0.15)',
-        }}
-      >
+      {/* Header — identical row styling to the main topic's top action bar
+          (h-8, px-1, pb-1.5, no card surface); the subagent identity chips sit
+          where the main topic's share/collab controls are. */}
+      <div class="flex h-8 items-center justify-between gap-3 px-1 pb-1.5 shrink-0">
         <TopicBreadcrumb topic={props.topic} class="flex-1" />
 
-        <span
-          class="flex items-center justify-center w-5 h-5 rounded shrink-0"
-          classList={{ 'agent-step-icon-running': isRunning() }}
-          style={{
-            background: profileStyle().bgColor,
-            border: `1px solid ${profileStyle().borderColor}`,
-            color: profileStyle().color,
-            '--step-icon-color': profileStyle().color,
-          }}
-        >
-          <Icon name={profileStyle().icon} size={12} />
-        </span>
-        <span
-          class="text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0"
-          style={{
-            color: profileStyle().color,
-            background: 'rgba(var(--text-base-rgb),0.05)',
-            border: `1px solid ${profileStyle().borderColor}`,
-          }}
-        >
-          {subagentProfileLabel(step()?.subagentProfile)}
-        </span>
-        <Show when={step()}>
-          <span class="font-mono text-[10px] text-[rgba(var(--text-base-rgb),0.35)] shrink-0">
-            {formatSubagentDuration(elapsedMs())}
-          </span>
-        </Show>
-        <Show when={isRunning()}>
+        <div class="flex items-center shrink-0">
           <span
-            class="w-1.5 h-1.5 rounded-full animate-pulse shrink-0"
-            style={{ background: profileStyle().color }}
-          />
-        </Show>
-        <Show when={isError()}>
-          <Icon name="x" size={11} class="text-red-400/70 shrink-0" />
-        </Show>
-
-        <Show when={isRunning() && step()?.subagentId}>
-          <button
-            type="button"
-            class={
-              btnIcon +
-              ' w-6 h-6 shrink-0 text-[rgba(var(--text-base-rgb),0.5)] hover:text-red-400/80'
-            }
-            title={t('agent.subagent.stop')}
-            aria-label={t('agent.subagent.stop')}
-            onClick={() => void handleStop()}
+            class="flex items-center justify-center w-5 h-5 rounded shrink-0"
+            classList={{ 'agent-step-icon-running': isRunning() }}
+            style={{
+              background: profileStyle().bgColor,
+              border: `1px solid ${profileStyle().borderColor}`,
+              color: profileStyle().color,
+              '--step-icon-color': profileStyle().color,
+            }}
           >
-            <Icon name="stop" size={10} classList={{ 'animate-pulse': stopping() }} />
-          </button>
-        </Show>
+            <Icon name={profileStyle().icon} size={12} />
+          </span>
+          <span
+            class="text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0"
+            style={{
+              color: profileStyle().color,
+              background: 'rgba(var(--text-base-rgb),0.05)',
+              border: `1px solid ${profileStyle().borderColor}`,
+            }}
+          >
+            {subagentProfileLabel(step()?.subagentProfile)}
+          </span>
+          <Show when={step()}>
+            <span class="font-mono text-[10px] text-[rgba(var(--text-base-rgb),0.35)] shrink-0">
+              {formatSubagentDuration(elapsedMs())}
+            </span>
+          </Show>
+          <Show when={isRunning()}>
+            <span
+              class="w-1.5 h-1.5 rounded-full animate-pulse shrink-0"
+              style={{ background: profileStyle().color }}
+            />
+          </Show>
+          <Show when={isError()}>
+            <Icon name="x" size={11} class="text-red-400/70 shrink-0" />
+          </Show>
+
+          <Show when={isRunning() && step()?.subagentId}>
+            <button
+              type="button"
+              class={
+                btnIcon +
+                ' w-6 h-6 shrink-0 text-[rgba(var(--text-base-rgb),0.5)] hover:text-red-400/80'
+              }
+              title={t('agent.subagent.stop')}
+              aria-label={t('agent.subagent.stop')}
+              onClick={() => void handleStop()}
+            >
+              <Icon name="stop" size={10} classList={{ 'animate-pulse': stopping() }} />
+            </button>
+          </Show>
+        </div>
       </div>
 
       {/* Message stream: same layout as the main topic (right user bubbles + main-topic
@@ -292,7 +289,7 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
           past the fold) narrows the box and reflows every line. */}
       <div
         ref={bodyRef}
-        class="flex-1 overflow-y-auto min-h-0 mt-3 [scrollbar-gutter:stable]"
+        class="flex-1 overflow-y-auto min-h-0 [scrollbar-gutter:stable]"
         onScroll={handleScroll}
         onWheel={handleWheel}
       >

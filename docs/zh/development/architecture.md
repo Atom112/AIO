@@ -46,6 +46,10 @@ Rust commands
 - `services/memory/`：每项目记忆库（facts + FTS5 + 向量打分）、混合检索与记忆工具；
 - `plugins/embed/`：嵌入（向量化）插件（仅本地 ONNX：内置 + 下载模型）。
 
+## 启动流程（splash screen）
+
+主窗口与 splash 窗口都在 `lib.rs` 的 `setup` 中以代码创建：splash 无边框小窗（内联 logo 动画，见 `public/splashscreen.html`）置顶显示，主窗口创建后保持隐藏。前端 Layout 完成挂载、全局监听器注册并等两帧实际绘制后调用 `close_splashscreen`（`commands/splashscreen.rs`）：先显示并聚焦主窗口，再关闭 splash，全程无黑帧。splash 内置 20 秒保底计时器，前端挂死时兜底关闭。窗口事件处理器中的全局清理（引擎/流/MCP/harness）以 `main` 窗口的销毁为准——splash 的正常关闭不会触发清理。
+
 ## 插件边界
 
 - Provider：Google、Anthropic、Ollama 和 OpenAI-compatible。

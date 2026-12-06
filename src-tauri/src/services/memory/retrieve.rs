@@ -10,6 +10,60 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tauri::AppHandle;
 
+/// Reciprocal-rank fusion over multiple ranked lists — the ONE shipped
+/// implementation, shared by merged_search / iterative_search (via
+/// [`fuse_rrf_facts`]), the code search fusion (code.rs), the store's hybrid
+/// search (store/search.rs), and the regression tests, so the tested formula
+/// IS the shipped one.
+///
+/// Each list contributes `1/(60 + rank + 1)` per id (0-based rank; 60 is the
+/// shared RRF constant — every call site uses the same one); contributions
+/// accumulate across lists. Returns `(id, fused score)` sorted by descending
+/// score. Callers truncate to their own k AFTER any post-fusion filtering
+/// (category / file / symbol filters run before truncation), so fusion itself
+/// must not cut the candidate set.
+pub(crate) fn fuse_rrf(lists: &[&[(String, usize)]]) -> Vec<(String, f32)> {
+    let mut rrf: HashMap<String, f32> = HashMap::new();
+    for list in lists {
+        for (id, rank) in *list {
+            *rrf.entry(id.clone()).or_insert(0.0) += 1.0 / (60.0 + *rank as f32 + 1.0);
+        }
+    }
+    let mut out: Vec<(String, f32)> = rrf.into_iter().collect();
+    out.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    out
+}
+
+/// Fact-carrying RRF fusion for the retrieval pipeline (merged_search /
+/// iterative_search): the fused score from [`fuse_rrf`] replaces each fact's
+/// per-query score, the first occurrence carries the fact, and the result is
+/// truncated to `k` (the fused output is already sorted by descending score).
+fn fuse_rrf_facts(lists: Vec<Vec<ScoredFact>>, k: usize) -> Vec<ScoredFact> {
+    let mut first_seen: HashMap<String, ScoredFact> = HashMap::new();
+    let mut rank_lists: Vec<Vec<(String, usize)>> = Vec::with_capacity(lists.len());
+    for list in &lists {
+        let mut ranks: Vec<(String, usize)> = Vec::with_capacity(list.len());
+        for (i, hit) in list.iter().enumerate() {
+            ranks.push((hit.id.clone(), i));
+            first_seen
+                .entry(hit.id.clone())
+                .or_insert_with(|| hit.clone());
+        }
+        rank_lists.push(ranks);
+    }
+    let slices: Vec<&[(String, usize)]> = rank_lists.iter().map(|v| v.as_slice()).collect();
+    let mut out: Vec<ScoredFact> = fuse_rrf(&slices)
+        .into_iter()
+        .filter_map(|(id, score)| {
+            let mut f = first_seen.remove(&id)?;
+            f.score = score;
+            Some(f)
+        })
+        .collect();
+    out.truncate(k);
+    out
+}
+
 /// MEM-11: run the synchronous SQLite hybrid search on the blocking pool. The search
 /// holds the per-store connection mutex for several queries — running it on an async
 /// worker thread stalls every other task scheduled on that worker.
@@ -179,30 +233,7 @@ pub async fn merged_search(
         lists.push(hits);
     }
     // RRF fusion
-    let mut rrf: HashMap<String, f32> = HashMap::new();
-    let mut first_seen: HashMap<String, ScoredFact> = HashMap::new();
-    for list in lists {
-        for (i, hit) in list.iter().enumerate() {
-            let entry = rrf.entry(hit.id.clone()).or_insert(0.0);
-            *entry += 1.0 / (60.0 + i as f32 + 1.0);
-            first_seen
-                .entry(hit.id.clone())
-                .or_insert_with(|| hit.clone());
-        }
-    }
-    let mut out: Vec<ScoredFact> = first_seen
-        .into_values()
-        .map(|mut f| {
-            f.score = rrf.get(&f.id).copied().unwrap_or(0.0);
-            f
-        })
-        .collect();
-    out.sort_by(|a, b| {
-        b.score
-            .partial_cmp(&a.score)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-    out.truncate(opts.k.clamp(1, 50));
+    let out = fuse_rrf_facts(lists, opts.k.clamp(1, 50));
     Ok(out)
 }
 
@@ -232,45 +263,15 @@ pub async fn iterative_search(
     let ext = format!("{}\n相关要点：{}", query, snippets.join("\n"));
     let second = merged_search(app, store, &[ext], opts).await?;
     // RRF fusion of both rounds (the iterative round weighs the same as the first)
-    let mut rrf: HashMap<String, f32> = HashMap::new();
-    let mut first_seen: HashMap<String, ScoredFact> = HashMap::new();
-    for list in [&first, &second] {
-        for (i, hit) in list.iter().enumerate() {
-            *rrf.entry(hit.id.clone()).or_insert(0.0) += 1.0 / (60.0 + i as f32 + 1.0);
-            first_seen
-                .entry(hit.id.clone())
-                .or_insert_with(|| hit.clone());
-        }
-    }
-    let mut out: Vec<ScoredFact> = first_seen
-        .into_values()
-        .map(|mut f| {
-            f.score = rrf.get(&f.id).copied().unwrap_or(0.0);
-            f
-        })
-        .collect();
-    out.sort_by(|a, b| {
-        b.score
-            .partial_cmp(&a.score)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-    out.truncate(opts.k.clamp(1, 50));
+    let out = fuse_rrf_facts(vec![first, second], opts.k.clamp(1, 50));
     Ok(out)
 }
 
 /// Pure graph-boost function: entity hit count -> score bonus (+15% per hit, capped at +30%).
 /// Matching rule matches store::relation_entity_hits: the query contains the entity or vice versa (length >= 2).
-/// Runtime implementation is [apply_graph_boost] (same formula inlined by hit count); this function exists for unit-test regression of the formula.
-#[cfg(test)]
-pub fn graph_boost(fact_entities: &[String], query: &str, base: f32) -> f32 {
-    let q = query.trim();
-    if q.is_empty() || fact_entities.is_empty() {
-        return base;
-    }
-    let hits = fact_entities
-        .iter()
-        .filter(|e| e.len() >= 2 && (q.contains(e.as_str()) || e.contains(q)))
-        .count();
+/// The single implementation of the formula — [apply_graph_boost] calls it per fact, so the
+/// unit-test regression asserts the shipped behavior, not a parallel copy.
+pub fn graph_boost(hits: usize, base: f32) -> f32 {
     base * (1.0 + 0.15 * hits.min(2) as f32)
 }
 
@@ -292,7 +293,7 @@ pub async fn apply_graph_boost(
     let mut out = hits;
     for h in out.iter_mut() {
         if let Some(n) = entity_hits.get(&h.id) {
-            h.score *= 1.0 + 0.15 * (*n).min(2) as f32;
+            h.score = graph_boost(*n, h.score);
         }
     }
     out.sort_by(|a, b| {
@@ -309,21 +310,20 @@ mod tests {
 
     #[test]
     fn test_graph_boost() {
-        // No entities / empty query -> unchanged score
-        assert_eq!(graph_boost(&[], "查询", 1.0), 1.0);
-        assert_eq!(graph_boost(&["实体".into()], "  ", 0.5), 0.5);
-        // Query contains entity -> +15%
-        let boosted = graph_boost(&["rusqlite".into()], "数据库用 rusqlite", 1.0);
+        // Zero hits -> unchanged score
+        assert_eq!(graph_boost(0, 1.0), 1.0);
+        assert_eq!(graph_boost(0, 0.5), 0.5);
+        // One hit -> +15%
+        let boosted = graph_boost(1, 1.0);
         assert!((boosted - 1.15).abs() < 1e-5, "命中实体应 +15%：{boosted}");
-        // Entity contains query (short query) -> +15%
-        let boosted2 = graph_boost(&["sqlite-vec".into()], "sqlite", 1.0);
-        assert!(
-            (boosted2 - 1.15).abs() < 1e-5,
-            "实体包含查询应 +15%：{boosted2}"
-        );
         // Cap +30% (two or more hits)
-        let capped = graph_boost(&["存储".into(), "SQLite".into()], "存储 SQLite 方案", 1.0);
+        let capped = graph_boost(2, 1.0);
         assert!((capped - 1.3).abs() < 1e-5, "命中封顶应 ×1.3：{capped}");
+        let capped_high = graph_boost(5, 1.0);
+        assert!(
+            (capped_high - 1.3).abs() < 1e-5,
+            "多命中仍封顶 ×1.3：{capped_high}"
+        );
     }
 
     #[test]
@@ -362,24 +362,11 @@ mod tests {
         };
         // Both queries present: a appears once (rank0 -> 1/61), b appears twice (1/61 + 1/62)
         let lists = vec![a.clone(), b];
-        let mut rrf: HashMap<String, f32> = HashMap::new();
-        let mut first: HashMap<String, ScoredFact> = HashMap::new();
-        for list in lists {
-            for (i, hit) in list.iter().enumerate() {
-                *rrf.entry(hit.id.clone()).or_insert(0.0) += 1.0 / (60.0 + i as f32 + 1.0);
-                first.entry(hit.id.clone()).or_insert_with(|| hit.clone());
-            }
-        }
-        let mut out: Vec<ScoredFact> = first
-            .into_values()
-            .map(|mut f| {
-                f.score = rrf.get(&f.id).copied().unwrap_or(0.0);
-                f
-            })
-            .collect();
-        out.sort_by(|x, y| y.score.partial_cmp(&x.score).unwrap());
-        out.truncate(opts.k.clamp(1, 50));
+        let out = fuse_rrf_facts(lists, opts.k.clamp(1, 50));
         assert_eq!(out[0].id, "b", "双路命中的 b 融合分应高于单路 a");
         assert!(out[0].score > out[1].score);
+        // The fused score is the reciprocal-rank sum, not either per-query score
+        assert!((out[0].score - (1.0 / 61.0 + 1.0 / 62.0)).abs() < 1e-6);
+        assert!((out[1].score - 1.0 / 61.0).abs() < 1e-6);
     }
 }

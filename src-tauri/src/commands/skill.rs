@@ -1247,7 +1247,7 @@ fn run_npx_sandboxed(
 }
 
 /// Reads skill content from an on-disk skill directory (skills CLI / skill-dir
-/// sources): SKILL.md / skill.md / README.md / index.md，取第一个非空者。
+/// sources): SKILL.md / skill.md / README.md / index.md — first non-empty wins.
 fn read_content_from_skill_dir(dir: &std::path::Path) -> Option<String> {
     for file in ["SKILL.md", "skill.md", "README.md", "index.md"] {
         let p = dir.join(file);
@@ -1309,9 +1309,12 @@ fn sanitize_skill_content(raw: &str) -> Result<String, String> {
 }
 
 /// Imports an npx skill package: runs npx to fetch content and saves it to the skill pool.
-/// 内容获取分源：skills CLI / skill-dir 来源（discovery 的 source_type）的 name **不是
-/// npm 包**——`npx <name>` 必然报 "could not determine executable to run"（round20 实测），
-/// 正确路径是直接从安装目录读取 SKILL.md；仅真正的 npm 包（bin 打印 Markdown）走 npx 执行。
+/// Content fetching is source-dependent: skills CLI / skill-dir sources
+/// (discovery's source_type) have names that are **not npm packages** —
+/// `npx <name>` inevitably fails with "could not determine executable to run"
+/// (verified in round 20); the correct path is reading SKILL.md directly from
+/// the install directory. Only genuine npm packages (bin prints Markdown) go
+/// through npx execution.
 #[tauri::command]
 pub async fn import_npx_skill(
     app: AppHandle,
@@ -1368,7 +1371,8 @@ pub async fn import_npx_skill(
             .await
             .unwrap_or_else(|_| (String::new(), String::new(), "0.0.0".to_string()));
 
-    // skills CLI / skill-dir 来源的元数据以安装目录为准（npm registry 上查不到它们）
+    // skills CLI / skill-dir sources take their metadata from the install
+    // directory (they are not on the npm registry)
     let (dir_version, dir_description) = match source_path
         .as_deref()
         .map(std::path::Path::new)
@@ -1459,8 +1463,10 @@ pub async fn refresh_npx_skill(
     // Re-validate the package name in case the stored value was tampered with
     validate_npx_package_name(pkg_name)?;
 
-    // 刷新同样分源：skills CLI / skill-dir 来源（有 source_disk_path）直接从安装
-    // 目录重读（其 name 不是 npm 包，npx 执行必然失败）；npm 包来源走 npx 重跑。
+    // Refresh is source-dependent too: skills CLI / skill-dir sources (with a
+    // source_disk_path) re-read the install directory directly (their name is
+    // not an npm package, npx would inevitably fail); npm-package sources
+    // re-run npx.
     let (raw_content, disk_version) = match existing
         .source_disk_path
         .as_deref()
@@ -1500,7 +1506,7 @@ pub async fn refresh_npx_skill(
     let (_, _, version) = tokio::task::spawn_blocking(move || try_read_package_meta(&pkg2))
         .await
         .unwrap_or_else(|_| (String::new(), String::new(), "0.0.0".to_string()));
-    // 磁盘来源的版本以安装目录为准（npm registry 查不到它们）
+    // Disk-sourced versions come from the install directory (not on the npm registry)
     let version = if disk_version.is_empty() {
         version
     } else {

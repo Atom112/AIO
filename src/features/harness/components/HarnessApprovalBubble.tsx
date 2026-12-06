@@ -25,7 +25,7 @@ const optionClass = (kind: string): string => {
   if (kind.startsWith('reject')) {
     return 'border-danger/50 text-danger hover:bg-danger/10';
   }
-  return 'border-white/15 text-white/60 hover:bg-white/[0.08]';
+  return 'border-[rgba(var(--border-rgb),0.15)] text-[rgba(var(--text-base-rgb),0.6)] hover:bg-[var(--hover-bg)]';
 };
 
 const optionLabel = (kind: string, name: string): string => {
@@ -77,11 +77,11 @@ const HarnessApprovalBubble: Component<HarnessApprovalBubbleProps> = (props) => 
       {/* Header */}
       <div class="flex items-center gap-2 mb-2">
         <Icon name="alert-triangle" size={13} class="text-warn shrink-0" />
-        <span class="text-[13px] font-medium text-white/85 truncate flex-1">
+        <span class="text-[13px] font-medium text-[rgba(var(--text-base-rgb),0.85)] truncate flex-1">
           {t('harness.approval.title')}
         </span>
         <Show when={props.approval.toolName}>
-          <span class="shrink-0 text-[11px] px-1.5 py-0.5 rounded bg-[rgba(var(--text-base-rgb),0.08)] text-white/60 font-mono">
+          <span class="shrink-0 text-[11px] px-1.5 py-0.5 rounded bg-[rgba(var(--text-base-rgb),0.08)] text-[rgba(var(--text-base-rgb),0.6)] font-mono">
             {props.approval.toolName}
           </span>
         </Show>
@@ -89,13 +89,15 @@ const HarnessApprovalBubble: Component<HarnessApprovalBubbleProps> = (props) => 
 
       {/* Title */}
       <Show when={props.approval.title}>
-        <div class="text-xs text-white/70 mb-1.5 break-words">{props.approval.title}</div>
+        <div class="text-xs text-[rgba(var(--text-base-rgb),0.7)] mb-1.5 break-words">
+          {props.approval.title}
+        </div>
       </Show>
 
       {/* Arguments */}
       <Show when={argsText()}>
         <pre
-          class="mb-1.5 max-h-[180px] overflow-auto rounded-lg bg-[rgba(0,0,0,0.2)] border border-[var(--border-dim)] p-2.5 text-[11px] leading-4 text-white/70 whitespace-pre-wrap break-all"
+          class="mb-1.5 max-h-[180px] overflow-auto rounded-lg bg-[rgba(0,0,0,0.2)] border border-[var(--border-dim)] p-2.5 text-[11px] leading-4 text-[rgba(var(--text-base-rgb),0.7)] whitespace-pre-wrap break-all"
           style={{ 'font-family': 'ui-monospace,monospace' }}
         >
           {argsText()}
@@ -123,7 +125,7 @@ const HarnessApprovalBubble: Component<HarnessApprovalBubbleProps> = (props) => 
         <For each={props.approval.options}>
           {(opt) => (
             <button
-              class={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-white/[0.06] active:scale-95 transition-all duration-200 cursor-pointer border ${optionClass(opt.kind)}`}
+              class={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-[rgba(var(--overlay-rgb),0.06)] active:scale-95 transition-all duration-200 cursor-pointer border ${optionClass(opt.kind)}`}
               disabled={answering()}
               onClick={() => void answer(opt.optionId)}
             >

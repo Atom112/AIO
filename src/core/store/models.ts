@@ -4,7 +4,12 @@
 import { createSignal } from 'solid-js';
 import type { ActivatedModel } from './types';
 import type { Catalog, CatalogSourceTag, ProviderConfig } from '../utils/models';
-import { isLocalEngineProvider, getLocalEngineProvider } from '../utils/models';
+import {
+  isLocalEngineProvider,
+  getLocalEngineProvider,
+  loadModelsCatalog,
+  getCatalogMeta,
+} from '../utils/models';
 export const [selectedModel, setSelectedModel] = createSignal<ActivatedModel | null>(null);
 /** Currently selected assistant ID signal, used for sidebar assistant switching */
 export const [currentAssistantId, setCurrentAssistantId] = createSignal<string | null>(null);
@@ -28,6 +33,24 @@ export const [modelsCatalogVersion, setModelsCatalogVersion] = createSignal<stri
 export const [modelsCatalogGeneratedAt, setModelsCatalogGeneratedAt] = createSignal<string | null>(
   null,
 );
+
+/**
+ * Reload the effective catalog into the store signals.
+ *
+ * `loadModelsCatalog()` only fills the utils-level memo cache; every consumer of
+ * the provider list reads the store signals above, so a post-sync refresh has to
+ * land here too — otherwise "sync" leaves the UI on the pre-sync catalog.
+ */
+export async function reloadCatalogIntoStore(): Promise<Catalog> {
+  const cat = await loadModelsCatalog();
+  const meta = getCatalogMeta();
+  setModelsCatalog(cat);
+  setModelsCatalogSource(meta.source);
+  setModelsCatalogPath(meta.path);
+  setModelsCatalogVersion(meta.version);
+  setModelsCatalogGeneratedAt(meta.generatedAt);
+  return cat;
+}
 
 /** Provider configs (LobeHub-shaped), key = provider id */
 export const [providerConfigs, setProviderConfigs] = createSignal<Record<string, ProviderConfig>>(

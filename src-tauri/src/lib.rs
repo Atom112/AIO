@@ -40,6 +40,9 @@ fn init_tracing() {
 pub fn run() {
     init_tracing();
     tauri::Builder::default()
+        // Micro-app bundles are served under their own scheme so each app document gets an
+        // origin and a CSP of its own; see `commands::apps::protocol`.
+        .register_uri_scheme_protocol("aio-app", commands::apps::protocol::serve)
         .setup(|app| {
             // The main window is created in code: transparent only on Windows/macOS (rounded panel corners show the desktop);
             // on Linux/WebKitGTK transparency requires whole-window ARGB compositing with a heavy cost, so keep an opaque square-cornered window.
@@ -47,6 +50,36 @@ pub fn run() {
             let transparent = true;
             #[cfg(target_os = "linux")]
             let transparent = false;
+            // Splash window: small, frameless, always-on-top, shown first; the
+            // main UI calls close_splashscreen when fully loaded (failsafe timer
+            // inside splashscreen.html covers a hung webview). Same transparency
+            // rule as the main window (ARGB compositing is too costly on Linux).
+            #[cfg(not(target_os = "linux"))]
+            let splash_transparent = true;
+            #[cfg(target_os = "linux")]
+            let splash_transparent = false;
+            let splash = tauri::WebviewWindowBuilder::new(
+                app,
+                "splashscreen",
+                tauri::WebviewUrl::App("splashscreen.html".into()),
+            )
+            .title("AIO")
+            .inner_size(360.0, 280.0)
+            .resizable(false)
+            .decorations(false)
+            .transparent(splash_transparent)
+            .shadow(false)
+            .always_on_top(true)
+            .center()
+            .build()?;
+            // Same webview base-color rule as the main window: transparent on
+            // non-Linux so the desktop shows through (WebView2's default webview
+            // background would otherwise paint an opaque fill); opaque on Linux.
+            #[cfg(not(target_os = "linux"))]
+            let _ = splash.set_background_color(Some(tauri::webview::Color(0, 0, 0, 0)));
+            #[cfg(target_os = "linux")]
+            let _ = splash.set_background_color(Some(tauri::webview::Color(10, 14, 26, 255)));
+            let _ = splash.set_focus();
             let window = tauri::WebviewWindowBuilder::new(
                 app,
                 "main",
@@ -58,12 +91,18 @@ pub fn run() {
             .decorations(false)
             .transparent(transparent)
             .shadow(false)
-            // F1 纵深防御（SEC 审查）：主窗口默认对一切导航放行——模型输出里的
-            // 链接（Markdown.tsx 已做点击拦截）之外的任何未来渲染点一旦漏拦，
-            // 无边框无地址栏的可信窗口即可被整体导航到任意远程页面（应用内钓鱼）。
-            // 此处只放行应用自身来源：release 的 tauri:// 与 http://tauri.localhost、
-            // dev 的 localhost:1420、asset 协议（convertFileSrc 图像）、以及分享预览
-            // 的 about:srcdoc iframe。
+            // Created hidden: the splash screen shows while the main UI loads;
+            // close_splashscreen (called by the main UI once initialized) reveals it.
+            .visible(false)
+            // F1 defense in depth (SEC review): the main window allows all
+            // navigation by default — if any future render point other than
+            // links in model output (Markdown.tsx already intercepts clicks)
+            // leaks through, a borderless address-bar-less trusted window can
+            // be navigated wholesale to an arbitrary remote page (in-app
+            // phishing). Only app-owned origins are allowed here: release's
+            // tauri:// and http://tauri.localhost, dev's localhost:1420, the
+            // asset protocol (convertFileSrc images), and the share preview's
+            // about:srcdoc iframe.
             .on_navigation(|url| {
                 let s = url.as_str();
                 let allowed = s.starts_with("tauri://localhost")
@@ -71,6 +110,9 @@ pub fn run() {
                     || s.starts_with("http://localhost:1420")
                     || s.starts_with("asset://localhost")
                     || s.starts_with("http://asset.localhost")
+                    // Sandboxed micro-app documents (iframe sources; never top-level).
+                    || s.starts_with("aio-app://localhost")
+                    || s.starts_with("http://aio-app.localhost")
                     || s.starts_with("about:");
                 if !allowed {
                     tracing::warn!("[navigation] 拒绝外部导航: {s}");
@@ -84,10 +126,24 @@ pub fn run() {
             #[cfg(target_os = "linux")]
             let _ = window.set_background_color(Some(tauri::webview::Color(10, 14, 26, 255)));
             let conn = core::db::init_db(app.handle())?;
+            // Create the tray at startup when close-to-tray is configured ("tray");
+            // in "exit" mode (default) no tray is created at all.
+            if let Ok(cfg) = crate::core::config::load_app_config(app.handle()) {
+                crate::core::tray::sync_tray_with_config(app.handle(), &cfg);
+            }
             app.manage(DbState(parking_lot::Mutex::new(conn)));
+            // Micro-apps own a separate database (apps.db) and bundle root; the main
+            // database only keeps install/grants/audit metadata.
+            {
+                let app_data = app.path().app_data_dir().map_err(|e| e.to_string())?;
+                app.manage(commands::apps::AppsState::init(&app_data)?);
+            }
             // Local model download/load needs the app data dir (injected process-wide for static load paths without an AppHandle)
             if let Ok(dir) = app.path().app_data_dir() {
-                crate::plugins::rerank::local_onnx::init_app_data_dir(dir);
+                crate::plugins::rerank::local_onnx::init_app_data_dir(dir.clone());
+                // Permission-rule trust store lives in app data too (mcp-trust.json;
+                // core code runs without an AppHandle — same injection pattern)
+                crate::core::permission::init_permissions_trust_dir(dir);
             }
             // Daily background consolidation (sleep-time consolidation): first run 2 minutes after startup, then every 24h;
             // per project, fully async in the background, never blocking the main interaction
@@ -126,14 +182,18 @@ pub fn run() {
         ))
         .manage(core::state::AgentTaskBoard::new())
         .manage(core::state::PendingAgentQuestions::new())
+        .manage(utils::computer::ComputerSnapshot::default())
         .manage(MemoryStoreManager::new())
         .manage(HarnessManager::new())
+        .manage(commands::cloud::CloudState::new())
         .invoke_handler(tauri::generate_handler![
+            commands::splashscreen::close_splashscreen,
             commands::config::load_assistants,
             commands::config::save_assistant,
             commands::config::upsert_topic_messages,
             commands::config::delete_assistant,
             commands::config::set_locale,
+            commands::config::list_system_commands,
             commands::config::save_app_config,
             commands::config::load_app_config,
             commands::config::patch_app_config,
@@ -143,6 +203,7 @@ pub fn run() {
             commands::config::load_fetched_models,
             commands::attachment::store_chat_attachment,
             commands::attachment::discard_chat_attachment,
+            commands::fonts::list_installed_fonts,
             commands::export::save_binary_file,
             commands::export::copy_stored_image,
             commands::export::pick_save_path,
@@ -196,6 +257,12 @@ pub fn run() {
             commands::project::open_project_directory,
             commands::project::get_project_by_path,
             commands::project::validate_project_path,
+            commands::project::list_project_files,
+            commands::project::list_project_dirs,
+            commands::project::get_project_permissions_status,
+            commands::project::confirm_project_permissions,
+            commands::project::get_project_permissions_config,
+            commands::project::save_project_permissions_config,
             commands::git::get_git_branch,
             commands::git::list_git_branches,
             commands::git::switch_git_branch,
@@ -307,11 +374,76 @@ pub fn run() {
             commands::local_model_download::local_models_get_dir,
             commands::local_model_download::local_models_set_dir,
             // Harness workbench (CLI-agent GUI compatibility layer)
+            // Cloud sync (self-hosted team account + conversation synchronization)
+            commands::cloud::cloud_device_start,
+            commands::cloud::cloud_device_poll,
+            commands::cloud::cloud_list_workspaces,
+            commands::cloud::cloud_bind_workspace,
+            commands::cloud::cloud_session_status,
+            commands::cloud::cloud_list_announcements,
+            commands::cloud::cloud_list_invitations,
+            commands::cloud::cloud_accept_invitation,
+            commands::cloud::cloud_reject_invitation,
+            commands::cloud::cloud_share_topic,
+            commands::cloud::cloud_unshare_topic,
+            commands::cloud::cloud_logout,
+            commands::cloud::cloud_sync_push,
+            commands::cloud::cloud_sync_pull,
+            commands::cloud::cloud_sync_apply,
+            commands::cloud::cloud_sync_snapshot,
+            commands::cloud::cloud_start_events,
+            commands::cloud::cloud_stop_events,
+            commands::cloud::cloud_attachment_upload,
+            commands::cloud::cloud_attachment_download,
+            commands::cloud::cloud_upload_message_payload,
+            commands::cloud::cloud_get_message_payload,
+            commands::cloud::runs::cloud_start_run,
+            commands::cloud::runs::cloud_start_run_events,
+            commands::cloud::runs::cloud_stop_run_events,
+            commands::cloud::runs::cloud_cancel_run,
+            commands::cloud::runs::cloud_resolve_run_approval,
+            commands::cloud::runs::cloud_run_artifacts,
+            commands::apps::apps_list,
+            commands::apps::apps_install_local,
+            commands::apps::apps_remove,
+            commands::apps::apps_bridge_call,
+            commands::apps::apps_catalog,
+            commands::apps::apps_install_catalog,
+            commands::apps::apps_registry_config,
+            commands::apps::apps_registry_set_config,
+            commands::apps::apps_registry_status,
+            commands::apps::apps_registry_refresh,
+            commands::apps::apps_registry_catalog,
+            commands::apps::apps_registry_prepare,
+            commands::apps::apps_registry_commit,
+            commands::apps::apps_set_enabled,
+            commands::apps::apps_import_file,
+            commands::apps::apps_export_file,
+            commands::apps::apps_audit,
+            commands::cloud::collab::cloud_collab_room,
+            commands::cloud::collab::cloud_collab_active,
+            commands::cloud::collab::cloud_collab_start,
+            commands::cloud::collab::cloud_collab_stop,
+            commands::cloud::collab::cloud_collab_join,
+            commands::cloud::collab::cloud_collab_leave,
+            commands::cloud::collab::cloud_collab_approve,
+            commands::cloud::collab::cloud_collab_deny,
+            commands::cloud::collab::cloud_collab_revoke,
+            commands::cloud::collab::cloud_collab_participants,
+            commands::cloud::collab::cloud_collab_prompt,
+            commands::cloud::collab::cloud_collab_accept_prompt,
+            commands::cloud::collab::cloud_collab_deny_prompt,
+            commands::cloud::collab::cloud_collab_abort,
+            commands::cloud::collab::cloud_collab_publish,
+            commands::cloud::collab::cloud_collab_start_events,
+            commands::cloud::collab::cloud_collab_stop_events,
             commands::harness::harness_detect_tools,
             commands::harness::harness_list_workspaces,
             commands::harness::harness_add_workspace,
             commands::harness::harness_remove_workspace,
             commands::harness::harness_list_sessions,
+            commands::harness::harness_list_agent_sessions,
+            commands::harness::harness_adopt_agent_session,
             commands::harness::harness_new_session,
             commands::harness::harness_rename_session,
             commands::harness::harness_delete_session,
@@ -348,14 +480,38 @@ pub fn run() {
             commands::harness::harness_delete_custom_agent,
         ])
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                // Close-button behavior is configurable ("exit" | "tray"): in tray
+                // mode the window hides instead of closing and the app keeps
+                // running (the tray icon is the way back in; see core/tray.rs).
+                if window.label() == "main" {
+                    let cfg = match crate::core::config::load_app_config(window.app_handle()) {
+                        Ok(cfg) => cfg,
+                        Err(e) => {
+                            // Fail-open: a config read failure must not trap the
+                            // user in a window that refuses to close.
+                            tracing::warn!("[tray] config load failed, closing app: {e}");
+                            return;
+                        }
+                    };
+                    if crate::core::tray::intercept_close(window.app_handle(), window, &cfg) {
+                        api.prevent_close();
+                    }
+                }
+            }
             if let tauri::WindowEvent::Destroyed = event {
-                // Clean up local engine child processes (all engines)
+                // The splash window closes on every startup (close_splashscreen);
+                // app-wide cleanup (engines, streams, MCP, harness) must key on
+                // the main window's destruction only.
+                if window.label() != "main" {
+                    return;
+                }
                 let state = window.state::<LocalEngineState>();
                 {
                     let mut engines = state.lock();
                     for (_, mut inner) in engines.drain() {
                         if let Some(mut child) = inner.child_process.take() {
-                            // ENG-06: kill 后 wait，避免 Unix 僵尸进程
+                            // ENG-06: wait after kill, or Unix leaks a zombie
                             let _ = child.kill();
                             let _ = child.wait();
                         }

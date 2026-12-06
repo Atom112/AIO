@@ -26,7 +26,7 @@ interface HarnessThinkingSliderProps {
 const STOP_ICONS: IconName[] = ['bolt', 'sparkles', 'lightbulb', 'brain'];
 /** Position-mapped hue per stop: stop 0 is muted; the rest walk low→high. */
 const stopColor = (i: number, n: number) => {
-  if (i === 0) return 'rgba(var(--text-base-rgb),0.55)';
+  if (i === 0) return 'rgba(var(--text-base-rgb),0.65)';
   const ratio = n <= 1 ? 1 : i / (n - 1);
   if (ratio <= 0.5) return 'var(--color-reasoning-low)';
   if (ratio < 1) return 'var(--color-reasoning-medium)';
@@ -70,7 +70,7 @@ const HarnessThinkingSlider: Component<HarnessThinkingSliderProps> = (props) => 
   /** Star-field dots layered over the fill (foreground-colored sparkles). */
   const STAR_DOTS =
     'radial-gradient(rgba(var(--text-base-rgb),0.95) 0.6px, transparent 1px),' +
-    'radial-gradient(rgba(var(--text-base-rgb),0.55) 0.6px, transparent 1px),' +
+    'radial-gradient(rgba(var(--text-base-rgb),0.65) 0.6px, transparent 1px),' +
     'radial-gradient(rgba(var(--text-base-rgb),0.75) 0.5px, transparent 1px)';
 
   /** Snap the level to the stop nearest the pointer x position. */
@@ -93,7 +93,7 @@ const HarnessThinkingSlider: Component<HarnessThinkingSliderProps> = (props) => 
     <div ref={containerRef} class="relative inline-block">
       <button
         type="button"
-        class="flex items-center gap-1.5 px-2.5 h-8 rounded-md border-none cursor-pointer transition-all duration-200 select-none bg-transparent text-white/55 text-xs font-medium hover:bg-white/[0.06] hover:text-[var(--color-pri)]/60"
+        class="flex items-center gap-1.5 px-2.5 h-8 rounded-md border-none cursor-pointer transition-all duration-200 select-none bg-transparent text-[rgba(var(--text-base-rgb),0.65)] text-xs font-medium hover:bg-[var(--hover-bg)] hover:text-[var(--color-pri)]/60"
         style={{ color: activeColor() }}
         classList={{ 'is-active': isActive() }}
         title={props.title}
@@ -110,7 +110,7 @@ const HarnessThinkingSlider: Component<HarnessThinkingSliderProps> = (props) => 
         <span class="leading-none">{current()?.label}</span>
       </button>
       <div
-        class="absolute left-0 bottom-full mb-2 w-[240px] rounded-xl p-1.5 z-[1500] transition-all duration-150 ease-out origin-bottom"
+        class="menu-surface absolute left-0 bottom-full mb-2 w-[240px] rounded-xl p-1.5 z-[1500] transition-all duration-150 ease-out origin-bottom"
         style={{
           background: 'var(--popup-bg)',
           'backdrop-filter': 'var(--popup-blur)',
@@ -123,7 +123,7 @@ const HarnessThinkingSlider: Component<HarnessThinkingSliderProps> = (props) => 
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div class="flex items-center gap-2 px-3 pt-2 pb-1 text-[13px] font-semibold text-white/85">
+        <div class="flex items-center gap-2 px-3 pt-2 pb-1 text-[13px] font-semibold text-[rgba(var(--text-base-rgb),0.85)]">
           <Icon name="brain" size={14} />
           <span>{props.title}</span>
         </div>
@@ -159,7 +159,7 @@ const HarnessThinkingSlider: Component<HarnessThinkingSliderProps> = (props) => 
         >
           <div
             ref={trackRef}
-            class="absolute left-0 right-0 top-1/2 h-2 -translate-y-1/2 rounded-full bg-[rgba(var(--text-base-rgb),0.12)]"
+            class="absolute left-0 right-0 top-1/2 h-2 -translate-y-1/2 rounded-full bg-[rgba(var(--text-base-rgb),0.07)]"
           >
             {/* level-hue gradient fill with a twinkling star field (hidden at stop 0) */}
             <div
@@ -188,7 +188,7 @@ const HarnessThinkingSlider: Component<HarnessThinkingSliderProps> = (props) => 
                     background:
                       isActive() && i() <= activeIndex()
                         ? 'rgba(var(--text-base-rgb),0.9)'
-                        : 'rgba(var(--text-base-rgb),0.25)',
+                        : 'rgba(var(--text-base-rgb),0.35)',
                   }}
                 />
               )}
@@ -209,10 +209,8 @@ const HarnessThinkingSlider: Component<HarnessThinkingSliderProps> = (props) => 
                 class="absolute top-0 -translate-x-1/2 rounded px-1 py-0.5 text-[11px] leading-none cursor-pointer border-none bg-transparent transition-colors duration-150"
                 classList={{
                   'font-semibold': props.value === stop.value || (!props.value && i() === 0),
-                  'text-white/45 hover:text-white/75': !(
-                    props.value === stop.value ||
-                    (!props.value && i() === 0)
-                  ),
+                  'text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgba(var(--text-base-rgb),0.75)]':
+                    !(props.value === stop.value || (!props.value && i() === 0)),
                 }}
                 style={{
                   left: `${pos(i())}%`,

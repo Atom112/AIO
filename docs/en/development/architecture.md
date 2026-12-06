@@ -23,7 +23,7 @@ The frontend handles interaction, navigation, and reactive state; Rust handles p
 ## Frontend
 
 - `src/features/chat`: Chat page, project sidebar, Agent process, message branching, sharing and issue panels.
-- `src/features/settings`: Provider, MCP, Skill, usage, sub-agent and app settings.
+- `src/features/settings`: Provider, MCP, Skill, usage, subagent and app settings.
 - `src/core/store`: Global SolidJS signals/store and backend sync operations.
 - `src/core/shortcuts.ts`: Keyboard shortcut and slash command registration.
 - `src/shared/components`: Markdown, icons, navigation and common interaction components.
@@ -34,7 +34,7 @@ Routing centers on the chat page and nested settings pages. Provider details wit
 
 `src-tauri/src/lib.rs` initializes SQLite, Tauri plugins and global state, and registers all invoke commands. Main modules:
 
-- `commands/llm/`: Normal streaming chat, Agent loop, sub-agents, usage, summaries, titles and `/btw`;
+- `commands/llm/`: Normal streaming chat, Agent loop, subagents, usage, summaries, titles and `/btw`;
 - `commands/provider_config.rs`: Provider v2 configuration, connection test and model fetching;
 - `commands/engine.rs`: Local engine installation, start, stop and status;
 - `commands/mcp.rs`: MCP lifecycle, tools, Resources, Prompts and approval;
@@ -42,16 +42,20 @@ Routing centers on the chat page and nested settings pages. Provider details wit
 - `commands/project.rs`: Project CRUD and `.aio/` initialization;
 - `commands/lsp.rs`, `commands/git.rs`: Project language service and Git operations.
 - `commands/memory.rs`, `commands/embedding.rs`: project memory (RAG) fact CRUD / retrieval and embedding provisioning;
-- `commands/model_download.rs`: on-demand model downloader (embed manifest + install-dir/enable management, settings page "Embedding models");
+- `commands/model_download.rs`: on-demand model downloader (embed manifest + install-dir/enable management, settings page "Embedding settings");
 - `services/memory/`: per-project memory store (facts + FTS5 + vector scoring), hybrid retrieval and memory tools;
 - `plugins/embed/`: embedding (vectorization) plugin (local ONNX only: bundled model + downloaded models).
+
+## Startup Flow (Splash Screen)
+
+Both the main window and the splash window are created in code in `lib.rs` setup: the frameless splash (inline logo animation, see `public/splashscreen.html`) shows always-on-top while the main window is created hidden. The frontend calls `close_splashscreen` (`commands/splashscreen.rs`) once the Layout is mounted, global listeners are registered and two actual paint frames have passed — it shows and focuses the main window first, then closes the splash, with no black frame in between. A 20-second failsafe timer inside the splash covers a hung frontend. The app-wide cleanup in the window-event handler (engines/streams/MCP/harness) keys on the `main` window's destruction — the splash's normal close never triggers it.
 
 ## Plugin Boundary
 
 - Provider: Google, Anthropic, Ollama and OpenAI-compatible.
 - Local Engine: llama.cpp, Ollama and vLLM (auto-discovered via engine scanning, see [providers-and-models.md -> Engine Scanning](../usage/providers-and-models.md#engine-scanning-and-auto-discovery)).
 - MCP Transport: stdio, HTTP and Streamable HTTP.
-- Embed: local ONNX text embeddings (vectorization) powering semantic project memory — bundled all-MiniLM-L6-v2 out of the box, plus mainstream open-source models downloaded via Settings → Embedding models; online embedding is no longer supported.
+- Embed: local ONNX text embeddings (vectorization) powering semantic project memory — bundled all-MiniLM-L6-v2 out of the box, plus mainstream open-source models downloaded via Settings → Embedding settings; online embedding is no longer supported.
 - LSP: Manages startup, requests, diagnostics and shutdown for different language servers.
 
 The Manager registers plugins at startup; commands look up implementations by identifier. New implementations should reuse existing traits rather than adding parallel dispatch layers.
@@ -73,7 +77,7 @@ Runtime state:
 - Current local engine subprocesses;
 - MCP connections, invocation tasks and pending approval requests;
 - LSP clients;
-- Sub-agent execution handles.
+- Subagent execution handles.
 
 On window destruction, stream tasks are cancelled, local engines are terminated, MCP connections are drained and in-flight tool calls are aborted.
 
@@ -98,9 +102,9 @@ On window destruction, stream tasks are cancelled, local engines are terminated,
 3. The model returns tool calls.
 4. The permission module returns allow, ask or deny.
 5. Built-in tools or the MCP Server execute and feed results back to the model.
-6. The Agent continues iterating; the frontend displays steps, sub-agents and usage throughout.
+6. The Agent continues iterating; the frontend displays steps, subagents and usage throughout.
 
-Plan mode only researches and outputs a plan; read-only mode keeps just the read/search/web toolset and never modifies anything. Sub-agents use a role-constrained toolset and cannot delegate further.
+Plan mode only researches and outputs a plan; read-only mode keeps just the read/search/web toolset and never modifies anything. Subagents use a role-constrained toolset and cannot delegate further.
 
 ### Tool Execution Semantics
 
@@ -119,7 +123,7 @@ File-write type tools compute a Diff before approval. Upon successful execution,
 
 Tool failures retry up to 2 times by default, with a 500ms interval. The retry wrapper lives in the unified tool execution path, avoiding different strategies across tools.
 
-### Sub-agents and Result Preservation
+### Subagents and Result Preservation
 
 `delegate_task` and `delegate_tasks` reuse a single task execution function. Batch delegation executes 1-10 tasks concurrently via Tokio, with a Semaphore limiting actual concurrency to 5 by default; results are collected per sub-task and fed back to the main Agent in one pass.
 
@@ -129,7 +133,7 @@ When an Agent is aborted or a streaming event fails, already-produced steps, too
 
 ### Project Memory (RAG)
 
-With project memory enabled (`memoryEnabled`, overridable per project in project settings), the Agent gets five tools (`remember` / `recall` / `search_memory` / `update_memory` / `forget_memory`); facts are written to a per-project `.aio/memory/memory.sqlite` (semantic vectors + FTS5 keyword hybrid retrieval) and auto-injected into the stable system-prompt prefix (index=1) under a token budget. The embedding model is configured per project (stored in the project memory store meta, switched from the Memory panel; defaults to the bundled all-MiniLM-L6-v2 that works out of the box and offline, or any other local model downloaded and enabled in Settings → Embedding models; switching clears that project's vectors and re-embeds automatically); keyword retrieval is the automatic fallback when embeddings are not configured or the selected model is disabled.
+With project memory enabled (`memoryEnabled`, overridable per project in project settings), the Agent gets five tools (`remember` / `recall` / `search_memory` / `update_memory` / `forget_memory`); facts are written to a per-project `.aio/memory/memory.sqlite` (semantic vectors + FTS5 keyword hybrid retrieval) and auto-injected into the stable system-prompt prefix (index=1) under a token budget. The embedding model is configured per project (stored in the project memory store meta, switched from the Memory panel; defaults to the bundled all-MiniLM-L6-v2 that works out of the box and offline, or any other local model downloaded and enabled in Settings → Embedding settings; switching clears that project's vectors and re-embeds automatically); keyword retrieval is the automatic fallback when embeddings are not configured or the selected model is disabled.
 
 Self-evolution landed in P2: after each agent turn, facts are extracted asynchronously in the background (sleep-time compute, debounced, per-project opt-in); near-duplicate high-similarity facts are arbitrated by the LLM (merge / update / supersede / keep_separate, fail-safe on errors), with a full audit trail in `fact_versions`; when active facts exceed the per-project cap, lowest-scoring non-pinned facts are archived by importance x access decay. A memory panel (search / list / edit / pin / archive / delete / version history / reindex / prune / clear) is available in project settings.
 

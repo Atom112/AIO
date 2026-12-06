@@ -610,7 +610,8 @@ pub async fn execute_web_fetch(url_str: &str, max_bytes: Option<u64>) -> ToolRes
 /// (independently mitigated, so one being challenge-blocked rarely blocks the
 /// other). The Instant Answer API is a topic-abstract lookup, NOT a search
 /// backend: it returns an empty payload for the vast majority of queries —
-/// which is why web_search previously reported "未找到相关结果" for nearly every
+/// which is why web_search previously reported "no relevant results found" for
+/// nearly every
 /// search when it was the only source.
 pub async fn execute_web_search(query: &str, count: Option<u64>) -> ToolResult {
     // Rate limiting

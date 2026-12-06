@@ -25,7 +25,7 @@ export interface CheckboxProps {
 
 const Checkbox: Component<CheckboxProps> = (p) => (
   <label
-    class={`flex items-center gap-1.5 cursor-pointer select-none hover:text-white/70 transition-colors ${p.class ?? ''}`}
+    class={`flex items-center gap-1.5 cursor-pointer select-none hover:text-[rgba(var(--text-base-rgb),0.7)] transition-colors ${p.class ?? ''}`}
     style={p.style}
     onClick={() => p.onChange(!p.checked)}
   >
@@ -33,7 +33,8 @@ const Checkbox: Component<CheckboxProps> = (p) => (
       class="w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-all duration-150"
       classList={{
         'bg-[rgba(var(--primary-rgb),0.25)] border-[rgba(var(--primary-rgb),0.4)]': p.checked,
-        'bg-transparent border-white/[0.15] hover:border-white/[0.3]': !p.checked,
+        'bg-transparent border-[rgba(var(--border-rgb),0.15)] hover:border-[rgba(var(--border-rgb),0.3)]':
+          !p.checked,
       }}
     >
       <Show when={p.checked}>

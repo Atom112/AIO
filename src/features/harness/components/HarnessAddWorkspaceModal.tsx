@@ -2,7 +2,7 @@
  * Add-workspace modal — register a workspace for the currently selected harness
  * tool. Two sources: a folder picked via the native dialog, or one of the
  * existing AIO project paths (quick-add chips). Acrylic modal per AGENTS.md
- * (ProjectSettingsModal is the reference implementation).
+ * (ProjectSettingsPanel is the reference implementation).
  */
 import { Component, createSignal, For, Show } from 'solid-js';
 import { open } from '@tauri-apps/plugin-dialog';
@@ -74,18 +74,20 @@ const HarnessAddWorkspaceModal: Component<HarnessAddWorkspaceModalProps> = (prop
           <Icon name="x" class="w-4 h-4" />
         </button>
 
-        <div class="text-sm font-medium text-white/85 mb-4">{t('harness.addWorkspace.title')}</div>
+        <div class="text-sm font-medium text-[rgba(var(--text-base-rgb),0.85)] mb-4">
+          {t('harness.addWorkspace.title')}
+        </div>
 
         {/* Folder picker */}
         <div class="flex items-center gap-2 mb-2">
           <input
-            class="flex-1 min-w-0 rounded-lg bg-[rgba(0,0,0,0.2)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-white placeholder:text-white/25 outline-none focus:border-pri-50 transition-colors"
+            class="flex-1 min-w-0 rounded-lg bg-[rgba(0,0,0,0.2)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.35)] outline-none focus:border-pri-50 transition-colors"
             placeholder={t('harness.addWorkspace.pathPlaceholder')}
             value={path()}
             onInput={(e) => setPath(e.currentTarget.value)}
           />
           <button
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-white/[0.06] border border-white/10 text-white/60 hover:bg-white/[0.1] hover:text-white/85 active:scale-95 transition-all duration-200 cursor-pointer shrink-0"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.1)] text-[rgba(var(--text-base-rgb),0.6)] hover:bg-[var(--hover-bg)] hover:text-[rgba(var(--text-base-rgb),0.85)] active:scale-95 transition-all duration-200 cursor-pointer shrink-0"
             onClick={() => void pickFolder()}
           >
             <Icon name="folder" size={12} />
@@ -95,7 +97,7 @@ const HarnessAddWorkspaceModal: Component<HarnessAddWorkspaceModalProps> = (prop
 
         {/* Name (optional) */}
         <input
-          class="w-full rounded-lg bg-[rgba(0,0,0,0.2)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-white placeholder:text-white/25 outline-none focus:border-pri-50 transition-colors mb-3"
+          class="w-full rounded-lg bg-[rgba(0,0,0,0.2)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.35)] outline-none focus:border-pri-50 transition-colors mb-3"
           placeholder={t('harness.addWorkspace.namePlaceholder')}
           value={name()}
           onInput={(e) => setName(e.currentTarget.value)}
@@ -103,7 +105,7 @@ const HarnessAddWorkspaceModal: Component<HarnessAddWorkspaceModalProps> = (prop
 
         {/* Quick-add from AIO projects */}
         <Show when={knownProjects().length > 0}>
-          <div class="text-[11px] text-white/35 mb-1.5">
+          <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.45)] mb-1.5">
             {t('harness.addWorkspace.fromProjects')}
           </div>
           <div class="flex flex-wrap gap-1.5 mb-3 max-h-[110px] overflow-y-auto">
@@ -112,8 +114,8 @@ const HarnessAddWorkspaceModal: Component<HarnessAddWorkspaceModalProps> = (prop
                 <button
                   class={`inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] border transition-colors cursor-pointer ${
                     path() === p.path
-                      ? 'border-[rgba(var(--primary-rgb),0.5)] bg-[rgba(var(--primary-rgb),0.1)] text-white'
-                      : 'border-white/10 bg-white/[0.04] text-white/55 hover:text-white/85 hover:bg-white/[0.08]'
+                      ? 'border-[rgba(var(--primary-rgb),0.5)] bg-[rgba(var(--primary-rgb),0.1)] text-[rgb(var(--text-base-rgb))]'
+                      : 'border-[rgba(var(--border-rgb),0.1)] bg-[rgba(var(--overlay-rgb),0.04)] text-[rgba(var(--text-base-rgb),0.65)] hover:text-[rgba(var(--text-base-rgb),0.85)] hover:bg-[var(--hover-bg)]'
                   }`}
                   title={p.path}
                   onClick={() => {

@@ -108,14 +108,16 @@ const FeedbackSection: Component = () => {
     >
       {/* Title */}
       <div class="flex items-center gap-2 mb-3">
-        <Icon name="chat" size={16} class="text-white/50" />
-        <span class="text-sm font-medium text-white/80">{t('feedback.title')}</span>
+        <Icon name="chat" size={16} class="text-[rgba(var(--text-base-rgb),0.6)]" />
+        <span class="text-sm font-medium text-[rgba(var(--text-base-rgb),0.8)]">
+          {t('feedback.title')}
+        </span>
       </div>
 
       {/* Environment snapshot (click-to-copy affordance lives in the title tooltip) */}
       <div class="mb-4">
         <div
-          class="flex items-center gap-2 rounded-lg px-3 py-2 font-mono text-[11px] text-white/55 cursor-pointer transition-colors hover:text-white/75"
+          class="flex items-center gap-2 rounded-lg px-3 py-2 font-mono text-[11px] text-[rgba(var(--text-base-rgb),0.65)] cursor-pointer transition-colors hover:text-[rgba(var(--text-base-rgb),0.75)]"
           style={{
             background: 'rgba(var(--text-base-rgb),0.04)',
             border: '1px solid var(--border-dim)',
@@ -124,7 +126,11 @@ const FeedbackSection: Component = () => {
           title={t('feedback.copySnapshot')}
         >
           <span class="flex-1 truncate">{snapshot()?.summary ?? t('feedback.loading')}</span>
-          <Icon name={copied() ? 'check' : 'copy'} size={13} class="shrink-0 text-white/30" />
+          <Icon
+            name={copied() ? 'check' : 'copy'}
+            size={13}
+            class="shrink-0 text-[rgba(var(--text-base-rgb),0.4)]"
+          />
         </div>
       </div>
 
@@ -152,12 +158,14 @@ const FeedbackSection: Component = () => {
           {exporting() ? t('feedback.exporting') : t('feedback.exportDiagnostics')}
         </button>
         <Show when={exported()}>
-          <span class="text-[11px] text-white/35 truncate max-w-[300px]">
+          <span class="text-[11px] text-[rgba(var(--text-base-rgb),0.45)] truncate max-w-[300px]">
             {t('feedback.exportedTo')} {exported()}
           </span>
         </Show>
       </div>
-      <div class="text-[10px] text-white/25 mt-1.5 leading-4">{t('feedback.privacyNote')}</div>
+      <div class="text-[10px] text-[rgba(var(--text-base-rgb),0.35)] mt-1.5 leading-4">
+        {t('feedback.privacyNote')}
+      </div>
     </div>
   );
 };

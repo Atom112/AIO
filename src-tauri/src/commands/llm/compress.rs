@@ -199,15 +199,18 @@ pub(crate) async fn compress_context(
     {
         Ok(s) => s,
         Err(e) if e == "cancelled" => {
-            // LOOP-3: early 区已 drain——取消返回前放回原位，调用方拿到的
-            // 上下文不缺一整段（即使本轮即将终止）
+            // LOOP-3: the early section is already drained — put it back before
+            // returning on cancel, so the caller's context is not missing a
+            // whole segment (even though this turn is about to end)
             messages.splice(prefix_end..prefix_end, early);
             return Err("cancelled".into());
         }
         Err(e) => {
-            // LOOP-3: 摘要与归档都失败时，early 消息必须原样放回（历史实现
-            // 在 drain 之后用 `?` 传播归档错误，调用方拿到的残缺上下文
-            // 继续跑下一轮且无用户可见告警）
+            // LOOP-3: when both summarization and archiving fail, the early
+            // messages must go back verbatim (the historic implementation
+            // propagated the archive error with `?` after draining, leaving the
+            // caller's truncated context to keep running turns with no
+            // user-visible warning)
             match archive_early_messages(window.app_handle(), &early, model, locale) {
                 Ok(placeholder) => {
                     tracing::warn!(

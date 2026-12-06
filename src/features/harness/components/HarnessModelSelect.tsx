@@ -49,7 +49,7 @@ const HarnessModelSelect: Component<HarnessModelSelectProps> = (props) => {
           setOpen((o) => !o);
         }}
         onMouseEnter={(e) => {
-          e.currentTarget.style.background = 'rgba(var(--text-base-rgb),0.06)';
+          e.currentTarget.style.background = 'var(--hover-bg)';
         }}
         onMouseLeave={(e) => {
           if (!open()) e.currentTarget.style.background = 'transparent';
@@ -82,7 +82,7 @@ const HarnessModelSelect: Component<HarnessModelSelectProps> = (props) => {
 
       {/* Popup panel (chat ModelSelector replica: upward, acrylic, scrollable) */}
       <div
-        class="absolute bottom-full left-0 mb-2 z-[41] w-[300px] rounded-xl overflow-hidden flex flex-col transition-all duration-200 ease-out origin-bottom"
+        class="menu-surface absolute bottom-full left-0 mb-2 z-[41] w-[300px] rounded-xl overflow-hidden flex flex-col transition-all duration-200 ease-out origin-bottom"
         classList={{
           'opacity-0 scale-95 translate-y-1 pointer-events-none': !open(),
           'opacity-100 scale-100 translate-y-0 pointer-events-auto': open(),
@@ -98,7 +98,7 @@ const HarnessModelSelect: Component<HarnessModelSelectProps> = (props) => {
         <div
           class="px-3 py-2 text-[11px] font-bold uppercase tracking-widest sticky top-0"
           style={{
-            color: 'rgba(var(--text-base-rgb),0.35)',
+            color: 'rgba(var(--text-base-rgb),0.45)',
             background: 'rgba(var(--text-base-rgb),0.04)',
             'border-bottom': '1px solid var(--border-dim)',
           }}
@@ -121,8 +121,8 @@ const HarnessModelSelect: Component<HarnessModelSelectProps> = (props) => {
                   }}
                   onMouseEnter={(e) => {
                     if (props.value !== opt.value) {
-                      e.currentTarget.style.background = 'rgba(var(--text-base-rgb),0.06)';
-                      e.currentTarget.style.color = 'white';
+                      e.currentTarget.style.background = 'var(--hover-bg)';
+                      e.currentTarget.style.color = 'rgb(var(--text-base-rgb))';
                     }
                   }}
                   onMouseLeave={(e) => {
@@ -152,7 +152,9 @@ const HarnessModelSelect: Component<HarnessModelSelectProps> = (props) => {
                     </Show>
                   </div>
                   <div class="flex-1 min-w-0">
-                    <div class="text-[13px] text-white font-medium truncate">{opt.label}</div>
+                    <div class="text-[13px] text-[rgb(var(--text-base-rgb))] font-medium truncate">
+                      {opt.label}
+                    </div>
                   </div>
                   <Show when={props.value === opt.value}>
                     <Icon

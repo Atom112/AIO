@@ -1,6 +1,5 @@
 /**
- * Provider detail page (LobeHub v2)
- * Route: /settings/provider/:providerId
+ * Provider detail view (LobeHub v2), rendered inline by the settings tab (no sub-route).
  *
  * Data flow:
  * - Enabled state / enabled model list / form fields: written directly to providerConfigs + disk, no save button
@@ -8,7 +7,6 @@
  * - Text fields (URL/Key/Proxy/displayName): auto-save on input
  */
 import { Component, createSignal, createMemo, Show, For, onMount, onCleanup } from 'solid-js';
-import { useNavigate, useParams } from '@solidjs/router';
 import {
   saveProviderConfigs,
   testProviderConnection,
@@ -36,7 +34,7 @@ import { getProviderLogo } from '../../core/utils/modelLogo';
 import ModelRow from '../../shared/components/ModelRow';
 import Icon from '../../shared/components/Icon';
 import Dropdown from '../../shared/components/Dropdown';
-// 阶段4（设置样板收敛）: shared glow switch + toast (was per-page inline copies)
+// Shared glow switch + toast (was per-page inline copies; settings boilerplate convergence)
 import Switch from '../../shared/components/Switch';
 import { ToastBubble, useToast } from '../../shared/components/Toast';
 import {
@@ -61,18 +59,20 @@ const sameFetchedModels = (a: FetchedModel[] | undefined, b: FetchedModel[]): bo
   return b.every((m) => sa.has(key(m)));
 };
 
-const ProviderDetail: Component = () => {
-  const params = useParams<{ providerId: string }>();
-  const navigate = useNavigate();
+interface ProviderDetailProps {
+  /** Provider to configure. */
+  providerId: string;
+}
 
-  const providerId = () => decodeURIComponent(params.providerId);
+const ProviderDetail: Component<ProviderDetailProps> = (props) => {
+  const providerId = () => decodeURIComponent(props.providerId);
   const isCustom = () => providerId().startsWith('custom-');
   const localEngineDef = () => getLocalEngineProvider(providerId());
   const isLocalEngine = () => localEngineDef() !== undefined;
 
   // ===== catalog / state =====
   const [catalogReady, setCatalogReady] = createSignal(false);
-  // 阶段4（设置样板收敛）: shared toast state (timer auto-cleared on replace + dispose)
+  // Shared toast state (timer auto-cleared on replace + dispose)
   const { toast, showToast } = useToast();
 
   const [testState, setTestState] = createSignal<{
@@ -511,25 +511,21 @@ const ProviderDetail: Component = () => {
   return (
     <div class="h-full overflow-y-auto">
       <div class="max-w-5xl mx-auto p-4 sm:p-6">
-        {/* Top: back button + title */}
-        <div class="flex items-center gap-3 mb-5 animate-row-in">
-          <button type="button" class={btnSecondarySm} onClick={() => navigate('/settings')}>
-            <Icon name="arrow-left" size={14} /> {t('provider.back')}
-          </button>
-          <Show when={!catalogReady()}>
-            <span class="text-xs text-[rgba(var(--text-base-rgb),0.55)] flex items-center gap-1.5">
+        <Show when={!catalogReady()}>
+          <div class="flex items-center gap-3 mb-5 animate-row-in">
+            <span class="text-xs text-[rgba(var(--text-base-rgb),0.65)] flex items-center gap-1.5">
               <span class="w-1.5 h-1.5 rounded-full bg-pri animate-pulse" />
               {t('provider.loadingCatalog')}
             </span>
-          </Show>
-        </div>
+          </div>
+        </Show>
 
         {/* Provider header card */}
         <div
           class="glass-card mb-4 flex items-center gap-4 animate-row-in"
           style={{ 'animation-delay': '30ms' }}
         >
-          <div class="flex items-center justify-center w-12 h-12 rounded-lg bg-white border border-white/85 shadow-[0_1px_3px_rgba(0,0,0,0.15)] overflow-hidden shrink-0 text-[var(--color-dark-700)]">
+          <div class="flex items-center justify-center w-12 h-12 rounded-lg bg-white border border-[rgba(var(--border-rgb),0.85)] shadow-[0_1px_3px_rgba(0,0,0,0.15)] overflow-hidden shrink-0 text-[var(--color-dark-700)]">
             {getProviderLogo(providerId()) ? (
               <img
                 src={getProviderLogo(providerId())!}
@@ -543,10 +539,10 @@ const ProviderDetail: Component = () => {
             )}
           </div>
           <div class="grow min-w-0">
-            <h1 class="text-xl font-bold text-white truncate tracking-tight">
+            <h1 class="text-xl font-bold text-[rgb(var(--text-base-rgb))] truncate tracking-tight">
               {userCfg()?.displayName ?? providerMeta()?.name ?? providerId()}
             </h1>
-            <div class="text-xs text-[rgba(var(--text-base-rgb),0.55)] font-mono mt-1 flex items-center gap-2 flex-wrap">
+            <div class="text-xs text-[rgba(var(--text-base-rgb),0.65)] font-mono mt-1 flex items-center gap-2 flex-wrap">
               <Show when={isCustom()}>
                 <span
                   class="inline-flex items-center px-[7px] py-px rounded-full text-[9px] font-semibold tracking-[0.5px] uppercase leading-[1.6]"
@@ -608,7 +604,7 @@ const ProviderDetail: Component = () => {
                 href={(providerMeta() as any).doc}
                 target="_blank"
                 rel="noopener noreferrer"
-                class="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md border border-white/10 text-[rgba(var(--text-base-rgb),0.65)] hover:border-pri-30 hover:text-pri transition-all duration-200"
+                class="flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md border border-[rgba(var(--border-rgb),0.1)] text-[rgba(var(--text-base-rgb),0.65)] hover:border-pri-30 hover:text-pri transition-all duration-200"
               >
                 <Icon name="book" size={12} /> {t('provider.docs')}
               </a>
@@ -645,7 +641,7 @@ const ProviderDetail: Component = () => {
               </label>
               <input
                 type="text"
-                class="bg-black/25 border border-white/[0.08] rounded-lg text-white transition-[border-color,background,box-shadow] duration-200 placeholder:text-white/30 hover:border-white/[0.14] focus:outline-none w-full px-3 py-2 text-sm"
+                class="bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.4)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none w-full px-3 py-2 text-sm"
                 value={userCfg()?.displayName ?? ''}
                 onInput={(e) => updateField('displayName', e.currentTarget.value)}
               />
@@ -656,7 +652,7 @@ const ProviderDetail: Component = () => {
               </label>
               <input
                 type="text"
-                class="bg-black/25 border border-white/[0.08] rounded-lg text-white transition-[border-color,background,box-shadow] duration-200 placeholder:text-white/30 hover:border-white/[0.14] focus:outline-none w-full px-3 py-2 text-sm font-mono"
+                class="bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.4)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none w-full px-3 py-2 text-sm font-mono"
                 value={userCfg()?.apiUrl ?? ''}
                 placeholder={localEngineDef()?.defaultApiUrl ?? ''}
                 onInput={(e) => updateField('apiUrl', e.currentTarget.value)}
@@ -670,7 +666,7 @@ const ProviderDetail: Component = () => {
                 <input
                   type="password"
                   placeholder="sk-..."
-                  class="bg-black/25 border border-white/[0.08] rounded-lg text-white transition-[border-color,background,box-shadow] duration-200 placeholder:text-white/30 hover:border-white/[0.14] focus:outline-none w-full px-3 py-2 text-sm font-mono"
+                  class="bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.4)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none w-full px-3 py-2 text-sm font-mono"
                   value={userCfg()?.apiKey ?? ''}
                   onInput={(e) => updateField('apiKey', e.currentTarget.value)}
                 />
@@ -687,7 +683,7 @@ const ProviderDetail: Component = () => {
                 <input
                   type="text"
                   placeholder={t('provider.proxyPlaceholder')}
-                  class="bg-black/25 border border-white/[0.08] rounded-lg text-white transition-[border-color,background,box-shadow] duration-200 placeholder:text-white/30 hover:border-white/[0.14] focus:outline-none w-full px-3 py-2 text-sm font-mono"
+                  class="bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.4)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none w-full px-3 py-2 text-sm font-mono"
                   value={userCfg()?.proxyUrl ?? ''}
                   onInput={(e) => updateField('proxyUrl', e.currentTarget.value || undefined)}
                 />
@@ -696,8 +692,8 @@ const ProviderDetail: Component = () => {
           </div>
 
           {/* Enable toggle + action buttons */}
-          <div class="flex items-center gap-3 flex-wrap pt-3 border-t border-white/5">
-            {/* 阶段4（设置样板收敛）: glow switch is the shared component; the label stays a
+          <div class="flex items-center gap-3 flex-wrap pt-3 border-t border-[rgba(var(--border-rgb),0.05)]">
+            {/* Glow switch is the shared component; the label stays a
                 plain button (switch-in-button is invalid HTML) */}
             <div class="flex items-center gap-2.5">
               <Switch
@@ -707,7 +703,7 @@ const ProviderDetail: Component = () => {
               />
               <button
                 type="button"
-                class="text-sm text-white bg-transparent border-0 p-0 cursor-pointer"
+                class="text-sm text-[rgb(var(--text-base-rgb))] bg-transparent border-0 p-0 cursor-pointer"
                 onClick={() => toggleProviderEnabled(!(userCfg()?.enabled ?? false))}
               >
                 {t('provider.enableProvider')}
@@ -781,7 +777,7 @@ const ProviderDetail: Component = () => {
                   'bg-gray-500': !engineInstallInfo()?.installed,
                 }}
               />
-              <span class="text-white/80">
+              <span class="text-[rgba(var(--text-base-rgb),0.8)]">
                 {engineInstallInfo()?.installed
                   ? t('engine.installed')
                   : engineInstallInfo() === null
@@ -789,7 +785,9 @@ const ProviderDetail: Component = () => {
                     : t('engine.notInstalled')}
               </span>
               <Show when={engineInstallInfo()?.version}>
-                <span class="text-white/40 text-xs font-mono">{engineInstallInfo()!.version}</span>
+                <span class="text-[rgba(var(--text-base-rgb),0.4)] text-xs font-mono">
+                  {engineInstallInfo()!.version}
+                </span>
               </Show>
             </div>
 
@@ -803,7 +801,7 @@ const ProviderDetail: Component = () => {
                   'bg-red-400': isServerAlive() === 'dead',
                 }}
               />
-              <span class="text-white/80 text-sm">
+              <span class="text-[rgba(var(--text-base-rgb),0.8)] text-sm">
                 {isServerAlive() === 'alive'
                   ? t('engine.running')
                   : isServerAlive() === 'checking'
@@ -854,7 +852,8 @@ const ProviderDetail: Component = () => {
             classList={{
               'bg-green-400/[0.08] border-green-400/25 text-green-300': testState().status === 'ok',
               'bg-red-400/[0.08] border-red-400/25 text-red-300': testState().status === 'fail',
-              'bg-pri/5 border-pri text-white': testState().status === 'testing',
+              'bg-pri/5 border-pri text-[rgb(var(--text-base-rgb))]':
+                testState().status === 'testing',
             }}
           >
             <Show
@@ -869,7 +868,7 @@ const ProviderDetail: Component = () => {
             </Show>
             <span class="flex-1">{testState().msg}</span>
             <Show when={testState().sampleModels && testState().sampleModels!.length > 0}>
-              <span class="text-[rgba(var(--text-base-rgb),0.55)] font-mono">
+              <span class="text-[rgba(var(--text-base-rgb),0.65)] font-mono">
                 ({testState().sampleModels!.slice(0, 3).join(', ')}...)
               </span>
             </Show>
@@ -919,9 +918,11 @@ const ProviderDetail: Component = () => {
             <div class="space-y-1.5">
               <For each={testState().sampleModels}>
                 {(modelId) => (
-                  <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-white/5 border border-white/10">
+                  <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-[rgba(var(--overlay-rgb),0.05)] border border-[rgba(var(--border-rgb),0.1)]">
                     <Icon name="model" size={14} />
-                    <span class="text-xs text-white font-mono">{modelId}</span>
+                    <span class="text-xs text-[rgb(var(--text-base-rgb))] font-mono">
+                      {modelId}
+                    </span>
                   </div>
                 )}
               </For>
@@ -943,13 +944,15 @@ const ProviderDetail: Component = () => {
               <div class="space-y-1.5 mb-3">
                 <For each={Object.entries(userCfg()?.localModelPaths ?? {})}>
                   {([modelId, path]) => (
-                    <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-white/5 border border-white/10">
+                    <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-[rgba(var(--overlay-rgb),0.05)] border border-[rgba(var(--border-rgb),0.1)]">
                       <Icon name="file" size={14} />
-                      <span class="flex-1 text-xs text-white font-mono truncate">{path}</span>
+                      <span class="flex-1 text-xs text-[rgb(var(--text-base-rgb))] font-mono truncate">
+                        {path}
+                      </span>
                       <button
                         type="button"
                         class={
-                          'w-5 h-5 text-[rgba(var(--text-base-rgb),0.55)] hover:text-red-400 ' +
+                          'w-5 h-5 text-[rgba(var(--text-base-rgb),0.65)] hover:text-red-400 ' +
                           btnIcon
                         }
                         onClick={() => removeLocalModelFile(modelId)}
@@ -981,7 +984,7 @@ const ProviderDetail: Component = () => {
                 })}
               </div>
             </div>
-            <div class="text-xs text-[rgba(var(--text-base-rgb),0.55)] italic mb-3 px-1">
+            <div class="text-xs text-[rgba(var(--text-base-rgb),0.65)] italic mb-3 px-1">
               {t('provider.customModelsHint')}
             </div>
             <Show when={(userCfg()?.fetchedModels?.length ?? 0) > 0}>
@@ -1044,7 +1047,7 @@ const ProviderDetail: Component = () => {
                   <input
                     type="text"
                     placeholder={t('provider.searchModels')}
-                    class="bg-black/25 border border-white/[0.08] rounded-lg text-white transition-[border-color,background,box-shadow] duration-200 placeholder:text-white/30 hover:border-white/[0.14] focus:outline-none pl-7 pr-3 py-1 text-xs"
+                    class="bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.4)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none pl-7 pr-3 py-1 text-xs"
                     style={{ width: '180px' }}
                     value={search()}
                     onInput={(e) => setSearch(e.currentTarget.value)}
@@ -1112,7 +1115,7 @@ const ProviderDetail: Component = () => {
                       <span class="truncate max-w-[200px]">{mid}</span>
                       <button
                         type="button"
-                        class="w-4 h-4 flex items-center justify-center rounded-full text-[12px] leading-none transition-colors hover:bg-white/15"
+                        class="w-4 h-4 flex items-center justify-center rounded-full text-[12px] leading-none transition-colors hover:bg-[var(--hover-bg)]"
                         title={t('common.delete')}
                         onClick={() => removeOrphan(mid)}
                       >
@@ -1151,7 +1154,7 @@ const ProviderDetail: Component = () => {
           </div>
         </Show>
 
-        {/* 阶段4（设置样板收敛）: shared toast bubble */}
+        {/* Shared toast bubble */}
         <ToastBubble toast={toast()} />
       </div>
     </div>

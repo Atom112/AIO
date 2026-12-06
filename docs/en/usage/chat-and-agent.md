@@ -12,6 +12,8 @@ A project is not a copy of the directory. The Agent's file, Shell, Git, LSP, and
 
 Use the "+" button at the bottom of the left sidebar to open the `ProjectCreateModal`, which contains a name input and a directory browser. The path is validated on input to ensure the directory is usable. The modal has enter/exit animations.
 
+Creating a project initializes its `.aio/` directory (`skills.json`, `mcp-servers.json`) and, when the directory is not already inside a git repository, runs `git init` so the project starts with version control. An enclosing repository is reused instead of creating a nested one. `.aio/` is added to the repository's `.gitignore`, and a machine without `git` still creates the project.
+
 ### Editing a Project
 
 The `ProjectSettingsModal` supports changing the project name, binding a preferred model, and enabling/disabling MCP Servers and Skills. Once changes are confirmed, the corresponding configuration files in the project's `.aio/` directory are updated accordingly.
@@ -24,6 +26,7 @@ The chat input area provides the following controls:
 - **Reasoning Intensity**: Off, Low, Medium, High (slider control). For models that accept a native reasoning parameter (detected via the model catalog's reasoning capability flag), the level is sent as a real request parameter — `reasoning_effort` on OpenAI-compatible endpoints, a converted `thinking` budget on Anthropic endpoints; unsupported models fall back to injected prompts. When the Provider returns native `reasoning_content`, it is displayed separately. On the official DeepSeek API the mapping is special: **"Off" explicitly disables thinking** (DeepSeek thinking is ON at high effort by default and cannot be turned off by simply omitting the parameter); "Medium" is sent as Low on DeepSeek's real effort ladder (low/high/max); subagent rounds disable thinking by default (executor role, not high-effort reasoning). In tool-carrying DeepSeek conversations each round's `reasoning_content` rides the messages back per DeepSeek's documented contract (the model's cross-round working memory).
 - **Web Search**: Allows the Agent to use `web_search` and `web_fetch`. Normal chat only receives a web search prompt and does not automatically get project tools.
 - **Agent Mode**: Switch between Read-only, Workspace edit, Full permission, Machine full trust, and Plan.
+- **@ File references**: In a project conversation, type `@` to list workspace files; fuzzy search and the arrow keys narrow the list, and selecting a file inserts its relative path (e.g. `@src/main.ts`) so the Agent can read it when needed. Hidden root entries and dependency/build directories such as `node_modules`, `target`, `dist`, and `build` are not listed.
 
 `Ctrl+Shift+R` cycles through reasoning intensity levels, `Ctrl+Shift+S` toggles web search, and `Esc` stops the current generation. Settings are persisted in the local WebView.
 
@@ -33,7 +36,7 @@ When the model catalog provides context window information, the interface shows 
 - **TokenBar**: Context window progress bar with color coding (green -> yellow -> red), showing used tokens / max tokens in real time.
 - **TokenStatsBar**: Summary bar showing total tokens, request count, estimated cost, cache hit rate, and time to first token (TTFT — taken from the most recent request; hover for the full breakdown).
 
-When usage reaches approximately 75% and there are more than 10 messages, AIO summarizes older messages while keeping the most recent messages within a token budget (about 20k tokens, at least one full turn); the new summary fully replaces the old one to avoid bloat. You can also use `/compact` to compress manually.
+When usage reaches approximately 75% and there are more than 10 messages, AIO summarizes older messages while keeping the most recent messages within a token budget (about 20k tokens, at least one full turn); the new summary fully replaces the old one to avoid bloat. You can also use `/compact` to compress manually. Compaction runs per topic in the background: switching topics or continuing the conversation does not cancel it, and the result is written back to the original topic when ready.
 
 Components are located in `src/features/chat/components/` (`SessionStats.tsx`, `TokenBar.tsx`, `TokenStatsBar.tsx`).
 
@@ -41,18 +44,19 @@ Components are located in `src/features/chat/components/` (`SessionStats.tsx`, `
 
 - **Edit**: Editing a user message deletes it and the immediately following assistant reply, places the original text back in the input box, and re-sends it on confirmation.
 - **Delete**: Deleting a single message also updates the corresponding record in SQLite.
+- **New topic**: Clicking "+" opens the new-topic welcome view without adding an empty row to the left sidebar. The topic is created only on the first real send, with a provisional title taken from the first message.
+- **Close all tabs**: Closing the last tab clears the project/topic context and shows a bare welcome screen — no composer and no starter cards, so the app never silently falls back to a particular project or topic. Picking a topic/project or creating a new topic restores a context.
 - **Branch**: Create a new topic from a specific message; the original topic remains unchanged.
-- **Auto-title**: A title is generated after the first round of replies completes; if the request fails, a locally truncated version of the first user message is used as the fallback title.
+- **Auto-title**: The final title is generated by the model after the first round of replies; if the request fails, the locally truncated first-message title is kept.
 - **Stop**: Terminates the current stream and Agent loop. Already produced text, steps, and file changes are retained. Stopping is two-phase: a cooperative cancel signal first (a running command is killed together with its whole process tree), then a force-terminate if the task has not responded within about 2 seconds — the stop path then performs the terminal bookkeeping itself, so stop always works, with no app restart needed.
 - **Disconnects and recovery**: a stream with no data for 120 seconds is declared broken and errors out; a checkpoint is written at the end of every tool round, so after a crash or unexpected exit the turn can resume from the latest round; after an interface refresh (e.g. a WebView reload), a startup reconciliation re-discovers turns still running in the backend, keeping the stop button and thinking state functional. The in-flight assistant message is persisted incrementally as each tool result lands — even if the app dies mid-turn, finished steps and generated text stay in the transcript; on cold start, leftover "calling/running" states are marked interrupted and empty placeholders are dropped. When a turn is resumed from a checkpoint, the text generated before the crash is merged with the post-resume text into the same message.
 - **Search**: the search box at the top of the topic sidebar searches chat history within the current scope (a project, or plain chat as its own single scope) — one scope never surfaces another scope's records. Matches appear in a list under the search box showing the topic name and a context snippet; clicking a match jumps to the message and highlights it (the paged rendering window expands automatically when the target sits outside it).
 
 ### Sidebar Collapse
 
-Both sidebars support collapsing to expand the message area:
+The left sidebar supports collapsing to expand the message area:
 
 - **Left Sidebar** (`ProjectSidebar`): Collapses to a 48px icon bar. Hovering reveals the project list and conversation entries. Toggle with the collapse button or the `Ctrl+B` shortcut. The `isCollapsed` property controls the collapsed state.
-- **Right Sidebar** (`TopicSidebar`): `isCollapsed` controls a transition animation from `0%` to `${width}%`. Toggle with the collapse button or the `Ctrl+Alt+B` shortcut.
 
 ## Agent Modes
 
@@ -90,17 +94,17 @@ Agent mode provides several built-in tools. In addition to file, Git, and search
   - Destructive: `rm`/`del`/`format`;
   - Installation: `curl`/`wget`/`pip`/`npm`;
   - Network: `ssh`/`nc`, etc.
-- **Sub-agent Permissions**: Different roles have different allowances for `execute_command` -- `general`/`debugger`/`tester` are allowed, others are denied.
+- **Subagent Permissions**: Different roles have different allowances for `execute_command` -- `general`/`debugger`/`tester` are allowed, others are denied.
 
 > See the full tool list in [Agent Tools Reference](agent-tools.md), including parameter descriptions, return values, and default permissions for each tool.
 
 ## Agent Process and File Changes
 
-Agent replies display steps including reasoning, tool calls, sub-agents, and elapsed time. Steps, tool results, and final text are written to the message record and persist after app restart; overly long results are truncated in the UI to avoid bloating the message area.
+Agent replies display steps including reasoning, tool calls, subagents, and elapsed time. Steps, tool results, and final text are written to the message record and persist after app restart; overly long results are truncated in the UI to avoid bloating the message area.
 
-The "Background Tasks" pull-up menu on the right of the Agent status bar (left of the sub-agent menu) tracks the app's own background async jobs live: automatic memory extraction and consolidation (fired asynchronously after each turn, scheduled daily in the background), index rebuilds, code indexing, embedding / local GGUF model downloads, and commands still running after 5 seconds (builds, tests and other shell scripts the app is waiting on, including ones launched by sub-agents — they show the command text and elapsed time, and stop together with their turn, so no separate control is needed). Each entry shows the kind, the owning project / model / command text, and a progress bar or elapsed time — download progress stays visible after leaving the settings page, and entries vanish automatically once their job settles. The jobs themselves are still controlled from their own surfaces (the project memory panel and the model settings pages).
+The "Background Tasks" pull-up menu on the right of the Agent status bar (left of the subagent menu) tracks the app's own background async jobs live: automatic memory extraction and consolidation (fired asynchronously after each turn, scheduled daily in the background), index rebuilds, code indexing, embedding / local GGUF model downloads, and commands still running after 5 seconds (builds, tests and other shell scripts the app is waiting on, including ones launched by subagents — they show the command text and elapsed time, and stop together with their turn, so no separate control is needed). Each entry shows the kind, the owning project / model / command text, and a progress bar or elapsed time — download progress stays visible after leaving the settings page, and entries vanish automatically once their job settles. The jobs themselves are still controlled from their own surfaces (the project memory panel and the model settings pages).
 
-Before file tool execution, a unified Diff can be shown in the approval bubble. After execution, a summary below the reply shows added/deleted lines per file and allows expanding the Diff.
+Before file tool execution, a unified Diff can be shown in the approval bubble. After execution, a summary below the reply shows added/deleted lines per file. The file bubbles stay in the conversation; clicking a file row opens the full Diff as its own tab in the main tab strip — diff tabs sit at the same level as conversation and settings tabs, labelled with the file name, and can be switched and closed among them. Closing the active diff tab returns to the conversation.
 
 In Git projects, you can revert changes for individual files or the entire batch. Revert works by restoring the target files to `HEAD`:
 
@@ -111,7 +115,9 @@ When a tool fails, the app configuration enables automatic retries by default: u
 
 ### DiffView Component
 
-`DiffView` (`src/shared/components/DiffView.tsx`) parses Diff content with unified formatting and color-coded hunk headers. Supports expanding/collapsing change blocks, shows added/deleted line counts per file, and includes a file-level revert button.
+`DiffView` (`src/shared/components/DiffView.tsx`) parses Diff content with unified formatting and color-coded hunk headers. In the conversation, file bubbles keep only the summary row; clicking one opens the full Diff as a peer tab in the main tab strip (`detailMode="tab"`), while approval bubbles still expand/collapse inline. It shows added/deleted line counts per file and includes a file-level revert button.
+
+Diff-tab state lives in `src/core/store/diff-tabs.ts` (session-only; cleared when the assistant/topic switches); the tab strip is `ChatTabs`, the tab content is `DiffTabView`, and Diff rendering lives in `DiffLines`.
 
 ## Git and LSP
 
@@ -133,9 +139,11 @@ Project-level memory (semantic RAG) is enabled in the project settings dialog (r
 
 Facts are stored in `.aio/memory/memory.sqlite` and relevant facts are auto-injected into later conversations. A legacy `.aio/knowledge.json` is auto-migrated the first time memory is opened. See [App Settings and Shortcuts](app-settings-and-shortcuts.md#project-memory-rag) for details.
 
-## Sub-agents
+## Subagents
 
-AIO includes built-in roles for exploration, implementation, general tasks, architecture, diagnosis, review, documentation, testing, and requirements analysis. Each role has its own system prompt and tool allow/deny list, and cannot create further sub-agents.
+AIO includes built-in roles for exploration, implementation, general tasks, architecture, diagnosis, review, documentation, testing, and requirements analysis. Each role has its own system prompt and tool allow/deny list, and cannot create further subagents.
+
+Clicking a subagent card in the timeline (or an entry in the "Subagents" pull-up menu on the status bar) opens a peer tab in the tab strip, titled "topic name-Subagent n" (n is the subagent's ordinal within the topic); clicking the same subagent again never duplicates the tab. Subagent tabs are fully independent: switching topics or projects never closes them — they disappear only when you close them manually or their topic/subagent data is deleted; clicking a tab switches back to its own topic and shows that subagent's conversation. Tabs survive app restarts (up to 12).
 
 The main Agent has two delegation methods:
 
@@ -144,13 +152,13 @@ The main Agent has two delegation methods:
 
 Batch delegation produces only one approval in non-auto modes. The current effective concurrency limit is 5; tasks exceeding this limit queue up. The backend type reserves `maxConcurrentSubagents`, but the settings page and disk configuration do not yet support persistent modification.
 
-In "Settings -> Sub-agent Model", you can:
+In "Settings -> Subagent Settings", you can:
 
 - Set cloud model overrides for built-in or custom roles;
 - Create, modify, and delete custom roles;
 - Restrict which tools a role can use.
 
-When no override is set, sub-agents inherit the main Agent's model. Local models are only accessible through inheritance and do not appear in the sub-agent cloud model override list.
+When no override is set, subagents inherit the main Agent's model. Local models are only accessible through inheritance and do not appear in the subagent cloud model override list.
 
 ## Attachments
 

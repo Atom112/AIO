@@ -13,10 +13,10 @@ import { Component } from 'solid-js';
 import Icon from './Icon';
 
 const inputClass =
-  'w-full h-[30px] pl-2 pr-5 rounded-md text-sm text-right bg-white/[0.05] border border-white/[0.1] focus:outline-none focus:border-[rgba(var(--primary-rgb),0.5)]';
+  'w-full h-[30px] pl-2 pr-5 rounded-md text-sm text-right bg-[rgba(var(--overlay-rgb),0.05)] border border-[rgba(var(--border-rgb),0.1)] focus:outline-none focus:border-[rgba(var(--primary-rgb),0.5)]';
 
 const stepBtnClass =
-  'flex items-center justify-center h-[10px] bg-transparent border-none p-0 cursor-pointer transition-colors duration-200 text-[rgba(var(--text-base-rgb),0.4)] hover:text-[rgba(var(--text-base-rgb),0.9)]';
+  'flex items-center justify-center h-[10px] bg-transparent border-none p-0 cursor-pointer transition-colors duration-200 text-[rgba(var(--text-base-rgb),0.5)] hover:text-[rgba(var(--text-base-rgb),0.9)]';
 
 const NumberInput: Component<{
   value: number;

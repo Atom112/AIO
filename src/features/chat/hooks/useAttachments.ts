@@ -1,5 +1,5 @@
 /**
- * Chat attachment staging (阶段4 第2项拆分切片：ChatPage 按 useAttachments 路径).
+ * Chat attachment staging (extracted from ChatPage into the useAttachments hook).
  *
  * Pre-validates the extension whitelist (hardening: avoids pointless backend calls),
  * stores the picked file through the attachment API (content extraction + copy into

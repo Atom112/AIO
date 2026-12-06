@@ -79,6 +79,21 @@ impl LspClient {
         let program = crate::utils::exec_resolve::resolve_or_keep(command);
 
         let mut cmd = Command::new(&program);
+        // rust-analyzer runs `cargo check` for diagnostics. Point its target dir
+        // at a per-project temp directory: sharing the dev `target/` made a
+        // read_lints call rebuild the running app (and LSP checks fought the dev
+        // build over the target lock). The tauri build script still writes
+        // `src-tauri/gen/`; `.taurignore` excludes that from the dev watcher.
+        if language_id == "rust" {
+            use std::hash::{Hash, Hasher};
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            project_root.hash(&mut hasher);
+            let target_dir = std::env::temp_dir()
+                .join("aio-lsp-target")
+                .join(format!("{:016x}", hasher.finish()));
+            let _ = std::fs::create_dir_all(&target_dir);
+            cmd.env("CARGO_TARGET_DIR", target_dir);
+        }
         cmd.args(args)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())

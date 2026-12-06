@@ -47,7 +47,7 @@ const HarnessModeSelect: Component<HarnessModeSelectProps> = (props) => {
     <div ref={containerRef} class="relative inline-block">
       <button
         type="button"
-        class="flex items-center gap-1.5 px-2.5 h-8 rounded-md border-none cursor-pointer transition-all duration-200 select-none bg-transparent text-white/40 text-xs font-medium hover:bg-white/[0.06] hover:text-[var(--color-pri)]/60"
+        class="flex items-center gap-1.5 px-2.5 h-8 rounded-md border-none cursor-pointer transition-all duration-200 select-none bg-transparent text-[rgba(var(--text-base-rgb),0.5)] text-xs font-medium hover:bg-[var(--hover-bg)] hover:text-[var(--color-pri)]/60"
         classList={{ 'is-active': isActive() }}
         style={{
           color: isActive() ? 'rgba(var(--primary-rgb),0.85)' : undefined,
@@ -64,7 +64,7 @@ const HarnessModeSelect: Component<HarnessModeSelectProps> = (props) => {
 
       {/* Dropdown panel (chat AgentModeSelector replica: upward, acrylic) */}
       <div
-        class="absolute bottom-full left-0 mb-2 z-[41] min-w-[190px] rounded-xl overflow-hidden transition-all duration-150 ease-out origin-bottom"
+        class="menu-surface absolute bottom-full left-0 mb-2 z-[41] min-w-[190px] rounded-xl overflow-hidden transition-all duration-150 ease-out origin-bottom"
         style={{
           background: 'var(--popup-bg)',
           border: '1px solid var(--border-dim)',
@@ -80,7 +80,7 @@ const HarnessModeSelect: Component<HarnessModeSelectProps> = (props) => {
         <div
           class="px-3 py-2 text-[11px] font-bold uppercase tracking-widest"
           style={{
-            color: 'rgba(var(--text-base-rgb),0.35)',
+            color: 'rgba(var(--text-base-rgb),0.45)',
             background: 'rgba(var(--text-base-rgb),0.04)',
             'border-bottom': '1px solid var(--border-dim)',
           }}
@@ -101,7 +101,7 @@ const HarnessModeSelect: Component<HarnessModeSelectProps> = (props) => {
                 }}
                 onMouseEnter={(e) => {
                   if (props.value !== opt.value)
-                    e.currentTarget.style.background = 'rgba(var(--text-base-rgb),0.05)';
+                    e.currentTarget.style.background = 'var(--hover-bg)';
                 }}
                 onMouseLeave={(e) => {
                   if (props.value !== opt.value) e.currentTarget.style.background = 'transparent';

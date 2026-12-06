@@ -7,10 +7,10 @@
 //! ask_user plumbing (the frontend's AgentQuestionBubble renders it; the
 //! listener routes by request_id only, so no frontend changes are needed):
 //!
-//! 1. 授权 <目录> 并重试 — session R+X grant (process-lifetime), retry once
-//! 2. 授权 <目录> 并永久记住 — additionally persisted to sandboxWindowsToolchainDirs
-//! 3. 跳出沙箱执行（仅本次） — retry once with the AppContainer disabled
-//! 4. 忽略 — the original error stands; the model/breaker handles it
+//! 1. Grant <dir> and retry — session R+X grant (process-lifetime), retry once
+//! 2. Grant <dir> and remember — additionally persisted to sandboxWindowsToolchainDirs
+//! 3. Run unsandboxed (this once) — retry once with the AppContainer disabled
+//! 4. Ignore — the original error stands; the model/breaker handles it
 //!
 //! Custom free-form input is interpreted as a directory to grant (session).
 //! Ask-once dedup: per first command token, a denial signature asks at most once
@@ -95,13 +95,16 @@ fn take_unsandboxed_budget() -> bool {
 /// [`escalate_after_failed_grant`].
 pub(crate) fn auto_remediation(hint_dir: Option<&str>) -> ExpansionDecision {
     match hint_dir {
-        // 解释器/工具链不可见（not-found 蕴含 hint）或有派生目录的拒绝类：
-        // 会话授权后重试——授权把目录带进沙箱视野，边界不破
+        // Interpreter/toolchain invisible (not-found implies a hint) or a
+        // denial class with a derivable dir: retry after a session grant —
+        // the grant brings the dir into the sandbox's view without breaking
+        // the boundary.
         Some(dir) => ExpansionDecision::GrantSessionRetry {
             dir: dir.to_string(),
         },
-        // 无目录可授权：access-denied 类（写目标被拒、.git 保护、项目外路径……）
-        // —— 永不跳出沙箱，保持错误让模型绕路
+        // No dir to grant: access-denied class (write target rejected, .git
+        // protection, out-of-project paths, …) — never leave the sandbox;
+        // keep the error and let the model route around it.
         None => ExpansionDecision::Ignore,
     }
 }
@@ -184,23 +187,30 @@ pub(crate) fn merge_rx_dirs(config_dirs: &[String], session_dirs: &[String]) -> 
     out
 }
 
-/// AppContainer R+X dir list for spawning: the configured toolchain dirs plus
+/// Windows-sandbox R+X dir list for spawning: the configured toolchain dirs plus
 /// the process-lifetime session grants (from earlier expansion approvals).
 /// None when the sandbox is disabled — the caller passes it as `ac_dirs`.
+/// (AppContainer consumes the dirs; restrictedToken ignores them for READS —
+/// the real user identity already sees everything — but the list still gates
+/// the AC path when that mode is active.)
 #[cfg(windows)]
 pub(crate) fn appcontainer_dirs_with_session_grants(app: &AppHandle) -> Option<Vec<String>> {
     let cfg = crate::core::config::load_app_config(app).unwrap_or_default();
     if cfg.sandbox_windows == "appcontainer" {
         let session = crate::utils::sandbox::session_rx_grants();
         Some(merge_rx_dirs(&cfg.sandbox_windows_toolchain_dirs, &session))
+    } else if cfg.sandbox_windows == "restrictedToken" {
+        // restrictedToken: the dir list is not needed for reads (real-user identity),
+        // but spawn_in_restricted_token takes the same "sandbox is enabled" marker.
+        Some(Vec::new())
     } else {
         None
     }
 }
 
 /// Best-effort persist of a user-approved toolchain dir into
-/// `sandboxWindowsToolchainDirs` (the "永久记住" option). Failures only log —
-/// the session grant already applies for this process.
+/// `sandboxWindowsToolchainDirs` (the "remember permanently" option). Failures
+/// only log — the session grant already applies for this process.
 #[cfg(windows)]
 pub(crate) fn persist_toolchain_dir(app: &AppHandle, dir: &str) {
     let dir = dir.trim();

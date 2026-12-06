@@ -240,7 +240,7 @@ pub(crate) fn safe_path(
     let resolved = if p.is_absolute() { p } else { base.join(&p) };
     // Harness round 6: lexical escape signature of the RAW path (no filesystem
     // probing). When a probe later FAILS on a path that is lexically outside the
-    // project, the error must be the distinct 路径越界 message — the old flow
+    // project, the error must be the distinct out-of-bounds message — the old flow
     // leaked the raw canonicalize io error ("os error 3"), indistinguishable from
     // a genuinely missing in-project path (report 9.1: read_file D:\Windows\win.ini).
     // Probing-success paths keep their existing semantics (final canonical check).
@@ -1231,7 +1231,7 @@ pub fn execute_file_tool(name: &str, arguments: &Value, project_root: &str) -> T
             // semantics) — the historic `abs_pos + 1` byte-step panicked whenever
             // old_string started with a multi-byte UTF-8 char (any CJK old_string with
             // one match made the next `content[pos..]` slice land mid-character:
-            // "文件工具执行线程 panic" in harness round 4) and also miscounted
+            // "file-tool thread panicked" in harness round 4) and also miscounted
             // overlapping occurrences ("aa" in "aaaa" → 3 instead of 2).
             let mut matches: Vec<usize> = Vec::new();
             let mut pos = 0;
@@ -1400,7 +1400,8 @@ mod safe_path_tests {
     }
 
     /// Harness round 6 (report 9.1 caveat): an out-of-bounds request whose probe
-    /// FAILS (target does not exist) must surface the distinct 路径越界 error —
+    /// FAILS (target does not exist) must surface the distinct out-of-bounds
+    /// error —
     /// the old flow leaked the raw canonicalize io error ("os error 3"),
     /// indistinguishable from a genuinely missing in-project path.
     #[test]
@@ -1427,7 +1428,8 @@ mod safe_path_tests {
     }
 
     /// The counter-edge must keep its semantics: a MISSING path that IS inside the
-    /// project still reports 路径不可访问 (io error passthrough), not 越界.
+    /// project still reports path-inaccessible (io error passthrough), not
+    /// out-of-bounds.
     #[test]
     fn missing_in_project_path_keeps_inaccessible_error() {
         let base = fresh_base("missing-in");
@@ -1522,9 +1524,11 @@ mod safe_path_tests {
         let _ = fs::remove_dir_all(&base);
     }
 
-    /// P1-2（harness 反馈第一轮）：单文件路径的 search_content 头部此前渲染为
-    /// 空 "📄:"（strip_prefix 自身为空串）——匹配无法归属到文件；且 matched
-    /// 计数器不增加（报「0 文件有匹配」却列出命中行）。
+    /// P1-2 (harness feedback round 1): search_content headers on a
+    /// single-file path used to render as the empty "📄:" (strip_prefix
+    /// yielding an empty string) — matches could not be attributed to the
+    /// file, and the matched counter did not increment (reporting "0 files
+    /// matched" while listing hits).
     #[test]
     fn search_content_single_file_path_is_attributed() {
         let base = fresh_base("scsingle");
@@ -1545,7 +1549,8 @@ mod safe_path_tests {
             "matched 计数应包含单文件命中: {text}"
         );
 
-        // 目录路径（既有行为回归）：相对路径头部不受影响
+        // Directory path (existing-behavior regression): relative-path
+        // headers are unaffected
         let args = serde_json::json!({"pattern": "needle", "path": "."});
         let r = execute_file_tool(tool_names::SEARCH_CONTENT, &args, &base_s);
         let text = text_of(&r);
@@ -1553,8 +1558,10 @@ mod safe_path_tests {
         let _ = fs::remove_dir_all(&base);
     }
 
-    /// P1-3（harness 反馈第一轮）：显式 start_line 返回恰好该窗口（真实行号），
-    /// 不做头尾兜底——此前请求中部区段会把整个文件的头尾再次塞进上下文。
+    /// P1-3 (harness feedback round 1): an explicit start_line returns
+    /// exactly that window (real line numbers), with no head/tail
+    /// padding — requesting a mid-file window used to stuff the file's
+    /// head and tail back into the context.
     #[test]
     fn read_file_start_line_returns_exact_window() {
         let base = fresh_base("startline");
@@ -1562,7 +1569,8 @@ mod safe_path_tests {
         let body: String = (1..=100).map(|i| format!("line{i}\n")).collect();
         fs::write(base.join("big.txt"), body).unwrap();
 
-        // 窗口：第 40 行起的 10 行（默认 max_lines=300 > 剩余，窗口到文件尾）
+        // Window: 10 lines from line 40 (default max_lines=300 > remaining,
+        // so the window runs to the file's end)
         let args = serde_json::json!({"path": "big.txt", "start_line": 40, "max_bytes": -1});
         let r = execute_file_tool(tool_names::READ_FILE, &args, &base_s);
         let text = text_of(&r);
@@ -1577,7 +1585,8 @@ mod safe_path_tests {
             "显式窗口不应有头尾省略标记: {text}"
         );
 
-        // max_lines 截断窗口：第 40 行起 5 行，尾注引导继续读
+        // max_lines truncates the window: 5 lines from line 40, with a tail
+        // note guiding further reads
         let args = serde_json::json!({"path": "big.txt", "start_line": 40, "max_lines": 5, "max_bytes": -1});
         let r = execute_file_tool(tool_names::READ_FILE, &args, &base_s);
         let text = text_of(&r);
@@ -1592,13 +1601,13 @@ mod safe_path_tests {
             "尾注应标注窗口边界: {text}"
         );
 
-        // start_line 越界报错（带文件总行数）
+        // start_line out of bounds errors (with the file's total line count)
         let args = serde_json::json!({"path": "big.txt", "start_line": 101});
         let r = execute_file_tool(tool_names::READ_FILE, &args, &base_s);
         let text = text_of(&r);
         assert!(text.contains("文件共 100 行"), "越界错误应带总行数: {text}");
 
-        // start_line < 1 拒绝
+        // start_line < 1 is rejected
         let args = serde_json::json!({"path": "big.txt", "start_line": 0});
         let r = execute_file_tool(tool_names::READ_FILE, &args, &base_s);
         assert!(text_of(&r).contains("start_line 无效"));
@@ -1700,17 +1709,19 @@ mod safe_path_tests {
         let _ = fs::remove_dir_all(&base);
     }
 
-    /// P2（harness 反馈第一轮）：CRLF 文件的精确匹配与换行一致性。read_file 输出
-    /// 已剥 \r，模型的 old_string/new_string 是 LF——此前对 CRLF 文件的精确匹配
-    /// 直接失败（"未找到匹配"），行范围补丁则落成 CRLF/LF 混杂。现在：LF 工作区
-    /// 匹配 + 写回恢复文件的主导风格。
+    /// P2 (harness feedback round 1): exact matching and newline
+    /// consistency on CRLF files. read_file output has \r stripped, so the
+    /// model's old_string/new_string are LF — exact matches on CRLF files
+    /// used to fail outright ("no match found"), and line-range patches
+    /// landed as CRLF/LF mixtures. Now: matching happens in an LF working
+    /// copy + writes restore the file's dominant style.
     #[test]
     fn replace_in_file_matches_crlf_files_and_restores_style() {
         let base = fresh_base("crlf");
         let base_s = base.to_string_lossy().to_string();
         fs::write(base.join("c.txt"), "alpha\r\nbeta\r\ngamma\r\n").unwrap();
 
-        // LF 形态的 old_string 也要能在 CRLF 文件上命中
+        // An LF-shaped old_string must also hit a CRLF file
         let args = serde_json::json!({
             "path": "c.txt",
             "old_string": "beta",
@@ -1729,7 +1740,7 @@ mod safe_path_tests {
         );
         assert!(!out.contains("BETA\nSIGMA"), "不应混入 LF: {out:?}");
 
-        // LF 主导文件不受影响（回归）
+        // LF-dominant files are unaffected (regression)
         fs::write(base.join("l.txt"), "alpha\nbeta\n").unwrap();
         let args = serde_json::json!({"path": "l.txt", "old_string": "beta", "new_string": "BETA"});
         let r = execute_file_tool(tool_names::REPLACE_IN_FILE, &args, &base_s);
@@ -1741,19 +1752,20 @@ mod safe_path_tests {
         let _ = fs::remove_dir_all(&base);
     }
 
-    /// P2：write_file 覆盖既有文件时跟随其主导换行风格；新文件按模型原文。
+    /// P2: write_file overwriting an existing file follows its dominant
+    /// newline style; new files keep the model's text verbatim.
     #[test]
     fn write_file_follows_existing_line_style() {
         let base = fresh_base("eolwrite");
         let base_s = base.to_string_lossy().to_string();
         fs::write(base.join("c.txt"), "one\r\ntwo\r\n").unwrap();
-        // LF 内容覆盖 CRLF 文件 → 落盘 CRLF
+        // LF content overwriting a CRLF file → written back as CRLF
         let args = serde_json::json!({"path": "c.txt", "content": "three\nfour\n"});
         let r = execute_file_tool(tool_names::WRITE_FILE, &args, &base_s);
         assert!(text_of(&r).contains("✓ 写入"));
         let out = fs::read_to_string(base.join("c.txt")).unwrap();
         assert_eq!(out, "three\r\nfour\r\n", "应规范化为 CRLF: {out:?}");
-        // 新文件保持原文
+        // A new file keeps the original text
         let args = serde_json::json!({"path": "n.txt", "content": "five\nsix\n"});
         let _ = execute_file_tool(tool_names::WRITE_FILE, &args, &base_s);
         assert_eq!(
@@ -1763,14 +1775,16 @@ mod safe_path_tests {
         let _ = fs::remove_dir_all(&base);
     }
 
-    /// P2：写入后的括号配平警告——未闭合括号在写盘点即暴露（此前要到
-    /// cargo build 才发现）；合法代码（含 Rust 生命周期）不误报。
+    /// P2: post-write delimiter-balance warning — unbalanced delimiters
+    /// surface at write time (previously only caught by cargo build); legal
+    /// code (including Rust lifetimes) is not flagged.
     #[test]
     fn write_tools_flag_unbalanced_delimiters() {
         let base = fresh_base("balance");
         let base_s = base.to_string_lossy().to_string();
 
-        // 未闭合（自迭代现场：重复插入 doc comment + 签名导致 unclosed delimiter）
+        // Unclosed (observed in self-iteration: repeated doc-comment +
+        // signature insertions producing an unclosed delimiter)
         let bad = "fn broken(a: usize {\n    let _ = (1;\n}\n";
         let args = serde_json::json!({"path": "bad.rs", "content": bad});
         let r = execute_file_tool(tool_names::WRITE_FILE, &args, &base_s);
@@ -1781,14 +1795,16 @@ mod safe_path_tests {
         );
         assert!(text.contains("括号配平"), "应带配平警告: {text}");
 
-        // 合法 Rust 含生命周期与字符串内的括号：零误报
+        // Legal Rust with lifetimes and in-string delimiters: zero false
+        // positives
         let good = "fn ok<'a>(x: &'a str) -> usize {\n    let s = \"])}\";\n    s.len() + (1)\n}\n";
         let args = serde_json::json!({"path": "good.rs", "content": good});
         let r = execute_file_tool(tool_names::WRITE_FILE, &args, &base_s);
         let text = text_of(&r);
         assert!(!text.contains("括号配平"), "合法代码不应告警: {text}");
 
-        // replace_in_file 同样接入（平衡文件 + 平衡替换 → 无警告）
+        // replace_in_file hooks in too (balanced file + balanced
+        // replacement → no warning)
         fs::write(base.join("m.rs"), "fn main() {\n    println!(\"hi\");\n}\n").unwrap();
         let args = serde_json::json!({
             "path": "m.rs",

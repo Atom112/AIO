@@ -225,7 +225,7 @@ const SubagentModelSettings: Component = () => {
   ]);
 
   const isBuiltin = (id: string) => BUILTIN_PROFILE_IDS.has(id);
-  // NOTE: this function is a diverged copy of getProviderIdFor in ProjectSettingsModal.tsx;
+  // NOTE: this function is a diverged copy of getProviderIdFor in ProjectSettingsPanel.tsx;
   // their behavior differs slightly (this version has .trim() and a deepseek.ai check).
   // Confirm the difference is intentional before merging them. See also detectProviderByUrl in core/utils/models.ts.
   const getProviderIdFor = (model: ActivatedModel): string => {
@@ -344,10 +344,6 @@ const SubagentModelSettings: Component = () => {
 
   return (
     <div class="space-y-1">
-      <div class="pb-3 border-b border-[var(--border-dim)] animate-row-in">
-        <h2 class="text-lg text-white font-semibold m-0">{t('subagent.title')}</h2>
-      </div>
-
       <For each={allProfiles()}>
         {(profile, index) => {
           const current = () => overrideModel(profile.id);
@@ -356,7 +352,7 @@ const SubagentModelSettings: Component = () => {
           const ps = getSubagentProfileStyle(profile.id);
           return (
             <div
-              class="bg-white/[0.03] rounded-xl border border-[var(--border-dim)] overflow-hidden animate-row-in"
+              class="bg-[rgba(var(--overlay-rgb),0.03)] rounded-xl border border-[var(--border-dim)] overflow-hidden animate-row-in"
               style={{ 'animation-delay': `${(index() + 1) * 30}ms` }}
             >
               {/* Profile header */}
@@ -370,12 +366,16 @@ const SubagentModelSettings: Component = () => {
                   </div>
                   <div class="min-w-0">
                     <div class="flex items-center gap-1.5">
-                      <span class="text-sm font-semibold text-white">{profile.name}</span>
+                      <span class="text-sm font-semibold text-[rgb(var(--text-base-rgb))]">
+                        {profile.name}
+                      </span>
                       <span class="text-[10px] px-1.5 py-0.5 rounded bg-pri-20 text-pri font-mono">
                         {profile.id}
                       </span>
                     </div>
-                    <p class="text-xs text-white/40 mt-1">{profile.description}</p>
+                    <p class="text-xs text-[rgba(var(--text-base-rgb),0.5)] mt-1">
+                      {profile.description}
+                    </p>
                   </div>
                 </div>
                 <div class="flex items-center gap-2 ml-3 shrink-0">
@@ -388,12 +388,17 @@ const SubagentModelSettings: Component = () => {
                     <span class="max-w-[140px] truncate">
                       {current()?.model_id ?? t('subagent.followMain')}
                     </span>
-                    <Icon name="triangle-down" size={10} class="text-white/30 shrink-0" />
+                    <Icon
+                      name="triangle-down"
+                      size={10}
+                      class="text-[rgba(var(--text-base-rgb),0.4)] shrink-0"
+                    />
                   </button>
                   <Show when={!isBuiltin(profile.id)}>
                     <button
                       class={
-                        'w-6 h-6 text-white/25 hover:text-red-400 hover:bg-red-400/10 ' + btnIcon
+                        'w-6 h-6 text-[rgba(var(--text-base-rgb),0.35)] hover:text-red-400 hover:bg-red-400/10 ' +
+                        btnIcon
                       }
                       onClick={() => void handleDeleteCustom(profile.id)}
                       title={t('subagent.deleteCustom')}
@@ -406,7 +411,7 @@ const SubagentModelSettings: Component = () => {
 
               {/* Dropdown model picker */}
               <div
-                class="border-t border-[var(--border-dim)] bg-[rgba(0,0,0,0.15)] transition-all duration-200 ease-out origin-top overflow-hidden"
+                class="border-t border-[var(--border-dim)] bg-[rgba(var(--overlay-rgb),0.04)] transition-all duration-200 ease-out origin-top overflow-hidden"
                 classList={{
                   'invisible max-h-0 opacity-0': !isOpen(),
                   'visible max-h-[260px] opacity-100': isOpen(),
@@ -417,14 +422,19 @@ const SubagentModelSettings: Component = () => {
                   <div
                     class="flex items-center gap-2.5 p-2.5 rounded-lg cursor-pointer select-none transition-all text-sm"
                     classList={{
-                      'text-white bg-pri-10': !current(),
-                      'text-white/50 hover:bg-white/[0.04] hover:text-white/80': !!current(),
+                      'text-[rgb(var(--text-base-rgb))] bg-pri-10': !current(),
+                      'text-[rgba(var(--text-base-rgb),0.6)] hover:bg-[var(--hover-bg)] hover:text-[rgba(var(--text-base-rgb),0.8)]':
+                        !!current(),
                     }}
                     onClick={() => void handlePickModel(profile.id, null)}
                   >
                     <span>{t('subagent.followMainModel')}</span>
                     <Show when={!!current()}>
-                      <Icon name="arrow-left" size={13} class="text-white/30 ml-auto" />
+                      <Icon
+                        name="arrow-left"
+                        size={13}
+                        class="text-[rgba(var(--text-base-rgb),0.4)] ml-auto"
+                      />
                     </Show>
                     <Show when={!current()}>
                       <Icon name="check" size={13} class="ml-auto" />
@@ -439,7 +449,7 @@ const SubagentModelSettings: Component = () => {
                         {/* Provider section header (ModelSelector's section style) */}
                         <div
                           class="px-3 pt-2.5 pb-1.5 text-[11px] font-bold uppercase tracking-widest truncate"
-                          style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
+                          style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
                         >
                           {group.name}
                         </div>
@@ -459,18 +469,18 @@ const SubagentModelSettings: Component = () => {
                                     selected(),
                                 }}
                                 onClick={() => handlePickModel(profile.id, model)}
-                                style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
+                                style={{ color: 'rgba(var(--text-base-rgb),0.6)' }}
                                 onMouseEnter={(e) => {
                                   if (!selected()) {
                                     e.currentTarget.style.background =
                                       'rgba(var(--text-base-rgb),0.06)';
-                                    e.currentTarget.style.color = 'white';
+                                    e.currentTarget.style.color = 'rgb(var(--text-base-rgb))';
                                   }
                                 }}
                                 onMouseLeave={(e) => {
                                   if (!selected()) {
                                     e.currentTarget.style.background = 'transparent';
-                                    e.currentTarget.style.color = 'rgba(var(--text-base-rgb),0.5)';
+                                    e.currentTarget.style.color = 'rgba(var(--text-base-rgb),0.6)';
                                   }
                                 }}
                               >
@@ -478,7 +488,7 @@ const SubagentModelSettings: Component = () => {
                                   {getModelLogo(model.model_id)}
                                 </div>
                                 <div class="flex-1 flex flex-col items-start justify-center overflow-hidden min-w-0">
-                                  <div class="max-w-[180px] text-[13px] text-white font-medium truncate">
+                                  <div class="max-w-[180px] text-[13px] text-[rgb(var(--text-base-rgb))] font-medium truncate">
                                     {model.model_id}
                                   </div>
                                   <div class="flex gap-1 mt-0.5 flex-wrap">
@@ -511,7 +521,7 @@ const SubagentModelSettings: Component = () => {
                       <div>{t('subagent.noCloudModel')}</div>
                       <div
                         class="text-[10px] mt-1.5 leading-relaxed"
-                        style={{ color: 'rgba(var(--text-base-rgb),0.25)' }}
+                        style={{ color: 'rgba(var(--text-base-rgb),0.35)' }}
                       >
                         {t('subagent.goToProviderSettings.prefix')}{' '}
                         <span style={{ color: 'rgba(var(--primary-rgb),0.5)', 'font-weight': 500 }}>
@@ -538,7 +548,7 @@ const SubagentModelSettings: Component = () => {
           when={showCreateForm()}
           fallback={
             <button
-              class="w-full py-3 rounded-xl border border-[var(--border-dim)] text-sm text-white/45 hover:text-white/70 hover:border-[var(--border-dim)] transition-all cursor-pointer bg-transparent"
+              class="w-full py-3 rounded-xl border border-[var(--border-dim)] text-sm text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgba(var(--text-base-rgb),0.7)] hover:border-[var(--border-dim)] transition-all cursor-pointer bg-transparent"
               onClick={() => setShowCreateForm(true)}
             >
               {t('subagent.createCustom')}
@@ -546,11 +556,13 @@ const SubagentModelSettings: Component = () => {
           }
         >
           <div class="bg-[rgba(var(--surface-bg),0.35)] rounded-xl border border-[var(--border-dim)] overflow-hidden p-4 space-y-3">
-            <h3 class="text-sm text-white font-semibold m-0">{t('subagent.createTitle')}</h3>
+            <h3 class="text-sm text-[rgb(var(--text-base-rgb))] font-semibold m-0">
+              {t('subagent.createTitle')}
+            </h3>
 
             <div class="grid grid-cols-2 gap-3">
               <div>
-                <label class="block text-[11px] text-white/40 mb-1">
+                <label class="block text-[11px] text-[rgba(var(--text-base-rgb),0.5)] mb-1">
                   {t('subagent.profileId')}
                 </label>
                 <input
@@ -558,11 +570,11 @@ const SubagentModelSettings: Component = () => {
                   value={newId()}
                   onInput={(e) => setNewId(e.currentTarget.value)}
                   placeholder={slugify(newName())}
-                  class="w-full px-2.5 py-1.5 rounded-lg bg-[rgba(0,0,0,0.2)] border border-[var(--border-dim)] text-xs text-white placeholder:text-white/15 outline-none focus:border-pri-30 transition-colors"
+                  class="w-full px-2.5 py-1.5 rounded-lg bg-[rgba(0,0,0,0.2)] border border-[var(--border-dim)] text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.15)] outline-none focus:border-pri-30 transition-colors"
                 />
               </div>
               <div>
-                <label class="block text-[11px] text-white/40 mb-1">
+                <label class="block text-[11px] text-[rgba(var(--text-base-rgb),0.5)] mb-1">
                   {t('subagent.displayName')}
                 </label>
                 <input
@@ -570,13 +582,13 @@ const SubagentModelSettings: Component = () => {
                   value={newName()}
                   onInput={(e) => setNewName(e.currentTarget.value)}
                   placeholder={t('subagent.namePlaceholder')}
-                  class="w-full px-2.5 py-1.5 rounded-lg bg-[rgba(0,0,0,0.2)] border border-[var(--border-dim)] text-xs text-white placeholder:text-white/15 outline-none focus:border-pri-30 transition-colors"
+                  class="w-full px-2.5 py-1.5 rounded-lg bg-[rgba(0,0,0,0.2)] border border-[var(--border-dim)] text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.15)] outline-none focus:border-pri-30 transition-colors"
                 />
               </div>
             </div>
 
             <div>
-              <label class="block text-[11px] text-white/40 mb-1">
+              <label class="block text-[11px] text-[rgba(var(--text-base-rgb),0.5)] mb-1">
                 {t('subagent.description')}
               </label>
               <input
@@ -584,7 +596,7 @@ const SubagentModelSettings: Component = () => {
                 value={newDescription()}
                 onInput={(e) => setNewDescription(e.currentTarget.value)}
                 placeholder={t('subagent.descriptionPlaceholder')}
-                class="w-full px-2.5 py-1.5 rounded-lg bg-[rgba(0,0,0,0.2)] border border-[var(--border-dim)] text-xs text-white placeholder:text-white/15 outline-none focus:border-pri-30 transition-colors"
+                class="w-full px-2.5 py-1.5 rounded-lg bg-[rgba(0,0,0,0.2)] border border-[var(--border-dim)] text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.15)] outline-none focus:border-pri-30 transition-colors"
               />
             </div>
 
@@ -592,14 +604,14 @@ const SubagentModelSettings: Component = () => {
             <Show
               when={availableTools().length > 0}
               fallback={
-                <div class="text-[11px] text-white/25 py-3 text-center">
+                <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.35)] py-3 text-center">
                   {t('subagent.noToolsAvailable')}
                 </div>
               }
             >
               <div class="grid grid-cols-2 gap-3">
                 <div>
-                  <label class="block text-[11px] text-white/40 mb-1">
+                  <label class="block text-[11px] text-[rgba(var(--text-base-rgb),0.5)] mb-1">
                     {t('subagent.allowedTools')}
                   </label>
                   <div class="relative" data-tool-dropdown>
@@ -612,14 +624,20 @@ const SubagentModelSettings: Component = () => {
                         setDeniedOpen(false);
                       }}
                     >
-                      <span class={allowedToolsSet().size > 0 ? 'text-white/80' : 'text-white/35'}>
+                      <span
+                        class={
+                          allowedToolsSet().size > 0
+                            ? 'text-[rgba(var(--text-base-rgb),0.8)]'
+                            : 'text-[rgba(var(--text-base-rgb),0.45)]'
+                        }
+                      >
                         {allowedToolsSet().size > 0
                           ? t('subagent.selectedCount', { count: allowedToolsSet().size })
                           : t('subagent.selectTools')}
                       </span>
                     </button>
                     <div
-                      class="absolute z-[101] left-0 right-0 mt-1 rounded-[10px] p-1 max-h-[200px] overflow-y-auto transition-all duration-150 ease-out origin-top"
+                      class="menu-surface absolute z-[101] left-0 right-0 mt-1 rounded-[10px] p-1 max-h-[200px] overflow-y-auto transition-all duration-150 ease-out origin-top"
                       style={{
                         background: 'rgba(var(--surface-bg), 0.92)',
                         'backdrop-filter': 'blur(24px) saturate(150%)',
@@ -640,15 +658,18 @@ const SubagentModelSettings: Component = () => {
                             <div
                               class="flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[11px] cursor-pointer transition-[background,color] duration-[120ms] select-none"
                               classList={{
-                                'text-white bg-pri-10': sel(),
-                                'text-white/55 hover:bg-white/[0.06] hover:text-white/80': !sel(),
+                                'text-[rgb(var(--text-base-rgb))] bg-pri-10': sel(),
+                                'text-[rgba(var(--text-base-rgb),0.65)] hover:bg-[var(--hover-bg)] hover:text-[rgba(var(--text-base-rgb),0.8)]':
+                                  !sel(),
                               }}
                               onClick={() => toggleTool(toolName, true)}
                             >
                               <Icon
                                 name={sel() ? 'check' : 'plus'}
                                 size={11}
-                                class={sel() ? 'text-pri' : 'text-white/25'}
+                                class={
+                                  sel() ? 'text-pri' : 'text-[rgba(var(--text-base-rgb),0.35)]'
+                                }
                               />
                               <span class="truncate">{toolName}</span>
                             </div>
@@ -659,7 +680,7 @@ const SubagentModelSettings: Component = () => {
                   </div>
                 </div>
                 <div>
-                  <label class="block text-[11px] text-white/40 mb-1">
+                  <label class="block text-[11px] text-[rgba(var(--text-base-rgb),0.5)] mb-1">
                     {t('subagent.disallowedTools')}
                   </label>
                   <div class="relative" data-tool-dropdown>
@@ -672,14 +693,20 @@ const SubagentModelSettings: Component = () => {
                         setAllowedOpen(false);
                       }}
                     >
-                      <span class={deniedToolsSet().size > 0 ? 'text-white/80' : 'text-white/35'}>
+                      <span
+                        class={
+                          deniedToolsSet().size > 0
+                            ? 'text-[rgba(var(--text-base-rgb),0.8)]'
+                            : 'text-[rgba(var(--text-base-rgb),0.45)]'
+                        }
+                      >
                         {deniedToolsSet().size > 0
                           ? t('subagent.selectedCount', { count: deniedToolsSet().size })
                           : t('subagent.selectTools')}
                       </span>
                     </button>
                     <div
-                      class="absolute z-[101] left-0 right-0 mt-1 rounded-[10px] p-1 max-h-[200px] overflow-y-auto transition-all duration-150 ease-out origin-top"
+                      class="menu-surface absolute z-[101] left-0 right-0 mt-1 rounded-[10px] p-1 max-h-[200px] overflow-y-auto transition-all duration-150 ease-out origin-top"
                       style={{
                         background: 'rgba(var(--surface-bg), 0.92)',
                         'backdrop-filter': 'blur(24px) saturate(150%)',
@@ -701,14 +728,19 @@ const SubagentModelSettings: Component = () => {
                               class="flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[11px] cursor-pointer transition-[background,color] duration-[120ms] select-none"
                               classList={{
                                 'text-[var(--color-danger)] bg-[rgba(255,107,107,0.12)]': sel(),
-                                'text-white/55 hover:bg-white/[0.06] hover:text-white/80': !sel(),
+                                'text-[rgba(var(--text-base-rgb),0.65)] hover:bg-[var(--hover-bg)] hover:text-[rgba(var(--text-base-rgb),0.8)]':
+                                  !sel(),
                               }}
                               onClick={() => toggleTool(toolName, false)}
                             >
                               <Icon
                                 name={sel() ? 'x-circle' : 'plus'}
                                 size={11}
-                                class={sel() ? 'text-[var(--color-danger)]' : 'text-white/25'}
+                                class={
+                                  sel()
+                                    ? 'text-[var(--color-danger)]'
+                                    : 'text-[rgba(var(--text-base-rgb),0.35)]'
+                                }
                               />
                               <span class="truncate">{toolName}</span>
                             </div>
@@ -722,7 +754,7 @@ const SubagentModelSettings: Component = () => {
             </Show>
 
             <div>
-              <label class="block text-[11px] text-white/40 mb-1">
+              <label class="block text-[11px] text-[rgba(var(--text-base-rgb),0.5)] mb-1">
                 {t('subagent.systemPromptSuffix')}
               </label>
               <textarea
@@ -732,7 +764,7 @@ const SubagentModelSettings: Component = () => {
                   name: newName() || t('common.assistant'),
                 })}
                 rows={3}
-                class="w-full px-2.5 py-1.5 rounded-lg bg-[rgba(0,0,0,0.2)] border border-[var(--border-dim)] text-xs text-white placeholder:text-white/15 outline-none focus:border-pri-30 transition-colors resize-none"
+                class="w-full px-2.5 py-1.5 rounded-lg bg-[rgba(0,0,0,0.2)] border border-[var(--border-dim)] text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.15)] outline-none focus:border-pri-30 transition-colors resize-none"
               />
             </div>
 

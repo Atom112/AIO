@@ -55,8 +55,10 @@ pub(crate) fn save_checkpoint_json(
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0);
-    // (审查修复 L-3) 崩溃恢复快照是本功能的核心语义，写失败必须可见——
-    // 静默吞错会让用户以为"崩溃可无损续跑"而实际快照早已没在写。
+    // (review fix L-3) Crash-recovery snapshots are the core semantic of this
+    // feature — a write failure must be visible. Silently swallowing it would
+    // let users believe "crash-resume is lossless" while snapshots had long
+    // stopped being written.
     if let Err(e) = conn.execute(
         "INSERT OR REPLACE INTO agent_turn_checkpoints
             (topic_id, turn_id, round, messages_json, status, created_at)
@@ -99,8 +101,9 @@ pub(crate) fn load_checkpoint_messages(
 /// Mark all snapshots of a turn as terminal (completed / cancelled). Called from the epilogue.
 /// Terminal state keeps only the last round (earlier rounds deleted), uniformly for both completed and cancelled.
 pub(crate) fn finalize_checkpoints(conn: &Connection, topic_id: &str, turn_id: &str, status: &str) {
-    // (审查修复 L-3) 同上：终态标记失败会让快照永远停留为 active，下次启动被
-    // 误判为"可恢复的崩溃残留"。
+    // (review fix L-3) Same as above: a failed finalize leaves the snapshot
+    // active forever, so the next startup misreads it as recoverable crash
+    // residue.
     if let Err(e) = conn.execute(
         "UPDATE agent_turn_checkpoints SET status = ?3
          WHERE topic_id = ?1 AND turn_id = ?2",

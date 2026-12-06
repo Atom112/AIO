@@ -1,11 +1,11 @@
 /**
- * Message-level selection mode (阶段4 第2项拆分切片：ChatPage <900 目标).
+ * Message-level selection mode (extracted from ChatPage for the sub-900-line target).
  *
  * Verbatim extraction of the selection family from ChatPage: the four selection
  * signals (mode flag, selected-id set, share-modal flag, share-source topic) plus
  * the handlers (enter / toggle / select-all / cancel / confirm) and the
  * share-source topic resolution. The signals were component-scoped because both
- * ChatInterface (checkbox rows) and the TopicSidebar context menu drive them;
+ * ChatInterface (checkbox rows) and the topic list context menu drive them;
  * the hook owns them and returns accessors + setters so the JSX wiring is
  * unchanged.
  */

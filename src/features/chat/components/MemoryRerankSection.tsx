@@ -144,7 +144,7 @@ const MemoryRerankSection = (props: MemoryRerankSectionProps) => {
       {/* Rerank (project-level; second-stage refinement after RRF; falls back to original order when disabled or failing) */}
       <div class="flex flex-col gap-1.5">
         <div class="flex items-center justify-between gap-3">
-          <label class="text-[10px] text-white/45 uppercase tracking-[1.5px] font-semibold">
+          <label class="text-[10px] text-[rgba(var(--text-base-rgb),0.55)] uppercase tracking-[1.5px] font-semibold">
             {t('project.memoryPanel.rerankTitle')}
           </label>
           <Switch
@@ -172,20 +172,20 @@ const MemoryRerankSection = (props: MemoryRerankSectionProps) => {
         </div>
         <Show when={editingRerank()}>
           {/* Reserve the same height as when models exist so the empty state does not collapse */}
-          <div class="flex flex-col rounded-lg border border-dark-100 p-2.5 min-h-[110px]">
+          <div class="flex flex-col rounded-lg border border-[var(--border-dim)] p-2.5 min-h-[110px]">
             <Show
               when={rerankModels().length > 0}
               fallback={
                 <div
                   class="flex-1 flex items-center justify-center text-[11px] text-center"
-                  style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+                  style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
                 >
                   {t('project.memoryPanel.rerankNeedModelFirst')}
                 </div>
               }
             >
               <div class="flex flex-col gap-2">
-                <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
+                <div class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.6)' }}>
                   {t('project.memoryPanel.rerankPick')}
                 </div>
                 <Dropdown

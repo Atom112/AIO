@@ -11,8 +11,10 @@ pub fn f32_to_bytes(v: &[f32]) -> Vec<u8> {
 
 /// Decode a SQLite BLOB into an f32 vector; a trailing partial chunk under 4 bytes is ignored.
 pub fn bytes_to_f32(b: &[u8]) -> Vec<f32> {
-    b.chunks_exact(4)
-        .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+    b.as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| f32::from_le_bytes(*c))
         .collect()
 }
 
@@ -35,7 +37,12 @@ pub fn cosine(a: &[f32], b: &[f32]) -> f32 {
     (dot / (na.sqrt() * nb.sqrt())) as f32
 }
 
-/// Brute-force cosine top-k: scores a list of (id, vector) pairs and returns the top k (id, score) in descending score order.
+/// Brute-force cosine top-k: scores a list of (id, vector) pairs and returns the top k
+/// (id, score) in descending score order.
+///
+/// Test-only since both search paths (facts store/search.rs and code.rs) score rows
+/// streaming; kept for regression coverage of the top-k ordering contract.
+#[cfg(test)]
 pub fn brute_force_topk(
     rows: &[(String, Vec<f32>)],
     query: &[f32],

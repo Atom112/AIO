@@ -1,4 +1,4 @@
-// Keyboard/slash command registration for ChatPage (19 registerCommand calls) — extracted from ChatPage.onMount.
+// Keyboard/slash command registration for ChatPage (18 registerCommand calls) — extracted from ChatPage.onMount.
 //
 // label/description strings go through t() (the command palette is user-facing).
 //
@@ -10,11 +10,13 @@ import {
   registerCommand,
 } from '../../../core/shortcuts';
 import { t } from '../../../core/i18n';
-import { savePanelCollapsed } from '../../../core/store/layout';
 import { persistReasoningLevel, persistWebSearch } from '../../../core/store/ui-prefs';
 import {
+  openSettingsTab,
+  setSettingsTabActive,
   setDatas as storeSetDatas,
-  setCompactingTopicId,
+  beginCompaction,
+  endCompaction,
   type AgentMode,
   type Assistant,
   type CompactOutcome,
@@ -27,10 +29,6 @@ export interface ChatCommandDeps {
   isLeftCollapsed: () => boolean;
   /** Single entry point for the left-panel collapsed state (persistence plus width fallback restore) */
   setLeftCollapsed: (collapsed: boolean) => void;
-  isRightCollapsed: () => boolean;
-  setIsRightCollapsed: (v: boolean) => void;
-  rightPanelWidth: () => number;
-  setRightPanelWidth: (v: number) => void;
   // Topic / project
   addTopic: () => Promise<void>;
   setShowProjectCreateModal: (v: boolean) => void;
@@ -38,12 +36,11 @@ export interface ChatCommandDeps {
   switchToProject: (id: string) => Promise<void>;
   // Generation control
   isThinking: () => boolean;
-  setIsThinking: (v: boolean) => void;
   handleStopGeneration: () => Promise<void>;
   // Mode & search
   reasoningLevel: () => 'off' | 'low' | 'medium' | 'high';
   webSearchEnabled: () => boolean;
-  // P3（localStorage 收编）：setter 经 ui-prefs 的 persist*（信号+写盘一体），钩子不再取用
+  // Setters go through ui-prefs' persist* helpers (signal + persist combined); the hook no longer consumes them
   // Data access
   datas: DatasState;
   setDatas: typeof storeSetDatas;
@@ -56,7 +53,7 @@ export interface ChatCommandDeps {
   /** force=true skips the auto-compaction threshold guard (manual /compact runs immediately) */
   checkAndSummarize: (
     keepBudgetOverride?: number,
-    opts?: { force?: boolean },
+    opts?: { force?: boolean; assistantId?: string; topicId?: string },
   ) => Promise<CompactOutcome>;
   navigate: (path: string) => void;
 }
@@ -66,19 +63,13 @@ export function registerChatCommands(deps: ChatCommandDeps): string[] {
   const {
     isLeftCollapsed,
     setLeftCollapsed,
-    isRightCollapsed,
-    setIsRightCollapsed,
-    rightPanelWidth,
-    setRightPanelWidth,
     addTopic,
     setShowProjectCreateModal,
     switchToChat,
     switchToProject,
     isThinking,
-    setIsThinking,
     handleStopGeneration,
     reasoningLevel,
-    // P3（localStorage 收编）：setter 不再取用——persist* 已在 ui-prefs 内同时置信号与写盘
     webSearchEnabled,
     datas,
     setDatas,
@@ -97,16 +88,6 @@ export function registerChatCommands(deps: ChatCommandDeps): string[] {
     id: 'toggle-left-sidebar',
     handler: () => {
       setLeftCollapsed(!isLeftCollapsed());
-    },
-  });
-
-  const cmdToggleRight = registerCommand({
-    id: 'toggle-right-sidebar',
-    handler: () => {
-      const newState = !isRightCollapsed();
-      setIsRightCollapsed(newState);
-      savePanelCollapsed('right', newState);
-      if (!newState && rightPanelWidth() < 5) setRightPanelWidth(18);
     },
   });
 
@@ -204,13 +185,14 @@ export function registerChatCommands(deps: ChatCommandDeps): string[] {
   const cmdGoSettings = registerCommand({
     id: 'go-to-settings',
     handler: () => {
-      navigate('/settings/app');
+      openSettingsTab({ section: 'app' });
     },
   });
 
   const cmdGoChat = registerCommand({
     id: 'go-to-chat',
     handler: () => {
+      setSettingsTabActive(false);
       navigate('/chat');
     },
   });
@@ -290,8 +272,10 @@ export function registerChatCommands(deps: ChatCommandDeps): string[] {
         switch (outcome.reason) {
           case 'nothing-to-compact':
             return `✓ /compact — ${t('slash.feedback.compactNothing')}`;
-          case 'topic-switched':
-            return `✗ /compact — ${t('slash.feedback.compactTopicSwitched')}`;
+          case 'superseded':
+            return `✗ /compact — ${t('slash.feedback.compactSuperseded')}`;
+          case 'topic-gone':
+            return `✗ /compact — ${t('slash.feedback.compactTopicGone')}`;
           case 'empty-result':
             return `✗ /compact — ${t('slash.feedback.compactEmptyResult')}`;
           default:
@@ -311,15 +295,20 @@ export function registerChatCommands(deps: ChatCommandDeps): string[] {
       const budgetArg = args ? Number(args.trim()) : NaN;
       const budget = Number.isFinite(budgetArg) && budgetArg > 0 ? budgetArg : undefined;
       const topicId = currentTopicId();
-      setIsThinking(true);
-      // In-record "compacting" pill (mainstream visual feedback, cf. DSH)
-      if (topicId) setCompactingTopicId(topicId);
+      const asstId = currentAssistantId();
+      // Compaction is a background job: it must not flip the global isThinking gate
+      // (that would block sending in every other topic until the 45s summary ends).
+      // The per-topic pill is the only progress UI.
+      if (topicId) beginCompaction(topicId);
       try {
-        const outcome = await checkAndSummarize(budget, { force: true });
+        const outcome = await checkAndSummarize(budget, {
+          force: true,
+          assistantId: asstId ?? undefined,
+          topicId: topicId ?? undefined,
+        });
         return compactOutcomeFeedback(outcome);
       } finally {
-        setCompactingTopicId(null);
-        setIsThinking(false);
+        if (topicId) endCompaction(topicId);
       }
     },
   });
@@ -335,7 +324,7 @@ export function registerChatCommands(deps: ChatCommandDeps): string[] {
   const cmdSlashSettings = registerCommand({
     id: 'slash-settings',
     handler: () => {
-      navigate('/settings/app');
+      openSettingsTab({ section: 'app' });
     },
   });
 
@@ -368,7 +357,6 @@ export function registerChatCommands(deps: ChatCommandDeps): string[] {
   // Collect all command ids so the caller can unregister them in onCleanup
   ids.push(
     cmdToggleLeft,
-    cmdToggleRight,
     cmdNewTopic,
     cmdNewProject,
     cmdStopGen,

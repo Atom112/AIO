@@ -9,9 +9,8 @@ interface SwitchProps {
   /**
    * 'default': compact bordered track (memory panel / project settings).
    * 'glow': settings-style translucent track with a primary glow when on —
-   * 阶段4 第6项（设置样板收敛）: previously six hand-copied inline variants of
-   * this exact markup (ProviderList ×3, ProviderDetailPage,
-   * EmbeddingModelSettings, ModelRow).
+   * previously six hand-copied inline variants of this exact markup existed
+   * (ProviderList ×3, ProviderDetailPage, EmbeddingModelSettings, ModelRow).
    */
   variant?: 'default' | 'glow';
   /** Stop click propagation (row-embedded switches where the parent row is itself clickable) */
@@ -36,7 +35,7 @@ const Switch: Component<SwitchProps> = (props) => {
           aria-label={props.label}
           title={props.label}
           disabled={props.disabled}
-          class="relative inline-flex items-center h-[22px] w-[40px] rounded-full bg-white/[0.08] border border-white/[0.08] cursor-pointer shrink-0 focus:outline-none focus-visible:shadow-[0_0_0_3px_rgba(var(--primary-rgb),0.25)] disabled:cursor-not-allowed disabled:opacity-50"
+          class="relative inline-flex items-center h-[22px] w-[40px] rounded-full bg-[rgba(var(--overlay-rgb),0.08)] border border-[rgba(var(--border-rgb),0.08)] cursor-pointer shrink-0 focus:outline-none focus-visible:shadow-[0_0_0_3px_rgba(var(--primary-rgb),0.25)] disabled:cursor-not-allowed disabled:opacity-50"
           style={{
             transition:
               'background 0.3s cubic-bezier(0.4, 0, 0.2, 1), border-color 0.3s ease, box-shadow 0.3s ease',
@@ -67,7 +66,7 @@ const Switch: Component<SwitchProps> = (props) => {
           class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors duration-200 focus:outline-none focus:ring-2 focus:ring-pri-50/40 disabled:cursor-not-allowed disabled:opacity-50"
           classList={{
             'bg-pri border-pri': props.checked,
-            'bg-dark-200 border-dark-50': !props.checked,
+            'bg-[rgba(var(--overlay-rgb),0.06)] border-[var(--border-dim)]': !props.checked,
           }}
           onClick={() => props.onChange(!props.checked)}
         >

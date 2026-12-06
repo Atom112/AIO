@@ -33,8 +33,11 @@ const APPDATA_FILENAME: &str = "models-catalog.json";
 const BUNDLE_FILENAME: &str = "models.json";
 const NODE_MODULES_REL: &str = "node_modules/@aio/models-data/dist/data/models.json";
 
-/// Catalog body byte limit (10MB)
-const MAX_CATALOG_BYTES: usize = 10 * 1024 * 1024;
+/// Catalog body byte limit (32MB).
+/// The upstream models.dev snapshot crossed 12MB in 2026-11 (327 providers /
+/// 10k models); the previous 10MB cap turned every sync into a hard failure
+/// while the payload itself was valid. Keep headroom for growth.
+const MAX_CATALOG_BYTES: usize = 32 * 1024 * 1024;
 
 const EMPTY_CATALOG: &str = r#"{
     "version": "0.0.0",
@@ -253,7 +256,9 @@ pub async fn update_models_catalog(
             "AIO-Desktop/{} (aio-models-data-updater)",
             env!("CARGO_PKG_VERSION")
         ))
-        .timeout(Duration::from_secs(30))
+        // 12MB+ over a throttled route routinely needs >30s (GitHub raw is slow
+        // for mainland users); the total-request timeout must cover the body.
+        .timeout(Duration::from_secs(60))
         .connect_timeout(Duration::from_secs(5))
         .build()
         .map_err(|e| {

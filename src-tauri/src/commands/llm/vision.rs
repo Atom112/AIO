@@ -6,7 +6,7 @@
 //! the raw image parts in the conversation (a non-vision model would
 //! otherwise ignore the base64 payloads or reject the request outright).
 
-// 阶段4 第1项（消 glob）：显式 use 取代原父模块 glob。
+// Phase 4 item 1 (glob removal): explicit use replaces the old parent-module glob.
 use crate::commands::llm::client::{
     chat_error_message, chat_text_content, non_streaming_http_client_pinned, post_chat_completion,
 };
@@ -168,4 +168,262 @@ pub async fn vision_analyze_images(
         ));
     }
     Ok(text)
+}
+
+// ====== Vision routing for computer control (for screenshot descriptions) ======
+
+use crate::commands::config::load_activated_models_inner;
+use crate::core::models::ProfileModelOverride;
+use crate::utils::computer::VisionRoute;
+use std::collections::HashSet;
+
+/// Routing material needed for screenshot descriptions (main model + locale +
+/// the "vision" tier override, all from the current turn).
+#[derive(Clone)]
+pub(crate) struct ComputerVisionCtx {
+    /// Main model endpoint
+    pub api_url: String,
+    /// Main model API key
+    pub api_key: String,
+    /// Main model ID
+    pub model: String,
+    /// UI locale (`en-US` yields English descriptions)
+    pub locale: Option<String>,
+    /// Subagent model overrides (the `vision` tier is the user's entry point for
+    /// explicitly designating a vision model)
+    pub overrides: Vec<ProfileModelOverride>,
+}
+
+impl ComputerVisionCtx {
+    /// Constructed from the turn's parameters (`overrides` is the in-memory copy
+    /// before falling back to reading the file).
+    pub(crate) fn new(
+        api_url: &str,
+        api_key: &str,
+        model: &str,
+        locale: Option<&str>,
+        overrides: &[ProfileModelOverride],
+    ) -> Self {
+        Self {
+            api_url: api_url.to_string(),
+            api_key: api_key.to_string(),
+            model: model.to_string(),
+            locale: locale.map(str::to_string),
+            overrides: overrides.to_vec(),
+        }
+    }
+}
+
+/// Choose the vision-model route for screenshot descriptions.
+///
+/// Order (earlier always wins):
+/// 1. the user's explicitly configured `vision` tier override (all three fields
+///    present — the user's choice beats the catalog);
+/// 2. the main model itself having vision capability;
+/// 3. the first activated model that the catalog marks vision-capable;
+/// 4. none of the above → `None` (the snapshot still works, just without a
+///    screenshot description).
+pub(crate) fn pick_vision_route(
+    overrides: &[ProfileModelOverride],
+    main: VisionRoute,
+    main_has_vision: bool,
+    activated: &[(VisionRoute, bool)],
+) -> Option<VisionRoute> {
+    if let Some(route) = overrides
+        .iter()
+        .find(|o| {
+            o.profile_id == "vision"
+                && !o.api_key.trim().is_empty()
+                && !o.api_url.trim().is_empty()
+                && !o.model_id.trim().is_empty()
+        })
+        .map(|o| VisionRoute {
+            api_url: o.api_url.clone(),
+            api_key: o.api_key.clone(),
+            model: o.model_id.clone(),
+            locale: main.locale.clone(),
+        })
+    {
+        return Some(route);
+    }
+    if main_has_vision {
+        return Some(main.clone());
+    }
+    activated
+        .iter()
+        .find(|(route, has_vision)| {
+            *has_vision && !route.api_key.trim().is_empty() && !route.api_url.trim().is_empty()
+        })
+        .map(|(route, _)| route.clone())
+}
+
+/// Aggregate the catalog + activated models to resolve one screenshot-description route.
+///
+/// Catalog/keyring access is blocking I/O; the caller must run it on the blocking
+/// pool (see `execute_builtin_tool`).
+pub(crate) fn resolve_computer_vision_route(
+    app: &AppHandle,
+    ctx: &ComputerVisionCtx,
+) -> Option<VisionRoute> {
+    let vision_models = crate::commands::catalog::load_models_catalog_full(app.clone())
+        .ok()
+        .map(|response| vision_model_ids(&response.json))
+        .unwrap_or_default();
+
+    let main = VisionRoute {
+        api_url: ctx.api_url.clone(),
+        api_key: ctx.api_key.clone(),
+        model: ctx.model.clone(),
+        locale: ctx.locale.clone(),
+    };
+    let main_has_vision = supports_vision(&vision_models, &ctx.model);
+
+    let mut activated: Vec<(VisionRoute, bool)> = Vec::new();
+    for model in load_activated_models_inner(app.clone()).unwrap_or_default() {
+        if model.api_key.trim().is_empty() || model.api_url.trim().is_empty() {
+            continue;
+        }
+        let has_vision = supports_vision(&vision_models, &model.model_id);
+        activated.push((
+            VisionRoute {
+                api_url: model.api_url,
+                api_key: model.api_key,
+                model: model.model_id,
+                locale: ctx.locale.clone(),
+            },
+            has_vision,
+        ));
+    }
+
+    pick_vision_route(&ctx.overrides, main, main_has_vision, &activated)
+}
+
+/// The set of model IDs the catalog marks vision-capable (including `provider/id`
+/// suffixed forms and aliases).
+fn vision_model_ids(json: &str) -> HashSet<String> {
+    let mut out: HashSet<String> = HashSet::new();
+    let Ok(catalog) = serde_json::from_str::<serde_json::Value>(json) else {
+        return out;
+    };
+    let Some(models) = catalog.get("models").and_then(|v| v.as_array()) else {
+        return out;
+    };
+    for model in models {
+        let has_vision = model
+            .get("capabilities")
+            .and_then(|c| c.get("vision"))
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false);
+        if !has_vision {
+            continue;
+        }
+        if let Some(id) = model.get("id").and_then(|v| v.as_str()) {
+            let lower = id.to_lowercase();
+            out.insert(lower.clone());
+            if let Some((_, bare)) = lower.rsplit_once('/') {
+                out.insert(bare.to_string());
+            }
+        }
+        if let Some(aliases) = model.get("aliases").and_then(|v| v.as_array()) {
+            for alias in aliases.iter().filter_map(|v| v.as_str()) {
+                out.insert(alias.to_lowercase());
+            }
+        }
+    }
+    out
+}
+
+/// Whether a model ID is catalog-marked vision-capable (case-insensitive; accepts
+/// the `provider/id` form).
+fn supports_vision(vision_models: &HashSet<String>, model_id: &str) -> bool {
+    let lower = model_id.trim().to_lowercase();
+    if lower.is_empty() {
+        return false;
+    }
+    if vision_models.contains(&lower) {
+        return true;
+    }
+    match lower.rsplit_once('/') {
+        Some((_, bare)) => vision_models.contains(bare),
+        None => false,
+    }
+}
+
+#[cfg(test)]
+mod computer_vision_tests {
+    use super::*;
+
+    fn route(model: &str, key: &str) -> VisionRoute {
+        VisionRoute {
+            api_url: "https://example.test/v1".into(),
+            api_key: key.into(),
+            model: model.into(),
+            locale: Some("zh-CN".into()),
+        }
+    }
+
+    fn override_for(profile: &str, key: &str) -> ProfileModelOverride {
+        ProfileModelOverride {
+            profile_id: profile.into(),
+            model_id: "vision-model".into(),
+            api_url: "https://vision.test/v1".into(),
+            api_key: key.into(),
+        }
+    }
+
+    #[test]
+    fn pick_route_prefers_explicit_override() {
+        let overrides = vec![override_for("vision", "k")];
+        let picked = pick_vision_route(
+            &overrides,
+            route("main", "k"),
+            true,
+            &[(route("alt", "k"), true)],
+        )
+        .unwrap();
+        assert_eq!(picked.model, "vision-model");
+        assert_eq!(picked.api_url, "https://vision.test/v1");
+    }
+
+    #[test]
+    fn pick_route_uses_main_when_vision() {
+        let picked = pick_vision_route(&[], route("main", "k"), true, &[]).unwrap();
+        assert_eq!(picked.model, "main");
+    }
+
+    #[test]
+    fn pick_route_falls_back_to_activated() {
+        let activated = vec![(route("blind", "k"), false), (route("seer", "k"), true)];
+        let picked = pick_vision_route(&[], route("main", "k"), false, &activated).unwrap();
+        assert_eq!(picked.model, "seer");
+    }
+
+    #[test]
+    fn pick_route_none_without_vision() {
+        let activated = vec![(route("blind", "k"), false)];
+        assert!(pick_vision_route(&[], route("main", "k"), false, &activated).is_none());
+    }
+
+    #[test]
+    fn pick_route_ignores_override_without_key() {
+        let overrides = vec![override_for("vision", "  ")];
+        assert!(pick_vision_route(&overrides, route("main", "k"), false, &[]).is_none());
+        // Non-vision-tier overrides don't participate
+        let overrides = vec![override_for("coder", "k")];
+        assert!(pick_vision_route(&overrides, route("main", "k"), false, &[]).is_none());
+    }
+
+    #[test]
+    fn catalog_vision_ids_match_prefixed_and_bare_forms() {
+        let json = r#"{"models":[
+            {"id":"xai/grok-4","capabilities":{"vision":true},"aliases":["grok-4-latest"]},
+            {"id":"plain-model","capabilities":{"vision":false},"aliases":[]}
+        ]}"#;
+        let set = vision_model_ids(json);
+        assert!(supports_vision(&set, "xai/grok-4"));
+        assert!(supports_vision(&set, "grok-4"));
+        assert!(supports_vision(&set, "grok-4-latest"));
+        assert!(!supports_vision(&set, "plain-model"));
+        assert!(!supports_vision(&set, ""));
+    }
 }

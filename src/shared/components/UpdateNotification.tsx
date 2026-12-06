@@ -126,10 +126,10 @@ const UpdateNotification: Component = () => {
                 <Icon src="/icons/app-logo/top.svg" class="w-5 h-5" />
               </div>
               <div class="flex-1 min-w-0">
-                <div class="text-sm font-semibold text-white leading-tight">
+                <div class="text-sm font-semibold text-[rgb(var(--text-base-rgb))] leading-tight">
                   {t('update.foundVersion', { version: appUpdateInfo()!.version })}
                 </div>
-                <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.55)] mt-0.5">
+                <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.65)] mt-0.5">
                   {t('update.currentVersion', { version: appUpdateInfo()!.currentVersion || '?' })}
                 </div>
               </div>
@@ -169,7 +169,7 @@ const UpdateNotification: Component = () => {
             {/* Progress bar: shown only while downloading or awaiting restart */}
             <Show when={appUpdateDownloading() || appUpdateReady()}>
               <div class="flex flex-col gap-1.5">
-                <div class="flex justify-between text-[11px] text-[rgba(var(--text-base-rgb),0.55)]">
+                <div class="flex justify-between text-[11px] text-[rgba(var(--text-base-rgb),0.65)]">
                   <span>{appUpdateReady() ? t('update.ready') : t('update.downloading')}</span>
                   <span class="font-mono">
                     {formatNumber(Math.round(appUpdateProgress() * 100))}%
@@ -216,7 +216,7 @@ const UpdateNotification: Component = () => {
             {/* Alpha feedback link — the post-update moment is peak feedback willingness */}
             <div class="text-center mt-2">
               <span
-                class="text-[11px] text-white/25 cursor-pointer hover:text-white/50 transition-colors"
+                class="text-[11px] text-[rgba(var(--text-base-rgb),0.35)] cursor-pointer hover:text-[rgba(var(--text-base-rgb),0.6)] transition-colors"
                 onClick={() =>
                   void openSafeUrl(
                     'https://github.com/Atom112/AIO/issues/new?template=alpha_feedback.yml',

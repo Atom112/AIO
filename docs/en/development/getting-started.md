@@ -4,7 +4,7 @@
 
 - Git;
 - Node.js 20.19 or higher with npm;
-- Rust 1.97.1 (the repository verification script uses this pinned toolchain, and requires `rustfmt` and `clippy`);
+- Rust stable via rustup (the repository scripts run on the stable toolchain and require `rustfmt` and `clippy`);
 - [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/) for your platform;
 - The `aio-models-data` repository at the same level as AIO.
 

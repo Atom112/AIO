@@ -56,11 +56,11 @@ const ProblemsPanel: Component = () => {
 
   return (
     <Show when={problemsPanelVisible()}>
-      <div class="border-t border-gray-700/50 bg-gray-900/80 backdrop-blur-sm">
+      <div class="border-t border-[var(--border-dim)] bg-[rgba(var(--surface-bg),0.82)] backdrop-blur-sm">
         {/* Header bar */}
-        <div class="flex items-center justify-between px-4 py-2 border-b border-gray-700/30">
+        <div class="flex items-center justify-between px-4 py-2 border-b border-[var(--border-dim)]">
           <div class="flex items-center gap-3">
-            <span class="text-sm font-medium text-gray-200 inline-flex items-center gap-1">
+            <span class="text-sm font-medium text-[rgba(var(--text-base-rgb),0.85)] inline-flex items-center gap-1">
               <Icon name="clipboard" size={14} />
               {t('chat.problems')}
             </span>
@@ -78,7 +78,7 @@ const ProblemsPanel: Component = () => {
 
           <div class="flex items-center gap-2">
             {/* Filters */}
-            <div class="flex rounded-md overflow-hidden border border-gray-600/50">
+            <div class="flex rounded-md overflow-hidden border border-[var(--border-dim)]">
               <For each={FILTER_OPTIONS}>
                 {(opt) => (
                   <button
@@ -93,7 +93,10 @@ const ProblemsPanel: Component = () => {
 
             {/* Close button */}
             <button
-              class={'p-1 text-white/50 hover:text-white hover:bg-white/10 ' + btnIcon}
+              class={
+                'p-1 text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] ' +
+                btnIcon
+              }
               onClick={() => setProblemsPanelVisible(false)}
               title={t('chat.closePanel')}
             >
@@ -107,7 +110,7 @@ const ProblemsPanel: Component = () => {
           <Show
             when={filteredFiles().length > 0}
             fallback={
-              <div class="flex items-center justify-center py-8 text-gray-500 text-sm">
+              <div class="flex items-center justify-center py-8 text-[rgba(var(--text-base-rgb),0.6)] text-sm">
                 <Show when={hasDiagnostics()} fallback={`✓ ${t('chat.noProblems')}`}>
                   {t('chat.noMatchingDiagnostics')}
                 </Show>
@@ -116,16 +119,18 @@ const ProblemsPanel: Component = () => {
           >
             <For each={filteredFiles()}>
               {(file) => (
-                <div class="border-b border-gray-700/20 last:border-b-0">
+                <div class="border-b border-[var(--border-dim)] last:border-b-0">
                   {/* File name header */}
                   <button
-                    class="w-full flex items-center gap-2 px-4 py-1.5 text-xs font-mono text-gray-300 hover:bg-gray-800/50 transition-colors cursor-pointer"
+                    class="w-full flex items-center gap-2 px-4 py-1.5 text-xs font-mono text-[rgba(var(--text-base-rgb),0.75)] hover:bg-[var(--hover-bg)] transition-colors cursor-pointer"
                     onClick={() => openFileInEditor(file.filePath)}
                     title={t('chat.openFile', { path: file.filePath })}
                   >
                     <Icon name="file" size={14} />
                     <span class="truncate">{file.filePath}</span>
-                    <span class="text-gray-500 ml-auto">{file.diagnostics.length}</span>
+                    <span class="text-[rgba(var(--text-base-rgb),0.6)] ml-auto">
+                      {file.diagnostics.length}
+                    </span>
                   </button>
 
                   {/* Diagnostic items */}
@@ -150,16 +155,20 @@ const ProblemsPanel: Component = () => {
                           >
                             <Icon name={sev.icon} size={14} class="text-xs mt-0.5 shrink-0" />
                             <div class="flex-1 min-w-0">
-                              <span class="text-xs text-gray-300 break-all">{diag.message}</span>
+                              <span class="text-xs text-[rgba(var(--text-base-rgb),0.75)] break-all">
+                                {diag.message}
+                              </span>
                               <div class="flex items-center gap-2 mt-0.5">
-                                <span class="text-[10px] text-gray-500 font-mono">
+                                <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.6)] font-mono">
                                   Ln {lineNum}, Col {colNum}
                                 </span>
                                 <Show when={diag.source}>
-                                  <span class="text-[10px] text-gray-600">{diag.source}</span>
+                                  <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.5)]">
+                                    {diag.source}
+                                  </span>
                                 </Show>
                                 <Show when={diag.code}>
-                                  <span class="text-[10px] text-gray-600 font-mono">
+                                  <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.5)] font-mono">
                                     {diag.code}
                                   </span>
                                 </Show>

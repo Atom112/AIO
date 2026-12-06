@@ -55,10 +55,13 @@ impl SseLineBuffer {
 mod tests {
     use super::*;
 
-    /// 阶段5 集成测试：SSE 跨 chunk UTF-8 切割流。把一段含中文与 4 字节 emoji
-    /// 的多行流按**每个可能的字节边界**切成两段（外加逐字节喂入的极端情形），
-    /// 重组出的行必须与整段喂入完全一致——任何边界上出现 U+FFFD 即失败。
-    /// 这是 PROV-1 的穷举回归：逐 chunk lossy 解码在多字节字符被切开时必现乱码。
+    /// Stage-5 integration test: SSE stream split across chunks mid-UTF-8. A
+    /// multi-line stream containing CJK text and a 4-byte emoji is split in two
+    /// at **every possible byte boundary** (plus the extreme case of feeding it
+    /// byte by byte); the reassembled lines must be identical to feeding the
+    /// whole stream at once — any U+FFFD at any boundary is a failure. This is
+    /// the exhaustive PROV-1 regression: per-chunk lossy decoding garbles
+    /// whenever a multi-byte character is split.
     #[test]
     fn utf8_multibyte_survives_every_chunk_boundary() {
         let lines = [
@@ -93,7 +96,8 @@ mod tests {
         assert_eq!(got, baseline, "逐字节喂入不应产生 U+FFFD");
     }
 
-    /// LOOP-9 回归：无换行的超长行触发上限错误；恰好在上限内的数据不报错。
+    /// LOOP-9 regression: an overlong line without a newline hits the cap
+    /// error; data exactly at the cap does not.
     #[test]
     fn overlong_line_without_newline_hits_cap() {
         let mut buf = SseLineBuffer::new(16);

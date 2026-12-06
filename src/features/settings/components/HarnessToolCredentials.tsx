@@ -58,19 +58,24 @@ const HarnessToolCredentials: Component<HarnessToolCredentialsProps> = (props) =
   };
 
   const inputClass =
-    'w-full rounded-lg bg-[rgba(0,0,0,0.2)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-white placeholder:text-white/25 outline-none focus:border-pri-50 transition-colors';
+    'w-full rounded-lg bg-[rgba(0,0,0,0.2)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.35)] outline-none focus:border-pri-50 transition-colors';
 
   return (
     <div>
-      <Show when={info()} fallback={<div class="text-xs text-white/40">{t('common.loading')}</div>}>
+      <Show
+        when={info()}
+        fallback={
+          <div class="text-xs text-[rgba(var(--text-base-rgb),0.5)]">{t('common.loading')}</div>
+        }
+      >
         {/* Tool's own auth/config detection */}
         <div class="flex items-center gap-2 text-xs mb-3">
           <Icon
             name={info()!.configured ? 'check-circle' : 'x-circle'}
             size={13}
-            class={info()!.configured ? 'text-success' : 'text-white/35'}
+            class={info()!.configured ? 'text-success' : 'text-[rgba(var(--text-base-rgb),0.45)]'}
           />
-          <span class="text-white/70">
+          <span class="text-[rgba(var(--text-base-rgb),0.7)]">
             {info()!.configured
               ? t('harness.setup.ownConfigFound')
               : t('harness.setup.ownConfigMissing')}
@@ -79,7 +84,7 @@ const HarnessToolCredentials: Component<HarnessToolCredentialsProps> = (props) =
 
         {/* AIO-stored API key (tools with a provider env var) */}
         <Show when={info()!.apiKeyEnv}>
-          <div class="text-xs text-white/60 mb-1.5">
+          <div class="text-xs text-[rgba(var(--text-base-rgb),0.6)] mb-1.5">
             {t('harness.setup.apiKeyLabel', { env: info()!.apiKeyEnv! })}
           </div>
           <div class="flex items-center gap-2 mb-1.5">
@@ -110,7 +115,9 @@ const HarnessToolCredentials: Component<HarnessToolCredentialsProps> = (props) =
               </button>
             </Show>
           </div>
-          <div class="text-[11px] text-white/35 mb-1">{t('harness.setup.apiKeyNote')}</div>
+          <div class="text-[11px] text-[rgba(var(--text-base-rgb),0.45)] mb-1">
+            {t('harness.setup.apiKeyNote')}
+          </div>
         </Show>
 
         {/* Docs link */}
@@ -119,7 +126,7 @@ const HarnessToolCredentials: Component<HarnessToolCredentialsProps> = (props) =
             href={info()!.authDocsUrl}
             target="_blank"
             rel="noopener noreferrer"
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md border border-white/10 text-[rgba(var(--text-base-rgb),0.65)] hover:border-pri-30 hover:text-pri transition-all duration-200"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md border border-[rgba(var(--border-rgb),0.1)] text-[rgba(var(--text-base-rgb),0.65)] hover:border-pri-30 hover:text-pri transition-all duration-200"
           >
             <Icon name="book" size={12} /> {t('harness.setup.docsLink')}
           </a>

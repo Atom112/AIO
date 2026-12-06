@@ -4,7 +4,7 @@ import { createJsonCache } from './cache';
 /**
  * Node environment has no localStorage — inject a minimal in-memory stub
  * (the factory touches storage lazily, inside read/write).
- * FE-17 / 阶段4 regression: the factory is the single cache implementation
+ * FE-17 regression: the factory is the single cache implementation
  * shared by the three market pages.
  */
 class MemStorage {

@@ -84,22 +84,13 @@ const UsageSettings: Component = () => {
   const hasData = createMemo(() => summary().length > 0 || byModel().length > 0);
 
   return (
-    <div class="w-full h-full">
-      <div
-        class="w-full h-full rounded-xl p-8 flex flex-col"
-        style={{ background: 'transparent', 'box-shadow': '0 8px 32px rgba(0, 0, 0, 0.2)' }}
-      >
+    <div class="w-full">
+      <div class="w-full rounded-xl p-8 flex flex-col" style={{ background: 'transparent' }}>
         {/* Header row */}
         <div
-          class="flex items-center justify-between pb-3 mb-6 shrink-0 animate-row-in"
+          class="flex items-center justify-end pb-3 mb-6 shrink-0 animate-row-in"
           style={{ 'border-bottom': '1px solid var(--border-dim)' }}
         >
-          <h3
-            class="text-xl font-bold tracking-tight"
-            style={{ color: 'rgba(var(--text-base-rgb),0.85)' }}
-          >
-            {t('usage.title')}
-          </h3>
           {/* Time range selector */}
           <div
             class="flex gap-1 animate-row-in"
@@ -130,7 +121,7 @@ const UsageSettings: Component = () => {
         <Show when={loading()}>
           <div
             class="flex items-center justify-center py-16"
-            style={{ color: 'rgba(var(--text-base-rgb),0.3)' }}
+            style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
           >
             <span class="text-sm font-mono">{t('common.loading')}</span>
           </div>
@@ -152,17 +143,17 @@ const UsageSettings: Component = () => {
           <Show when={!hasData()}>
             <div class="flex flex-col items-center justify-center py-16 gap-3">
               <Icon name="chart-bar" size={30} />
-              <span class="text-sm" style={{ color: 'rgba(var(--text-base-rgb), 0.035);' }}>
+              <span class="text-sm" style={{ color: 'rgba(var(--overlay-rgb), 0.05);' }}>
                 {t('usage.noData')}
               </span>
-              <span class="text-xs" style={{ color: 'rgba(var(--text-base-rgb), 0.035);' }}>
+              <span class="text-xs" style={{ color: 'rgba(var(--overlay-rgb), 0.05);' }}>
                 {t('usage.noDataDescription')}
               </span>
             </div>
           </Show>
 
           <Show when={hasData()}>
-            <div class="flex flex-col gap-6 overflow-y-auto">
+            <div class="flex flex-col gap-6">
               {/* Summary cards */}
               <div class="animate-row-in" style={{ 'animation-delay': '60ms' }}>
                 <UsageSummaryCards summary={summary()} byModel={byModel()} />
@@ -172,14 +163,14 @@ const UsageSettings: Component = () => {
               <div
                 class="rounded-xl p-5 animate-row-in"
                 style={{
-                  background: 'rgba(var(--text-base-rgb), 0.035)',
+                  background: 'rgba(var(--overlay-rgb), 0.05)',
                   border: '1px solid var(--border-dim)',
                   'animation-delay': '90ms',
                 }}
               >
                 <div
                   class="text-xs font-bold uppercase tracking-wider mb-3"
-                  style={{ color: 'rgba(var(--text-base-rgb),0.25)' }}
+                  style={{ color: 'rgba(var(--text-base-rgb),0.42)' }}
                 >
                   {t('usage.dailyActivity')}
                 </div>
@@ -197,7 +188,7 @@ const UsageSettings: Component = () => {
                 <div
                   class="rounded-xl p-5 animate-fade-only"
                   style={{
-                    background: 'rgba(var(--text-base-rgb), 0.035)',
+                    background: 'rgba(var(--overlay-rgb), 0.05)',
                     border: '1px solid var(--border-dim)',
                   }}
                 >
@@ -206,7 +197,7 @@ const UsageSettings: Component = () => {
                     fallback={
                       <div
                         class="text-xs font-bold uppercase tracking-wider mb-3"
-                        style={{ color: 'rgba(var(--text-base-rgb),0.25)' }}
+                        style={{ color: 'rgba(var(--text-base-rgb),0.42)' }}
                       >
                         {t('usage.byModel')}
                       </div>
@@ -214,11 +205,11 @@ const UsageSettings: Component = () => {
                   >
                     <div
                       class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider mb-3"
-                      style={{ color: 'rgba(var(--text-base-rgb),0.25)' }}
+                      style={{ color: 'rgba(var(--text-base-rgb),0.42)' }}
                     >
                       <span>{t('usage.selectedModelBreakdown', { date: selectedDate()! })}</span>
                       <button
-                        class={'w-4 h-4 text-white/40 ' + btnIcon}
+                        class={'w-4 h-4 text-[rgba(var(--text-base-rgb),0.5)] ' + btnIcon}
                         style={{ 'font-size': '10px', 'line-height': '1' }}
                         onClick={() => {
                           setSelectedDate(null);

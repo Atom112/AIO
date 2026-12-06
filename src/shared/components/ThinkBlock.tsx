@@ -4,7 +4,7 @@
  * Renders the model's <think>...</think> reasoning content.
  * - While streaming: auto-expanded, header shows "thinking" + animated dots
  * - Once complete: collapsed by default, header shows "thought for X.Xs"
- * - Acrylic theme: subtle translucent background + italic text + soft border
+ * - Acrylic theme: subtle translucent background + italic text + one left rail
  */
 import { Component, createSignal, onCleanup, createEffect } from 'solid-js';
 import Icon from './Icon';
@@ -79,26 +79,27 @@ const ThinkBlock: Component<ThinkBlockProps> = (props) => {
 
   return (
     <div
-      class="my-3 rounded-lg overflow-hidden bg-white/[0.025] border border-white/[0.05] animate-expand-width transition-[background,border-color] duration-200 hover:bg-white/[0.04] hover:border-white/[0.08]"
+      class="my-3 overflow-hidden border-l-2 animate-expand-width"
+      style={{ 'border-left-color': 'rgba(var(--primary-rgb),0.55)' }}
       classList={{ 'is-open': isExpanded(), 'is-streaming': props.isStreaming }}
     >
       <button
         type="button"
-        class="flex items-center w-full gap-2 px-3 py-2 cursor-pointer select-none bg-transparent border-none text-white/50 text-xs transition-colors duration-200 hover:text-white/75"
+        class="flex items-center w-full gap-2 px-3 py-2 cursor-pointer select-none bg-transparent border-none text-[rgba(var(--text-base-rgb),0.6)] text-xs transition-colors duration-200 hover:text-[rgba(var(--text-base-rgb),0.75)]"
         onClick={toggle}
         aria-expanded={isExpanded()}
       >
-        <span class="flex items-center justify-center w-5 h-5 rounded bg-white/[0.05] relative">
+        <span class="flex items-center justify-center w-5 h-5 rounded bg-[rgba(var(--overlay-rgb),0.05)] relative">
           <Icon name={props.isStreaming ? 'sparkles' : 'brain'} size={13} class="w-3.5 h-3.5" />
         </span>
         <span class="font-medium flex-none">
           {props.isStreaming ? t('chat.thinkingActive') : t('chat.thought')}
         </span>
-        <span class="font-mono text-white/30 text-[11px] flex-none ml-0.5">
+        <span class="font-mono text-[rgba(var(--text-base-rgb),0.4)] text-[11px] flex-none ml-0.5">
           {formatDuration(elapsedMs())}
         </span>
         <span
-          class="flex items-center justify-center ml-auto text-white/30 transition-[transform,color] duration-200"
+          class="flex items-center justify-center ml-auto text-[rgba(var(--text-base-rgb),0.4)] transition-[transform,color] duration-200"
           aria-hidden="true"
         >
           <Icon name="arrow-left" size={11} class="-rotate-90 transition-transform duration-200" />
@@ -109,7 +110,7 @@ const ThinkBlock: Component<ThinkBlockProps> = (props) => {
           ref={bodyRef}
           onWheel={handleBodyWheel}
           onScroll={handleBodyScroll}
-          class="text-[12.5px] leading-relaxed italic whitespace-pre-wrap break-words text-white/55 px-2.5 py-2 rounded-md bg-black/15 border-l-2 border-l-white/[0.08] max-h-[360px] overflow-y-auto"
+          class="text-[12.5px] leading-relaxed italic whitespace-pre-wrap break-words text-[rgba(var(--text-base-rgb),0.65)] px-2.5 py-2 max-h-[360px] overflow-y-auto"
         >
           {props.content}
         </div>

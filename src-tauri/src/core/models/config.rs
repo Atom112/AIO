@@ -158,6 +158,10 @@ pub struct AppConfig {
     /// Auto-start the app at system login. Default off.
     #[serde(default, rename = "autoStartEnabled")]
     pub auto_start_enabled: bool,
+    /// What the window close button does: "exit" (quit the app, default) or
+    /// "tray" (hide to the system tray; the app keeps running).
+    #[serde(default = "default_close_behavior", rename = "closeBehavior")]
+    pub close_behavior: String,
     /// Maximum concurrent subagents (-1 = unlimited; 0 is invalid and clamps to 1 at
     /// the consumer; None = use default 5). Caps concurrency of delegate_tasks and
     /// multiple delegate_task calls.
@@ -179,8 +183,13 @@ pub struct AppConfig {
     /// (fail-closed, default true). false = fall back to unsandboxed execution (legacy behavior, not recommended).
     #[serde(default = "default_true", rename = "sandboxRequired")]
     pub sandbox_required: bool,
-    /// Windows command sandbox mode: "appcontainer" (default: OS-level file-write control + network blocked by default)
-    /// or "off" (Job Object lifetime limits only, legacy behavior).
+    /// Windows command sandbox mode:
+    /// - "appcontainer" (default): OS-level file-write control + network blocked by default;
+    ///   locks READS to the synthetic token (kills msys-git / node main-entry startup).
+    /// - "restrictedToken": Codex-style write-restricted token — reads keep the real user
+    ///   identity (git/npm/node fully usable), writes pass an AND-gate scoped to the
+    ///   project's synthetic SID. Strong toolchain compatibility, weaker read isolation.
+    /// - "off": Job Object lifetime limits only (legacy behavior).
     #[serde(default = "default_sandbox_windows", rename = "sandboxWindows")]
     pub sandbox_windows: String,
     /// Toolchain directories granted extra R+X under the Windows AppContainer (e.g. cargo/scoop install dirs;
@@ -204,12 +213,19 @@ pub struct AppConfig {
     /// missing dependency) before a tool is disabled for the rest of the turn
     /// (harness round 3, P1-1: configurable). Business failures (command ran, nonzero
     /// exit) never trip the breaker. 0 = default (6).
-    /// Windows shell for `execute_command` (default "powershell": pwsh 7 with a
-    /// powershell.exe 5.1 fallback; "cmd" restores the legacy cmd.exe invocation).
+    /// Windows shell for `execute_command` on the host/native path (default
+    /// "powershell": pwsh 7 with a powershell.exe 5.1 fallback; "cmd" restores the
+    /// legacy cmd.exe invocation). The Windows AppContainer sandbox always uses
+    /// cmd.exe: PowerShell 5.1 cannot start native processes inside the container.
     #[serde(default = "default_shell_windows", rename = "shellWindows")]
     pub shell_windows: String,
     #[serde(default, rename = "toolBreakerThreshold")]
     pub tool_breaker_threshold: u32,
+}
+
+/// Default value of the close-button behavior ("exit" = quit the app).
+pub(crate) fn default_close_behavior() -> String {
+    "exit".into()
 }
 
 /// Default value of the Windows shell selection ("powershell").
@@ -238,6 +254,7 @@ impl Default for AppConfig {
             auto_retry_count: default_auto_retry_count(),
             auto_retry_delay_ms: default_auto_retry_delay_ms(),
             auto_start_enabled: false,
+            close_behavior: default_close_behavior(),
             max_concurrent_subagents: None,
             max_tool_rounds: None,
             parallel_tool_execution: default_true(),
@@ -246,12 +263,15 @@ impl Default for AppConfig {
             sandbox_windows: default_sandbox_windows(),
             sandbox_windows_toolchain_dirs: Vec::new(),
             sandbox_protect_git: default_true(),
-            // 安全默认（SEC 审查修复）：无沙箱回退升级路径默认关闭。此前的 true
-            // 与本字段文档承诺（"Default **false** — the runtime never breaks the
-            // sandbox boundary unless explicitly opted in"）以及其余三处默认来源
-            // （serde 缺字段、AppConfigDisk::default、legacy 迁移）全部矛盾，且是
-            // 全新安装（无 config.json）下唯一生效的默认——等价于默认打开了唯一
-            // 的沙箱逃逸通道。四源对齐为 false。
+            // Safety default (SEC review fix): the unsandboxed-fallback upgrade
+            // path is off by default. The former true contradicted both this
+            // field's doc promise ("Default **false** — the runtime never
+            // breaks the sandbox boundary unless explicitly opted in") and the
+            // other three default sources (serde missing field,
+            // AppConfigDisk::default, legacy migration), and was the only
+            // effective default on a fresh install (no config.json) —
+            // equivalent to opening the sole sandbox-escape channel by
+            // default. All four sources now align on false.
             sandbox_unsandboxed_fallback: false,
             shell_windows: default_shell_windows(),
             tool_breaker_threshold: 0,

@@ -34,6 +34,7 @@ import { t, formatNumber } from '../../../core/i18n';
 import { formatSize } from '../../../core/utils/format';
 import { openSafeUrl } from '../../../core/utils/safeUrl';
 import { getLogo } from '../../../core/utils/modelLogo';
+import { compareQuant, pickDefaultQuant, quantLabel } from '../utils/quantPick';
 import { LOCAL_ENGINE_PROVIDERS, type ProviderConfig } from '../../../core/utils/models';
 import { providerConfigs, setProviderConfigs } from '../../../core/store/store';
 import { saveProviderConfigs } from '../../../core/api/providers';
@@ -52,9 +53,9 @@ import {
   localModelsGetDir,
   localModelsSetDir,
 } from '../../../core/api/localModel';
-// 阶段4（设置样板收敛）: shared localStorage JSON cache factory
+// Shared localStorage JSON cache factory (settings boilerplate convergence)
 import { createJsonCache } from '../../../core/utils/cache';
-// P3（localStorage 裸调收编）：下载源偏好持久化域 API
+// Download-source preference persistence goes through the domain API (no raw localStorage)
 import { loadDownloadSourcePref, saveDownloadSourcePref } from '../../../core/store/ui-prefs';
 import type {
   DownloadSource,
@@ -85,9 +86,9 @@ function cacheKeyFor(source: DownloadSource, queryKey: string): string {
   return `${source}::${queryKey}`;
 }
 
-// 阶段4（设置样板收敛）: the FE-17 hand-rolled parse-memo + read/write pair is
-// replaced by the shared factory (core/utils/cache) — same single-parse
-// semantics, one implementation for all three market pages.
+// The FE-17 hand-rolled parse-memo + read/write pair is replaced by the shared
+// factory (core/utils/cache) — same single-parse semantics, one implementation
+// for all three market pages (settings boilerplate convergence).
 const marketCache = createJsonCache<MarketCache>(MARKET_CACHE_KEY, (raw) => {
   if (!raw || typeof raw !== 'object') return null;
   const cache = raw as Partial<MarketCache>;
@@ -109,7 +110,7 @@ function writeMarketCache(key: string, entry: MarketCacheEntry) {
 // settings tabs / providers never re-probes.
 const [cachedHardware, setCachedHardware] = createSignal<HardwareProfile | null>(null);
 
-// Download source preference: P3（localStorage 裸调收编）——持久化经 ui-prefs 域 API
+// Download source preference: persisted via the ui-prefs domain API (no raw localStorage)
 const [dlSource, setDlSource] = createSignal<DownloadSource>(loadDownloadSourcePref());
 const selectSource = (s: DownloadSource) => {
   setDlSource(s);
@@ -123,12 +124,10 @@ interface FileGroup {
   display: string;
   files: MarketFile[];
   totalSize: number;
-  recommended: boolean;
   complete: boolean;
 }
 
 const SHARD_RE = /^(.*)-(\d{5})-of-(\d{5})\.gguf$/i;
-const RECOMMENDED_QUANT_RE = /(^|[-_])(ud-)?(q4_k_m|q4_k_s|q5_k_m|iq4_xs|ud-q4_k_xl)$/i;
 
 function buildFileGroups(files: MarketFile[]): FileGroup[] {
   const families = new Map<string, MarketFile[]>();
@@ -159,13 +158,14 @@ function buildFileGroups(files: MarketFile[]): FileGroup[] {
       display: m ? `${id}.gguf` : base,
       files: list,
       totalSize: list.reduce((s, f) => s + f.size, 0),
-      recommended: RECOMMENDED_QUANT_RE.test(id),
       complete,
     });
   }
+  // Complete families first, then by quant preference: the top row of the expanded list is
+  // exactly the family the collapsed one-click button downloads (utils/quantPick).
   groups.sort((a, b) => {
-    if (a.recommended !== b.recommended) return a.recommended ? -1 : 1;
-    return a.id.localeCompare(b.id);
+    if (a.complete !== b.complete) return a.complete ? -1 : 1;
+    return compareQuant(a.id, b.id);
   });
   return groups;
 }
@@ -517,6 +517,41 @@ const LocalModelMarket: Component = () => {
     await ensureGroups(m);
   };
 
+  // The collapsed row shows WHICH quant the one-click button will fetch, which needs the
+  // repo's file list. Prefetch it when a row scrolls into view (concurrency 2: one
+  // prefetch hits both platforms' listing endpoints) instead of firing all ~50 rows at
+  // once — the list is small and the click path would request the same thing anyway.
+  const PREFETCH_LIMIT = 2;
+  let prefetchRunning = 0;
+  const prefetchWaiters: Array<() => void> = [];
+  const acquirePrefetchSlot = () =>
+    new Promise<void>((resolve) => {
+      const take = () => {
+        if (prefetchRunning < PREFETCH_LIMIT) {
+          prefetchRunning += 1;
+          resolve();
+        } else {
+          prefetchWaiters.push(take);
+        }
+      };
+      take();
+    });
+  const releasePrefetchSlot = () => {
+    prefetchRunning -= 1;
+    prefetchWaiters.shift()?.();
+  };
+  const prefetchGroups = async (m: MarketModel) => {
+    if (fileGroups()[m.id] || filesLoading()[m.id]) return;
+    await acquirePrefetchSlot();
+    try {
+      if (!fileGroups()[m.id] && !filesLoading()[m.id]) await ensureGroups(m);
+    } catch {
+      /* prefetch is best-effort: the click path retries */
+    } finally {
+      releasePrefetchSlot();
+    }
+  };
+
   const pct = (id: string) => {
     const p = progress()[id];
     if (!p || p.total <= 0) return 0;
@@ -592,15 +627,20 @@ const LocalModelMarket: Component = () => {
   };
 
   /** Row-level one-click download: fetches the file list if needed and downloads the
-   *  recommended quant-family (first complete recommended group, else the first group). */
+   *  preferred quant-family (utils/quantPick — the same family the row's chip shows). */
   const downloadDefault = async (m: MarketModel) => {
     const groups = await ensureGroups(m);
     if (!groups) {
       setNotice(filesError()[m.id] || t('provider.localModelMarket.noFiles'));
       return;
     }
-    const g = groups.find((x) => x.recommended && x.complete) ?? groups.find((x) => x.complete);
-    if (g) await downloadGroup(m, g);
+    const g = pickDefaultQuant(groups);
+    if (!g) {
+      // Every family is missing shards (broken upstream repo): say so instead of no-op
+      setNotice(t('provider.localModelMarket.noFiles'));
+      return;
+    }
+    await downloadGroup(m, g);
   };
 
   const pauseDownload = (id: string) => {
@@ -608,7 +648,7 @@ const LocalModelMarket: Component = () => {
   };
 
   const cancelDownload = async (id: string) => {
-    // Flash immediately so the visible cancel button flips to "已取消" while the
+    // Flash immediately so the visible cancel button flips to "cancelled" while the
     // in-flight download winds down; the outcome branch re-flashes after it settles.
     flash(id, 'cancelled');
     const wasActive = downloading()[id];
@@ -632,7 +672,7 @@ const LocalModelMarket: Component = () => {
     }
   };
 
-  /** Folder picker fills the input only; the change applies on 保存 (embedding-page flow). */
+  /** Folder picker fills the input only; the change applies on save (embedding-page flow). */
   const pickDir = async () => {
     try {
       const dir = await openDialog({ directory: true, multiple: false });
@@ -684,6 +724,8 @@ const LocalModelMarket: Component = () => {
 
   const renderModelRow = (m: MarketModel, index: () => number) => {
     const groups = () => fileGroups()[m.id] ?? [];
+    /** The family the collapsed one-click button will download (null until the list loads) */
+    const defaultGroup = createMemo(() => pickDefaultQuant(groups()));
     const isExpanded = () => expandedId() === m.id;
     const filesErr = () => filesError()[m.id];
     // Row-level download state: the active quant-family download of this model
@@ -699,9 +741,31 @@ const LocalModelMarket: Component = () => {
       if (g) await downloadGroup(m, g);
       else await downloadDefault(m);
     };
+    // Load the quant list once the row is near the viewport, so the chip below shows the
+    // real default without the user having to expand the row first.
+    let rowEl: HTMLDivElement | undefined;
+    onMount(() => {
+      const el = rowEl;
+      if (!el) return;
+      if (typeof IntersectionObserver === 'undefined') {
+        void prefetchGroups(m);
+        return;
+      }
+      const io = new IntersectionObserver(
+        (entries) => {
+          if (!entries.some((e) => e.isIntersecting)) return;
+          io.disconnect();
+          void prefetchGroups(m);
+        },
+        { rootMargin: '400px 0px' },
+      );
+      io.observe(el);
+      onCleanup(() => io.disconnect());
+    });
     return (
       <div
-        class="rounded-[10px] border border-white/[0.05] bg-white/[0.02] animate-row-in"
+        ref={rowEl}
+        class="rounded-[10px] border border-[rgba(var(--border-rgb),0.05)] bg-[rgba(var(--overlay-rgb),0.02)] animate-row-in"
         style={{ 'animation-delay': (index() + 1) * 30 + 'ms' }}
       >
         <div class="flex items-center gap-3 px-3 py-2.5">
@@ -711,7 +775,7 @@ const LocalModelMarket: Component = () => {
             class="flex items-center gap-3 grow min-w-0 text-left"
             onClick={() => void toggleExpand(m)}
           >
-            <div class="flex items-center justify-center w-9 h-9 rounded-lg bg-white border border-white/85 shadow-[0_1px_3px_rgba(0,0,0,0.15)] overflow-hidden shrink-0">
+            <div class="flex items-center justify-center w-9 h-9 rounded-lg bg-white border border-[rgba(var(--border-rgb),0.85)] shadow-[0_1px_3px_rgba(0,0,0,0.15)] overflow-hidden shrink-0">
               {rowLogo(m) ? (
                 <img src={rowLogo(m)!} alt={m.org} class="w-5 h-5 object-contain" />
               ) : (
@@ -722,9 +786,11 @@ const LocalModelMarket: Component = () => {
             </div>
             <div class="grow min-w-0">
               <div class="flex items-center gap-2 flex-wrap">
-                <span class="text-[13px] text-white/85 font-medium truncate">{m.name}</span>
+                <span class="text-[13px] text-[rgba(var(--text-base-rgb),0.85)] font-medium truncate">
+                  {m.name}
+                </span>
                 <Show when={m.paramsB !== null}>
-                  <span class="px-1 py-0.5 rounded bg-white/10 text-[10px] shrink-0 font-mono">
+                  <span class="px-1 py-0.5 rounded bg-[rgba(var(--overlay-rgb),0.1)] text-[10px] shrink-0 font-mono">
                     {m.paramsB}B
                   </span>
                 </Show>
@@ -742,7 +808,7 @@ const LocalModelMarket: Component = () => {
                   </span>
                 </Show>
               </div>
-              <div class="text-[10px] mt-0.5" style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}>
+              <div class="text-[10px] mt-0.5" style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
                 {m.org}
                 <Show when={m.chineseName}>
                   <span class="ml-1.5">{m.chineseName}</span>
@@ -760,7 +826,7 @@ const LocalModelMarket: Component = () => {
               </div>
               <Show when={dlProgress()}>
                 <div class="flex flex-col gap-1 mt-1.5">
-                  <div class="h-1 w-full overflow-hidden rounded bg-white/10">
+                  <div class="h-1 w-full overflow-hidden rounded bg-[rgba(var(--overlay-rgb),0.1)]">
                     <div
                       class="h-1 rounded bg-pri transition-[width] duration-200"
                       style={{ width: rowPct() + '%' }}
@@ -768,7 +834,7 @@ const LocalModelMarket: Component = () => {
                   </div>
                   <div
                     class="text-right text-[10px]"
-                    style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                    style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                   >
                     {t('provider.localModelMarket.downloadingPct', {
                       file: dlProgress()!.file.split('/').pop() ?? '',
@@ -782,10 +848,32 @@ const LocalModelMarket: Component = () => {
             <Show when={filesLoading()[m.id]}>
               <Icon name="spinner" size={12} class="animate-spin shrink-0" />
             </Show>
+            {/* Affordance for the inline quant list (the row body is the expand toggle) */}
+            <Icon
+              name="chevron-down"
+              size={13}
+              class="shrink-0 transition-transform duration-200"
+              classList={{ 'rotate-180': isExpanded() }}
+            />
           </button>
           {/* Right: download controls (one download per row at a time); status outcomes are
               expressed as one-second button flashes instead of status text lines */}
           <div class="flex items-center gap-1.5 shrink-0">
+            {/* Shows WHICH quant the one-click button fetches (one family, never all of
+                them) as soon as the file list is known — no expand needed */}
+            <Show when={!isDownloading() && defaultGroup()}>
+              <span
+                class="text-[10px] font-mono shrink-0 whitespace-nowrap"
+                style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
+                title={defaultGroup()!
+                  .files.map((f) => f.name)
+                  .join('\n')}
+              >
+                {quantLabel(defaultGroup()!.id)}
+                <span class="mx-1 opacity-60">·</span>
+                {formatSize(defaultGroup()!.totalSize)}
+              </span>
+            </Show>
             <Show
               when={!isDownloading()}
               fallback={
@@ -857,8 +945,8 @@ const LocalModelMarket: Component = () => {
                 const isInstalled = () => installed().some((i) => i.id === g.id);
                 const isDownloading = () => downloading()[g.id];
                 return (
-                  <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-white/[0.03] border border-white/[0.06] flex-wrap">
-                    <span class="text-[11px] text-white/75 font-mono truncate grow min-w-[120px] max-w-full">
+                  <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-[rgba(var(--overlay-rgb),0.03)] border border-[rgba(var(--border-rgb),0.06)] flex-wrap">
+                    <span class="text-[11px] text-[rgba(var(--text-base-rgb),0.75)] font-mono truncate grow min-w-[120px] max-w-full">
                       {g.display}
                       <Show when={!g.complete}>
                         <span class="ml-1.5 text-red-300/80">
@@ -866,14 +954,14 @@ const LocalModelMarket: Component = () => {
                         </span>
                       </Show>
                     </span>
-                    <Show when={g.recommended}>
+                    <Show when={defaultGroup()?.id === g.id}>
                       <span class="px-1 py-0.5 rounded bg-pri-20 text-pri text-[10px] shrink-0">
                         {t('provider.localModelMarket.recommendedQuant')}
                       </span>
                     </Show>
                     <span
                       class="text-[10px] shrink-0"
-                      style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+                      style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
                     >
                       {formatSize(g.totalSize)}
                     </span>
@@ -915,12 +1003,8 @@ const LocalModelMarket: Component = () => {
   };
 
   return (
-    <div
-      class="flex flex-col h-full overflow-hidden p-6 gap-4"
-      style={{ color: 'rgba(var(--text-base-rgb),0.88)' }}
-    >
-      <div class="animate-row-in flex items-center justify-between gap-4 flex-wrap">
-        <h2 class="text-xl font-semibold">{t('provider.localModelMarket.title')}</h2>
+    <div class="flex flex-col p-6 gap-4" style={{ color: 'rgba(var(--text-base-rgb),0.88)' }}>
+      <div class="animate-row-in flex items-center justify-end gap-4 flex-wrap">
         <button
           type="button"
           class={btnSecondarySm}
@@ -958,11 +1042,11 @@ const LocalModelMarket: Component = () => {
       {/* Config card: engine multi-select (one download serves all selected engines),
           download source, optional HF token — embedding-page card style. The stored token
           is never cleared when its row hides; switching back restores it. */}
-      <div class="bg-white/[0.03] rounded-xl border border-[var(--border-dim)] p-4 shrink-0 animate-row-in">
+      <div class="bg-[rgba(var(--overlay-rgb),0.03)] rounded-xl border border-[var(--border-dim)] p-4 shrink-0 animate-row-in">
         <div class="flex items-center gap-3 flex-wrap">
           <span
             class="text-[11px] w-[80px] shrink-0"
-            style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
+            style={{ color: 'rgba(var(--text-base-rgb),0.65)' }}
           >
             {t('provider.localModelMarket.engineLabel')}
           </span>
@@ -989,7 +1073,7 @@ const LocalModelMarket: Component = () => {
         <div class="flex items-center gap-3 flex-wrap mt-2.5">
           <span
             class="text-[11px] w-[80px] shrink-0"
-            style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
+            style={{ color: 'rgba(var(--text-base-rgb),0.65)' }}
           >
             {t('provider.localModelMarket.sourceLabel')}
           </span>
@@ -1022,13 +1106,13 @@ const LocalModelMarket: Component = () => {
           <div class="flex items-center gap-3 flex-wrap mt-2.5">
             <span
               class="text-[11px] w-[80px] shrink-0"
-              style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
+              style={{ color: 'rgba(var(--text-base-rgb),0.65)' }}
             >
               {t('provider.localModelMarket.tokenLabel')}
             </span>
             <input
               type="password"
-              class="grow min-w-[120px] px-3 py-2 bg-black/25 border border-white/[0.08] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs placeholder:text-white/25 focus:outline-none focus:border-pri-50 font-mono"
+              class="grow min-w-[120px] px-3 py-2 bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs placeholder:text-[rgba(var(--text-base-rgb),0.35)] focus:outline-none focus:border-pri-50 font-mono"
               value={tokenInput()}
               onInput={(e) => setTokenInput(e.currentTarget.value)}
               placeholder={t('provider.localModelMarket.tokenPlaceholder')}
@@ -1051,17 +1135,17 @@ const LocalModelMarket: Component = () => {
       </div>
 
       {/* Download directory: embedding-page install-dir card style */}
-      <div class="bg-white/[0.03] rounded-xl border border-[var(--border-dim)] p-4 shrink-0 animate-row-in">
+      <div class="bg-[rgba(var(--overlay-rgb),0.03)] rounded-xl border border-[var(--border-dim)] p-4 shrink-0 animate-row-in">
         <div class="flex items-center justify-between gap-3 mb-2">
-          <div class="text-sm text-white font-medium">
+          <div class="text-sm text-[rgb(var(--text-base-rgb))] font-medium">
             {t('provider.localModelMarket.dirLabel')}
           </div>
-          <Icon name="folder" size={18} class="text-white/25 shrink-0" />
+          <Icon name="folder" size={18} class="text-[rgba(var(--text-base-rgb),0.35)] shrink-0" />
         </div>
         <div class="flex items-center gap-2">
           <input
             type="text"
-            class="flex-1 min-w-0 px-3 py-2 bg-black/25 border border-white/[0.08] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs placeholder:text-white/25 focus:outline-none focus:border-pri-50"
+            class="flex-1 min-w-0 px-3 py-2 bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs placeholder:text-[rgba(var(--text-base-rgb),0.35)] focus:outline-none focus:border-pri-50"
             placeholder={installDir()}
             value={dirInput()}
             onInput={(e) => setDirInput(e.currentTarget.value)}
@@ -1096,10 +1180,10 @@ const LocalModelMarket: Component = () => {
           <Icon
             name="search"
             size={13}
-            class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[rgba(var(--text-base-rgb),0.4)] pointer-events-none"
+            class="absolute left-2.5 top-1/2 -translate-y-1/2 text-[rgba(var(--text-base-rgb),0.5)] pointer-events-none"
           />
           <input
-            class="w-[240px] max-w-full bg-black/25 border border-white/[0.08] rounded-md text-white transition-[border-color,background,box-shadow] duration-200 placeholder:text-white/30 hover:border-white/[0.14] focus:outline-none pl-8 pr-3 py-1.5 text-xs"
+            class="w-[240px] max-w-full bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-md text-[rgb(var(--text-base-rgb))] transition-[border-color,background,box-shadow] duration-200 placeholder:text-[rgba(var(--text-base-rgb),0.4)] hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none pl-8 pr-3 py-1.5 text-xs"
             value={query()}
             onInput={(e) => onQueryInput(e.currentTarget.value)}
             placeholder={t('provider.localModelMarket.searchPlaceholder')}
@@ -1145,14 +1229,14 @@ const LocalModelMarket: Component = () => {
           <Show
             when={visibleModels().length > 0}
             fallback={
-              <div class="text-xs text-[rgba(var(--text-base-rgb),0.45)] py-4 text-center">
+              <div class="text-xs text-[rgba(var(--text-base-rgb),0.55)] py-4 text-center">
                 {loading()
                   ? t('provider.localModelMarket.loading')
                   : t('provider.localModelMarket.empty')}
               </div>
             }
           >
-            <div class="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1">
+            <div class="space-y-1.5 pr-1">
               <For each={visibleModels()}>{renderModelRow}</For>
             </div>
           </Show>
@@ -1161,20 +1245,22 @@ const LocalModelMarket: Component = () => {
         <Show
           when={installed().length > 0}
           fallback={
-            <div class="text-xs text-[rgba(var(--text-base-rgb),0.45)] py-4 text-center">
+            <div class="text-xs text-[rgba(var(--text-base-rgb),0.55)] py-4 text-center">
               {t('provider.localModelMarket.installedEmpty')}
             </div>
           }
         >
-          <div class="flex-1 min-h-0 overflow-y-auto space-y-1.5 pr-1">
+          <div class="space-y-1.5 pr-1">
             <For each={installed()}>
               {(m) => (
-                <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-white/[0.03] border border-white/[0.06]">
+                <div class="flex items-center gap-2 px-3 py-2 rounded-lg bg-[rgba(var(--overlay-rgb),0.03)] border border-[rgba(var(--border-rgb),0.06)]">
                   <Icon name="file" size={13} />
-                  <span class="flex-1 text-[11px] text-white/75 font-mono truncate">{m.id}</span>
+                  <span class="flex-1 text-[11px] text-[rgba(var(--text-base-rgb),0.75)] font-mono truncate">
+                    {m.id}
+                  </span>
                   <span
                     class="text-[10px] shrink-0"
-                    style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+                    style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
                   >
                     {formatSize(m.sizeBytes)}
                   </span>

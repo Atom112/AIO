@@ -37,11 +37,15 @@ pub enum StopOutcome {
 
 /// Concurrent map of active LLM streaming tasks.
 ///
-/// 阶段5（报告第3项：并发 run_agent_turn 换代）：换代协议此前内联在两个命令层
-/// 调用点（call_llm_stream / run_agent_turn 各一份 remove→cancel→wait + 注册 +
-/// 身份注销）——协议本体收进本类型成为单一来源，并发换代语义随附集成测试
-/// （generation_tests：窗口内协作退出 / 越窗滞留旧代不腐蚀新代条目 / 身份不匹配
-/// 注销零效果）。
+/// The generation-replacement protocol (concurrent run_agent_turn replacing
+/// an active turn) used to be inlined at two command-layer call sites
+/// (call_llm_stream / run_agent_turn, each with its own remove→cancel→wait +
+/// registration + identity-checked unregister) — the protocol now lives in
+/// this type as the single source, with the concurrent replacement
+/// semantics covered by integration tests (generation_tests: cooperative
+/// exit within the window / an old generation lingering past the window
+/// never corrupts the new entry / identity-mismatched unregistration is a
+/// no-op).
 #[derive(Clone)]
 pub struct StreamManager(pub Arc<DashMap<StreamTaskKey, StreamTaskEntry>>);
 
@@ -144,17 +148,21 @@ impl StreamManager {
 
 #[cfg(test)]
 mod generation_tests {
-    //! 并发 run_agent_turn 换代（报告阶段5第3项）。
+    //! Concurrent run_agent_turn generation replacement.
     //!
-    //! 协议本体在 [`StreamManager`]（阶段5 从两个命令层调用点收敛而来），此处
-    //! 直接以真实 spawn 任务 + CancellationToken 驱动完整换代语义——
-    //! start_paused 使时间自动推进，睡眠时序确定且瞬时。
+    //! The protocol lives in [`StreamManager`] (consolidated from two
+    //! command-layer call sites); these tests drive the full replacement
+    //! semantics with real spawned tasks + CancellationTokens —
+    //! start_paused auto-advances time, making sleep sequencing
+    //! deterministic and instantaneous.
 
     use super::*;
     use std::time::Duration;
 
-    /// 旧代协作退出：cancel 后在窗口内完成收尾与自注销；换代后注册的新代
-    /// 可被 stop 找到并取消（无孤儿）。
+    /// Old generation exits cooperatively: after cancel it finishes its
+    /// epilogue and self-unregisters within the window; the new generation
+    /// registered by the replacement is found and cancelled by stop (no
+    /// orphans).
     #[tokio::test(start_paused = true)]
     async fn replacement_cancels_cooperative_old_generation_within_window() {
         let mgr = StreamManager::new();
@@ -189,9 +197,13 @@ mod generation_tests {
         assert!(new_token.is_cancelled(), "stop 应取消新代令牌");
     }
 
-    /// 旧代越窗滞留（如卡在 300s 命令）：换代的等待窗口超时后新代立即注册——
-    /// 滞留旧代随后才跑收尾，其身份注销必须不腐蚀新代条目；stop 仍能找到新代。
-    /// 这是 LOOP-1 的核心回归：历史的按键注销会把新代条目删成孤儿。
+    /// Old generation outlives the window (e.g. stuck in a 300s command):
+    /// after the replacement's wait window times out, the new generation
+    /// registers immediately — the lingering old generation runs its
+    /// epilogue later, and its identity-checked unregister must not corrupt
+    /// the new entry; stop still finds the new generation. This is the core
+    /// LOOP-1 regression: the historic key-based unregister orphaned the new
+    /// entry.
     #[tokio::test(start_paused = true)]
     async fn outliving_old_generation_cannot_corrupt_replacement_entry() {
         let mgr = StreamManager::new();
@@ -204,7 +216,8 @@ mod generation_tests {
         let old_handle = tokio::spawn(async move {
             tokio::time::sleep(Duration::from_millis(300)).await; // stuck past the window
             let _removed = mgr_inner.remove_own(&key_c, "turn-old");
-            // 身份不匹配：返回 false，新代条目必须毫发无损
+            // Identity mismatch: returns false, the new entry must be
+            // untouched
             assert!(!_removed, "滞留旧代的注销不应命中任何条目");
         });
         mgr.register(key.clone(), old_handle, old_token, "turn-old".to_string());
@@ -234,9 +247,11 @@ mod generation_tests {
         assert!(new_token.is_cancelled());
     }
 
-    /// 身份注销矩阵：持有者注销命中（返回 true），他人 turn_id 注销零效果
-    /// （返回 false 且条目保留）——旧按键注销无身份校验，任何旧代收尾都能
-    /// 删掉新代条目，本断言固化为该缺陷的回归防线。
+    /// Identity unregister matrix: the holder's removal hits (returns
+    /// true), a foreign turn_id's removal is inert (returns false, entry
+    /// kept) — the old key-based unregister had no identity check, so any
+    /// old generation's epilogue could delete the new entry; this
+    /// assertion freezes the regression guard for that defect.
     #[tokio::test]
     async fn identity_mismatch_removal_is_inert() {
         let mgr = StreamManager::new();
@@ -259,7 +274,8 @@ mod generation_tests {
         assert!(!mgr.cancel(&key), "清空后 stop 返回 false");
     }
 
-    /// 两阶段停止：协作任务在宽限期内自注销 → Graceful，不触发 abort。
+    /// Two-phase stop: a cooperative task self-unregisters within the grace
+    /// period → Graceful, no abort.
     #[tokio::test(start_paused = true)]
     async fn stop_with_escalation_graceful_within_window() {
         let mgr = StreamManager::new();
@@ -282,8 +298,10 @@ mod generation_tests {
         assert!(mgr.0.get(&key).is_none());
     }
 
-    /// 两阶段停止：任务卡在永不观察 token 的 await（如阻塞互斥）→ 宽限期后
-    /// 升级 abort，条目移除并带回 turn_id（调用方代跑终末簿记）。
+    /// Two-phase stop: a task stuck in an await that never observes the
+    /// token (e.g. a blocking mutex) → escalates to abort after the grace
+    /// period, the entry is removed and the turn_id returned (the caller
+    /// runs the terminal bookkeeping on its behalf).
     #[tokio::test(start_paused = true)]
     async fn stop_with_escalation_aborts_stuck_task() {
         let mgr = StreamManager::new();
@@ -302,7 +320,9 @@ mod generation_tests {
         assert!(mgr.0.get(&key).is_none(), "abort 后条目必须移除");
     }
 
-    /// 两阶段停止的身份防线：宽限期内换代注册了新代 → 升级 abort 不得误杀新代。
+    /// Identity defense of the two-phase stop: a replacement generation
+    /// registered during the grace period → the abort escalation must not
+    /// kill it.
     #[tokio::test(start_paused = true)]
     async fn stop_with_escalation_never_aborts_replacement_generation() {
         let mgr = StreamManager::new();
@@ -346,7 +366,8 @@ mod generation_tests {
         assert!(!new_token.is_cancelled(), "新代令牌不得被取消");
     }
 
-    /// 无活动流时停止为 NotFound（前端状态漂移的无害路径）。
+    /// Stopping with no active stream yields NotFound (the harmless path
+    /// for frontend state drift).
     #[tokio::test]
     async fn stop_with_escalation_not_found() {
         let mgr = StreamManager::new();
@@ -372,7 +393,7 @@ impl Drop for LocalEngineInner {
     fn drop(&mut self) {
         if let Some(mut child) = self.child_process.take() {
             tracing::debug!("[engine] Drop LocalEngineInner — 清理残留子进程");
-            // ENG-06: kill 后 wait，避免 Unix 僵尸进程
+            // ENG-06: wait after kill to avoid Unix zombie processes
             let _ = child.kill();
             let _ = child.wait();
         }
@@ -406,8 +427,10 @@ impl SubagentHandles {
     }
 }
 
-/// 后台子智能体的运行终态（pull 通道读取；终态只在 fire-and-forget 闭包收尾处写入，
-/// stop_subagent 仅取消令牌、由闭包统一收尾，避免双写竞态）。
+/// Terminal run status of a background subagent (read over a pull channel;
+/// the terminal state is written only in the fire-and-forget closure's
+/// epilogue — stop_subagent merely cancels the token and lets the closure do
+/// the bookkeeping, avoiding double-write races).
 #[derive(Clone)]
 pub enum SubagentRunStatus {
     Running,
@@ -416,16 +439,17 @@ pub enum SubagentRunStatus {
     Cancelled,
 }
 
-/// 单个后台子智能体的状态/结果条目。
+/// Status/result entry of one background subagent.
 #[derive(Clone)]
 pub struct SubagentOutcomeEntry {
     pub profile_name: String,
-    /// 任务摘要（前 100 字符，供通知与查询结果展示）
+    /// Task summary (first 100 chars, shown in notifications and result queries)
     pub task_summary: String,
     pub status: SubagentRunStatus,
 }
 
-/// 待注入主会话的完成通知（push 队列载荷；outcome_text 已按终态渲染）。
+/// Completion notice to inject into the main session (push-queue payload;
+/// outcome_text is already rendered per terminal status).
 #[derive(Clone)]
 pub struct SubagentNotice {
     pub subagent_id: String,
@@ -434,14 +458,16 @@ pub struct SubagentNotice {
     pub outcome_text: String,
 }
 
-/// 后台子智能体完成登记：
-/// - `outcomes`：结果缓存（get_subagent_result 读取，不消费）；
-/// - `pending`：待注入通知队列（主循环回合开始/每轮 drain，consume-once），
-///   key = (assistant_id, topic_id)；
-/// - `notify`：任一后台子智能体到达终态时 notify_waiters，唤醒阻塞等待的
-///   get_subagent_result（粗粒度惊群 + 短轮询兜底，醒来各自重查 outcomes）。
+/// Background subagent completion registry:
+/// - `outcomes`: result cache (read by get_subagent_result, not consumed);
+/// - `pending`: notice queue awaiting injection (drained at main-loop turn
+///   start / every turn, consume-once), key = (assistant_id, topic_id);
+/// - `notify`: notify_waiters when any subagent reaches a terminal state,
+///   waking blocked get_subagent_result calls (coarse-grained thundering
+///   herd + short-polling fallback; wakees each re-check outcomes).
 ///
-/// 内存语义：后台子智能体随 app 退出而死，队列不持久化（与 handoff 文档一致）。
+/// Memory semantics: background subagents die with the app; queues are not
+/// persisted (consistent with the handoff docs).
 pub struct SubagentCompletions {
     pub outcomes: DashMap<String, SubagentOutcomeEntry>,
     pub pending: DashMap<(String, String), std::collections::VecDeque<SubagentNotice>>,

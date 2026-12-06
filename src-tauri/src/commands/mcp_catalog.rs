@@ -490,14 +490,20 @@ pub async fn list_mcp_catalog(
 const FULL_CACHE_KEY: &str = "__full_catalog_v1__";
 /// Pages are fetched at the API's max page size.
 const FULL_PAGE_SIZE: usize = 100;
-/// Safety cap on the pagination loop (100 pages x 100 = 10k servers).
-const FULL_MAX_PAGES: usize = 100;
+/// Safety cap on the pagination loop (200 pages x 100 = 20k servers). The
+/// registry passed 10k entries in 2026-12; reaching the cap means the snapshot
+/// is incomplete, which is never cached (see `fetch_full_catalog`).
+const FULL_MAX_PAGES: usize = 200;
 
 /// Fetch EVERY registry page and return the parsed catalog as one table. The
 /// snapshot is disk-cached with the same 6h TTL as paged fetches; the refresh
-/// button is the only path that force-refetches. A mid-loop page failure falls
-/// back to the stale snapshot when one exists (an older complete table beats a
-/// fresh partial one for search completeness).
+/// button is the only path that force-refetches.
+///
+/// A partial table is never written to the cache — an older complete snapshot
+/// beats a fresh partial one for search completeness. Background loads
+/// (`force_refresh=false`) fall back to the stale complete table on a page
+/// failure; an explicit refresh returns the error so the market can show it
+/// instead of silently keeping the old data.
 async fn fetch_full_catalog(
     app: &AppHandle,
     force_refresh: bool,
@@ -526,8 +532,24 @@ async fn fetch_full_catalog(
         .build()
         .map_err(|error| error.to_string())?;
 
+    // Background load: fall back to the stale complete table. Explicit refresh:
+    // report the failure (the caller keeps showing the existing catalog).
+    let registry_failure = |page: usize| -> Result<Vec<McpCatalogServer>, String> {
+        if !force_refresh {
+            if let Some(list) = stale(&cache) {
+                return Ok(list);
+            }
+        }
+        Err(ierr!(
+            "请求 MCP Registry 失败（第 {} 页）",
+            "Failed to request the MCP Registry (page {})",
+            page
+        ))
+    };
+
     let mut all: Vec<McpCatalogServer> = Vec::new();
     let mut cursor: Option<String> = None;
+    let mut complete = false;
     for page_idx in 0..FULL_MAX_PAGES {
         let mut url = url::Url::parse(REGISTRY_URL).map_err(|error| error.to_string())?;
         {
@@ -540,8 +562,28 @@ async fn fetch_full_catalog(
         }
         let page = match client.get(url).send().await {
             Ok(resp) if resp.status().is_success() => {
-                let body = resp.text().await.map_err(|error| error.to_string())?;
-                parse_page(&body)?
+                let body = match resp.text().await {
+                    Ok(body) => body,
+                    Err(error) => {
+                        tracing::warn!(
+                            "[mcp-catalog] 全量拉取第 {} 页读取失败: {}",
+                            page_idx + 1,
+                            error
+                        );
+                        return registry_failure(page_idx + 1);
+                    }
+                };
+                match parse_page(&body) {
+                    Ok(page) => page,
+                    Err(error) => {
+                        tracing::warn!(
+                            "[mcp-catalog] 全量拉取第 {} 页解析失败: {}",
+                            page_idx + 1,
+                            error
+                        );
+                        return registry_failure(page_idx + 1);
+                    }
+                }
             }
             outcome => {
                 tracing::warn!(
@@ -549,24 +591,35 @@ async fn fetch_full_catalog(
                     page_idx + 1,
                     outcome
                 );
-                if let Some(list) = stale(&cache) {
-                    return Ok(list);
-                }
-                if all.is_empty() {
-                    return Err(ierr!(
-                        "请求 MCP Registry 失败（第 {} 页）",
-                        "Failed to request the MCP Registry (page {})",
-                        page_idx + 1
-                    ));
-                }
-                break;
+                return registry_failure(page_idx + 1);
             }
         };
         all.extend(page.servers);
         match page.next_cursor.filter(|c| !c.is_empty()) {
             Some(next) => cursor = Some(next),
-            None => break,
+            None => {
+                complete = true;
+                break;
+            }
         }
+    }
+
+    if !complete {
+        tracing::warn!(
+            "[mcp-catalog] 全量目录达到 {} 页上限（已取 {} 个 server），未写入缓存",
+            FULL_MAX_PAGES,
+            all.len()
+        );
+        if !force_refresh {
+            if let Some(list) = stale(&cache) {
+                return Ok(list);
+            }
+        }
+        return Err(ierr!(
+            "MCP Registry 目录超过 {} 页上限，本次未更新",
+            "The MCP Registry catalog exceeds the {} page limit; nothing was updated",
+            FULL_MAX_PAGES
+        ));
     }
 
     tracing::info!("[mcp-catalog] 全量目录拉取完成: {} 个 server", all.len());
@@ -768,7 +821,7 @@ pub async fn install_mcp_catalog_server(
         enabled_tools: Vec::new(),
         auto_start: true,
         has_stored_secret: !request.secrets.is_empty(),
-        // Catalog-installed servers are untrusted by default: tools require per-call approval in Auto (完全权限) mode, marked trusted only after user confirmation
+        // Catalog-installed servers are untrusted by default: tools require per-call approval in Auto (full-permission) mode, marked trusted only after user confirmation
         trusted: false,
         from_catalog: Some(CatalogRef {
             catalog_id: "official-mcp-registry".into(),

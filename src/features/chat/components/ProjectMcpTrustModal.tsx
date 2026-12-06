@@ -16,7 +16,7 @@ import { t } from '../../../core/i18n';
 /** One label + value row; values are security-relevant and shown in full with wrapping. */
 const DetailRow: Component<{ label: string; value: string }> = (props) => (
   <div class="flex flex-col gap-0.5 min-w-0">
-    <span class="text-[10px] uppercase tracking-[1px] font-semibold text-white/45 shrink-0">
+    <span class="text-[10px] uppercase tracking-[1px] font-semibold text-[rgba(var(--text-base-rgb),0.55)] shrink-0">
       {props.label}
     </span>
     <span
@@ -78,21 +78,21 @@ const ProjectMcpTrustModal: Component = () => {
             border: '1px solid var(--border-dim)',
           }}
         >
-          <div class="flex justify-between items-center border-b border-[rgba(var(--text-base-rgb),0.27)] pb-3">
+          <div class="flex justify-between items-center border-b border-[rgba(var(--text-base-rgb),0.12)] pb-3">
             <h2 class="m-0 text-xl">{t('mcp.trust.title')}</h2>
             <button onClick={dismissAll} class={btnClose} aria-label={t('common.close')}>
               <Icon name="x" size={18} class="stroke-[2.5]" />
             </button>
           </div>
-          <p class="m-0 text-xs" style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}>
+          <p class="m-0 text-xs" style={{ color: 'rgba(var(--text-base-rgb),0.65)' }}>
             {t('mcp.trust.description')}
           </p>
           <div class="flex flex-col gap-3">
             <For each={servers()}>
               {(cfg) => (
-                <div class="rounded-lg border border-dark-100 p-3 flex flex-col gap-2.5">
+                <div class="rounded-lg border border-[var(--border-dim)] p-3 flex flex-col gap-2.5">
                   <div class="flex items-center gap-2">
-                    <div class="flex-1 min-w-0 text-sm text-white font-medium truncate">
+                    <div class="flex-1 min-w-0 text-sm text-[rgb(var(--text-base-rgb))] font-medium truncate">
                       {cfg.displayName || cfg.id}
                     </div>
                     <Show when={cfg.autoStart}>

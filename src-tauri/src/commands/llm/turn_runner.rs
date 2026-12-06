@@ -1,11 +1,18 @@
-//! AgentTurnRunner：主智能体单回合自主循环的运行器（阶段4 第1项子目标 4/5：主循环闭包 → AgentTurnRunner）。
+//! AgentTurnRunner: the main agent's single-turn autonomous-loop runner (phase 4
+//! item 1, sub-goal 4/5: main-loop closure → AgentTurnRunner).
 //!
-//! 历史形态：`run_agent_turn_inner` 内一个 ~1230 行的 `async move` 闭包捕获 24 个自由变量
-//! （窗口/应用句柄、取消令牌、流管理器、身份与上下文、模型连接参数、预算……），无结构、
-//! 无法单测、每加一个捕获字段就悄悄变长。现在捕获集显式化为 `AgentTurnRunner` 结构体：
-//! - mod.rs 构造一次（取代逐行 let-clone 捕获列表），`run()` 产出原 body future；
-//! - `run()` 顶部按原名解构（`app: app_c`、`token: token_inner`……），1230 行循环体原样迁入、零改动；
-//! - 后续子目标（subagents 与主循环抽公共 agent_loop）以此为收敛面。
+//! Historical shape: a ~1230-line `async move` closure inside `run_agent_turn_inner`
+//! capturing 24 free variables (window/app handles, cancellation token, stream
+//! manager, identity and context, model connection params, budgets, ...) —
+//! structureless, untestable, silently growing with each new captured field. The
+//! capture set is now explicit as the `AgentTurnRunner` struct:
+//! - mod.rs constructs it once (replacing the line-by-line let-clone capture list);
+//!   `run()` yields the original body future;
+//! - the top of `run()` destructures back into the original names
+//!   (`app: app_c`, `token: token_inner`, ...); the 1230-line loop body moved
+//!   verbatim, zero changes;
+//! - later sub-goals (subagents and extracting a shared agent_loop from the main
+//!   loop) converge on this as the seam.
 
 use crate::core::events as ev;
 use crate::core::models::*;
@@ -40,9 +47,10 @@ use super::DelegateContext;
 use super::{execute_builtin_tool, execute_tool_with_retry};
 use crate::core::tool_names;
 
-/// 子智能体并发上限解析：配置 -1 表示不限制 → 用 tokio 信号量的合法上限
-/// `Semaphore::MAX_PERMITS`（usize::MAX 超出 MAX_PERMITS，`Semaphore::new` 会 panic，
-/// 导致不限制档位的每个 agent 回合在启动时即崩）；0 非法回落 1；None 默认 5。
+/// Subagent concurrency-cap resolution: config -1 means unlimited → use the tokio
+/// semaphore's legal maximum `Semaphore::MAX_PERMITS` (usize::MAX exceeds
+/// MAX_PERMITS and `Semaphore::new` would panic, crashing every agent turn in the
+/// unlimited tier right at startup); 0 is invalid and falls back to 1; None defaults to 5.
 fn resolve_subagent_concurrency(configured: Option<i32>) -> usize {
     match configured {
         Some(n) if n < 0 => Semaphore::MAX_PERMITS,
@@ -52,21 +60,21 @@ fn resolve_subagent_concurrency(configured: Option<i32>) -> usize {
     }
 }
 
-/// 主循环运行器：单回合自主循环的全部输入（原 async-move 闭包的捕获集）。
+/// Main-loop runner: all inputs of the single-turn autonomous loop (the old async-move closure's capture set).
 pub(crate) struct AgentTurnRunner {
     pub(crate) window: Window,
     pub(crate) app: AppHandle,
-    /// 本回合取消令牌（原 token_inner；父令牌供 StreamManager 注册侧使用）
+    /// This turn's cancellation token (was token_inner; the parent token is for StreamManager registration)
     pub(crate) token: CancellationToken,
-    /// 流任务管理器句柄（原 state_inner）
+    /// Stream-task manager handle (was state_inner)
     pub(crate) streams: StreamManager,
-    /// (assistant_id, topic_id) 结构化任务键（原 task_key_inner）
+    /// Structured (assistant_id, topic_id) task key (was task_key_inner)
     pub(crate) task_key: (String, String),
     pub(crate) assistant_id: String,
     pub(crate) topic_id: String,
-    /// LOOP-1 回合代次号（epilogue 身份注销用；原 turn_id_c）
+    /// LOOP-1 turn generation id (identity-matched deregistration in the epilogue; was turn_id_c)
     pub(crate) turn_gen_id: String,
-    /// 本回合 ID（检查点与日志；原 turn_id）
+    /// This turn's ID (checkpoints and logs; was turn_id)
     pub(crate) turn_id: String,
     pub(crate) project_id: Option<String>,
     pub(crate) profile_overrides: Vec<ProfileModelOverride>,
@@ -90,13 +98,17 @@ pub(crate) struct AgentTurnRunner {
     /// rewrites the bubble with pre-crash + post-resume text combined — otherwise the
     /// done rewrite would drop the pre-crash text from the visible message.
     pub(crate) resume_seed: String,
+    /// Turn-scoped approval guard (collab guest prompts force approval for every tool
+    /// call); subagents spawned by this turn inherit it.
+    pub(crate) approval_policy: crate::core::permission::TurnApprovalPolicy,
 }
 
 impl AgentTurnRunner {
     /// Runs the autonomous turn loop to completion (epilogue included). The returned
     /// future is exactly the historic body_fut; the caller wraps it in catch_unwind.
     pub(crate) async fn run(self) {
-        // 按原局部名解构（1230 行循环体零改动；run_agent_turn_inner 的历史命名保持）
+        // Destructure back into the original local names (1230-line loop body unchanged;
+        // historical run_agent_turn_inner naming preserved)
         let Self {
             window,
             app: app_c,
@@ -124,7 +136,20 @@ impl AgentTurnRunner {
             context_budget,
             reasoning_level,
             resume_seed,
+            approval_policy,
         } = self;
+
+        // Vision-route material for computer control: main-model triple + UI locale +
+        // the "vision" tier override. The actual route resolution (model directory +
+        // keyring) happens only when the model requests a screenshot (see
+        // execute_builtin_tool).
+        let computer_vision = crate::commands::llm::vision::ComputerVisionCtx::new(
+            &api_url,
+            &api_key,
+            &model,
+            Some(locale_c.as_str()),
+            &profile_overrides_c,
+        );
 
         // Unwrap Skills (the frontend passes them only in Agent mode; empty in chat mode)
         let skills = skills.unwrap_or_default();
@@ -217,7 +242,7 @@ impl AgentTurnRunner {
         let memory_effective = tool_set.memory_effective;
         let tools_slice: Option<&[ToolSpec]> = if tools.is_empty() { None } else { Some(&tools) };
 
-        // 阶段4 第1项（agent_loop 切片4）：共享压缩守卫上下文（预算门控 + 溢出恢复）
+        // Phase 4 item 1 (agent_loop slice 4): shared compression-guard context (budget gating + overflow recovery)
         let compress_ctx = super::round_artifacts::CompressCtx {
             window: &window,
             client: &client,
@@ -316,8 +341,9 @@ impl AgentTurnRunner {
                 handoff.chars().count()
             );
         }
-        // 后台子智能体完成通知（push 通道）：本回合开始前已到达终态的后台任务，
-        // consume-once 注入单条合并 system 消息（覆盖"主 Agent 空闲期间后台完成"的场景）。
+        // Background-subagent completion notices (push channel): tasks that reached a
+        // terminal state before this turn started are injected consume-once as one
+        // merged system message (covers "background finished while the main agent was idle").
         if let Some(notice) =
             drain_pending_subagent_notices(&app_c, &assistant_id_c, &topic_id_c, &locale_c)
         {
@@ -390,9 +416,11 @@ impl AgentTurnRunner {
                 },
             );
 
-            // 后台子智能体完成通知（push 通道，轮内）：本回合运行期间到达终态的后台任务，
-            // consume-once 注入为尾部 system 消息（本轮 role:tool 已回填、下轮 LLM 调用前，
-            // 位置安全；system 消息可出现在消息流任意位置）。
+            // Background-subagent completion notices (push channel, in-turn): tasks
+            // that reached a terminal state while this turn was running are injected
+            // consume-once as a trailing system message (after this round's
+            // role:tool messages are filled in, before the next LLM call — a safe
+            // position; system messages may appear anywhere in the message stream).
             if let Some(notice) =
                 drain_pending_subagent_notices(&app_c, &assistant_id_c, &topic_id_c, &locale_c)
             {
@@ -525,8 +553,10 @@ impl AgentTurnRunner {
             );
 
             // Append this round's assistant message (incl. tool_calls) to the context.
-            // 阶段4 第1项（公共 agent_loop 地基）：与子代理循环共享的构造。
-            // roundtrip_reasoning：DeepSeek 契约——思维链随消息回传（模型跨轮工作记忆）。
+            // Phase 4 item 1 (shared agent_loop foundation): construction shared with
+            // the subagent loop.
+            // roundtrip_reasoning: DeepSeek contract — the chain of thought travels
+            // back with messages (the model's cross-round working memory).
             super::round_artifacts::append_assistant_message(
                 &mut messages_for_api,
                 &round_result,
@@ -616,7 +646,7 @@ impl AgentTurnRunner {
                         let subagent_id = uuid::Uuid::new_v4().to_string();
                         let sid = subagent_id.clone();
                         let app_c2 = app_c.clone();
-                        // 登记 Running 状态（get_subagent_result 可立即查询）
+                        // Register the Running state (queryable immediately by get_subagent_result)
                         let bg_profile = args_val_clone["profile"]
                             .as_str()
                             .unwrap_or("general")
@@ -624,7 +654,7 @@ impl AgentTurnRunner {
                         let bg_task =
                             truncate_chars_head(args_val_clone["task"].as_str().unwrap_or(""), 100);
                         register_running_subagent(&app_c, &subagent_id, bg_profile, bg_task);
-                        // 阶段4 第1项（子目标 3/5）：继承上下文一次打包，替代 17 项克隆瀑布
+                        // Phase 4 item 1 (sub-goal 3/5): inherited context packed once, replacing the 17-item clone waterfall
                         let bg_ctx = DelegateContext {
                             window: window.clone(),
                             app: app_c.clone(),
@@ -642,8 +672,9 @@ impl AgentTurnRunner {
                             mcp_server_ids: mcp_server_ids_c.clone(),
                             semaphore: subagent_semaphore.clone(),
                             locale: locale_c.clone(),
+                            approval_policy: approval_policy.clone(),
                         };
-                        // 后台收尾通知所需的归属信息（move 进 spawn）
+                        // Ownership info for the background completion notice (moved into the spawn)
                         let assistant_id_clone = assistant_id_c.clone();
                         let topic_id_clone = topic_id_c.clone();
                         let locale_clone = locale_c.clone();
@@ -655,8 +686,10 @@ impl AgentTurnRunner {
                             {
                                 handles.0.remove(&sid);
                             }
-                            // 双通道收尾：终态唯一写入点（Done/Failed/Cancelled）+ 通知入队
-                            // + 唤醒 get_subagent_result 等待者；错误同时保留 tracing 可见性。
+                            // Dual-channel completion: the single write point for the
+                            // terminal state (Done/Failed/Cancelled) + enqueueing the
+                            // notice + waking get_subagent_result waiters; errors also
+                            // keep tracing visibility.
                             let (profile_name, task_summary) = {
                                 let completions =
                                     app_c2.state::<crate::core::state::SubagentCompletions>();
@@ -700,7 +733,7 @@ impl AgentTurnRunner {
                         });
                     } else {
                         // Subagent delegation: collect the future, run it in parallel later.
-                        // 阶段4 第1项（子目标 3/5）：继承上下文一次打包（delegate_ctx）。
+                        // Phase 4 item 1 (sub-goal 3/5): inherited context packed once (delegate_ctx).
                         let args_val_clone = args_val.clone();
                         let ctx = super::delegate_ctx::DelegateContext {
                             window: window.clone(),
@@ -719,6 +752,7 @@ impl AgentTurnRunner {
                             mcp_server_ids: mcp_server_ids_c.clone(),
                             semaphore: subagent_semaphore.clone(),
                             locale: locale_c.clone(),
+                            approval_policy: approval_policy.clone(),
                         };
 
                         let fut =
@@ -731,7 +765,7 @@ impl AgentTurnRunner {
                     && tc.name == tool_names::DELEGATE_TASKS
                 {
                     // Batch parallel: collect one future into parallel_futures.
-                    // 阶段4 第1项（子目标 3/5）：继承上下文一次打包（delegate_ctx）。
+                    // Phase 4 item 1 (sub-goal 3/5): inherited context packed once (delegate_ctx).
                     let args_val_clone = args_val.clone();
                     let ctx = super::delegate_ctx::DelegateContext {
                         window: window.clone(),
@@ -750,6 +784,7 @@ impl AgentTurnRunner {
                         mcp_server_ids: mcp_server_ids_c.clone(),
                         semaphore: subagent_semaphore.clone(),
                         locale: locale_c.clone(),
+                        approval_policy: approval_policy.clone(),
                     };
 
                     let fut =
@@ -758,8 +793,10 @@ impl AgentTurnRunner {
                 } else if server_id.as_deref() == Some(crate::core::ids::BUILTIN_SERVER_ID)
                     && tc.name == tool_names::GET_SUBAGENT_RESULT
                 {
-                    // Pull 通道：查询/等待后台子智能体结果。与 delegate 系一致进阶段 2
-                    // 并行池（同轮可并行等待多个后台任务；自身无副作用）。
+                    // Pull channel: query/wait for background-subagent results. Joins
+                    // the delegate family in the phase-2 parallel pool (multiple
+                    // background tasks can be awaited in parallel within one round;
+                    // itself side-effect-free).
                     let app_clone = app_c.clone();
                     let args_val_clone = args_val.clone();
                     let token_clone = token_inner.clone();
@@ -835,6 +872,9 @@ impl AgentTurnRunner {
                         let pid = project_id_c.clone();
                         let mode = agent_mode.clone();
                         let tok = token_inner.clone();
+                        let vision_c = computer_vision.clone();
+                        let policy = approval_policy.clone();
+                        let net = web_search_enabled;
                         let fut = Box::pin(async move {
                             execute_builtin_tool(
                                 &app_c2,
@@ -845,6 +885,9 @@ impl AgentTurnRunner {
                                 &tok,
                                 "main-agent",
                                 None,
+                                Some(&vision_c),
+                                &policy,
+                                net,
                             )
                             .await
                         });
@@ -860,6 +903,9 @@ impl AgentTurnRunner {
                             &token_inner,
                             "main-agent",
                             None,
+                            Some(&computer_vision),
+                            &approval_policy,
+                            web_search_enabled,
                         )
                         .await
                     } else {
@@ -872,6 +918,7 @@ impl AgentTurnRunner {
                         let mode = agent_mode.clone();
                         let tok = token_inner.clone();
                         let ac = app_config.clone();
+                        let policy_c = approval_policy.clone();
                         execute_tool_with_retry(
                             || {
                                 let app = app_c2.clone();
@@ -881,11 +928,13 @@ impl AgentTurnRunner {
                                 let tok_c = tok.clone();
                                 let sid = sid_opt.clone();
                                 let tn = tc_name.clone();
+                                let policy = policy_c.clone();
                                 async move {
                                     match sid {
                                         Some(s) => {
                                             crate::commands::mcp::execute_tool_call(
                                                 &app, &s, &tn, args, pid_c.as_deref(), &mode_c, &tok_c,
+                                                &policy,
                                             ).await
                                         }
                                         None => Err(ierr!(
@@ -1045,7 +1094,7 @@ impl AgentTurnRunner {
             let estimated_tokens: usize =
                 estimate_context_tokens_offload(&model, &messages_for_api, context_budget).await;
             if estimated_tokens > context_budget && messages_for_api.len() > 4 {
-                // 阶段4 第1项（agent_loop 切片4）：压缩调用经共享 CompressCtx（事件仍在此发射——主循环专属）
+                // Phase 4 item 1 (agent_loop slice 4): the compression call goes through the shared CompressCtx (events still emitted here — main-loop only)
                 // Token-guarded: the summarization call is a non-streaming LLM request
                 // (up to 60s) — the stop button must stay responsive through it.
                 let compressed = tokio::select! {
@@ -1082,10 +1131,12 @@ impl AgentTurnRunner {
             // The turn's context is settled here: tool backfill + compression done.
             // LOOP-7: serialize BEFORE taking the global SQLite lock — serializing
             // a multi-MB context under `DbState` blocked every other database user.
-            // (审查修复 M-2) 写入本身也移出 async worker：多 MB 快照的同步
-            // INSERT/DELETE 内联执行会阻塞 tokio worker 数十 ms（WAL busy_timeout
-            // 最坏 5s）。spawn_blocking + await：worker 在阻塞写期间被释放，
-            // 顺序语义不变（下一轮开始前本轮快照必须落盘）。
+            // (review fix M-2) the write itself also moved off the async worker: the
+            // synchronous INSERT/DELETE of a multi-MB snapshot executed inline would
+            // block a tokio worker for tens of ms (WAL busy_timeout worst case 5s).
+            // spawn_blocking + await: the worker is released during the blocking
+            // write; ordering semantics unchanged (this round's snapshot must be on
+            // disk before the next round starts).
             {
                 let messages_json = serde_json::to_string(&messages_for_api).unwrap_or_default();
                 let app_for_ckpt = app_c.clone();
@@ -1247,7 +1298,7 @@ impl AgentTurnRunner {
         // Remove self from global state (LOOP-1: identity-matched remove — after a
         // replacement raced past the 10s wait, this entry may already belong to the
         // NEW task, and a keyed remove would orphan it)
-        // 阶段5: protocol on StreamManager
+        // Phase 5: protocol on StreamManager
         state_inner.remove_own(&task_key_inner, &turn_id_c);
     }
 }
@@ -1256,22 +1307,23 @@ impl AgentTurnRunner {
 mod concurrency_tests {
     use super::*;
 
-    /// 不限制档位（-1）映射为 tokio 信号量的合法上限，而非 usize::MAX
-    /// （usize::MAX > MAX_PERMITS 会让 Semaphore::new panic）。
+    /// The unlimited tier (-1) maps to the tokio semaphore's legal maximum, not
+    /// usize::MAX (usize::MAX > MAX_PERMITS would make Semaphore::new panic).
     #[test]
     fn unlimited_maps_to_max_permits() {
         assert_eq!(
             resolve_subagent_concurrency(Some(-1)),
             Semaphore::MAX_PERMITS
         );
-        // 防御性：配置层已把 < -1 归一为 -1，消费端再兜底一次
+        // Defensive: the config layer already normalizes < -1 to -1; the consumer
+        // backstops it once more
         assert_eq!(
             resolve_subagent_concurrency(Some(-9)),
             Semaphore::MAX_PERMITS
         );
     }
 
-    /// 常规档位：默认 5、0 非法回落 1、正数透传。
+    /// Regular tiers: default 5, 0 invalid falls back to 1, positives pass through.
     #[test]
     fn bounded_values_pass_through() {
         assert_eq!(resolve_subagent_concurrency(None), 5);

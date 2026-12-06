@@ -92,9 +92,11 @@ fn tokenize_command(command: &str) -> Vec<String> {
                 in_double = !in_double;
             }
             ('\\', true, _) | ('\\', _, true) => {
-                // SEC-10 配套：反斜杠只在引号内作转义符；引号外它是 Windows 路径
-                // 分隔符，必须原样保留——原先无条件剥反斜杠使 `C:\Windows\Temp`
-                // 被切成 `c:windowstemp`，全部 `c:\` 前缀检查沦为死代码
+                // SEC-10 companion fix: backslashes are escape characters only
+                // inside quotes; outside quotes they are Windows path separators
+                // and must be kept verbatim — the old unconditional stripping
+                // turned `C:\Windows\Temp` into `c:windowstemp`, dead-coding
+                // every `c:\` prefix check
                 if i + 1 < bytes.len() {
                     i += 1;
                     current.push(bytes[i] as char);
@@ -138,6 +140,75 @@ fn extract_inner_command(command: &str) -> &str {
 #[cfg(not(windows))]
 fn extract_inner_command(command: &str) -> &str {
     command.trim()
+}
+
+/// Directories of the trusted command's executable, for the AppContainer R+X
+/// grant. Developer toolchains (node/git/npm) live outside the project, and a
+/// trust point in the permission layer does not grant sandbox ACLs by itself.
+///
+/// Only command prefixes the user explicitly trusted are eligible: granting an
+/// arbitrary path named by the model would let a sandboxed command widen its
+/// own read access to that directory. Handles bare names (PATH resolution) and
+/// absolute paths, and follows the scoop `<scoop>/shims` → `<scoop>/apps`
+/// layout (the shim launches the real executable from the sibling tree).
+#[cfg(windows)]
+fn sandbox_command_dirs(command: &str, trusted_prefixes: &[String]) -> Vec<String> {
+    if trusted_prefixes.is_empty() {
+        return Vec::new();
+    }
+    // Shell tokenization strips backslashes inside double quotes (POSIX
+    // escaping), which corrupts a Windows path like "...\git.exe". The
+    // forwarded command is either a bare name or one quoted absolute path,
+    // so take the first quoted token verbatim / the first whitespace token.
+    let trimmed = extract_inner_command(command).trim_start();
+    let token = if let Some(rest) = trimmed.strip_prefix('"') {
+        let end = rest.find('"').unwrap_or(rest.len());
+        &rest[..end]
+    } else {
+        trimmed.split_whitespace().next().unwrap_or_default()
+    };
+    if token.is_empty() {
+        return Vec::new();
+    }
+    let basename = token.rsplit(['/', '\\']).next().unwrap_or(token);
+    let stem = std::path::Path::new(basename)
+        .file_stem()
+        .map(|value| value.to_string_lossy().into_owned())
+        .unwrap_or_else(|| basename.to_string());
+    let trusted = trusted_prefixes.iter().any(|prefix| {
+        prefix.eq_ignore_ascii_case(token)
+            || prefix.eq_ignore_ascii_case(basename)
+            || prefix.eq_ignore_ascii_case(&stem)
+    });
+    if !trusted {
+        return Vec::new();
+    }
+    let resolved = if token.contains(['/', '\\']) {
+        let path = std::path::Path::new(token);
+        path.is_file().then(|| path.to_path_buf())
+    } else {
+        crate::utils::exec_resolve::resolve_executable(token)
+    };
+    let Some(path) = resolved else {
+        return Vec::new();
+    };
+    let Some(parent) = path.parent() else {
+        return Vec::new();
+    };
+    let mut dirs = vec![parent.to_string_lossy().into_owned()];
+    if parent
+        .file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case("shims"))
+    {
+        if let Some(apps) = parent.parent().map(|p| p.join("apps")) {
+            if apps.is_dir() {
+                dirs.push(apps.to_string_lossy().into_owned());
+            }
+        }
+    }
+    dirs.sort();
+    dirs.dedup();
+    dirs
 }
 
 /// Checks whether a token is an `rm` alias (rm, /bin/rm, /usr/bin/rm, rmdir, del).
@@ -286,8 +357,9 @@ pub fn check_dangerous_command(command: &str) -> Option<DangerInfo> {
         }
     }
 
-    // PowerShell 递归删除：`Remove-Item -Recurse [-Force] <系统路径/~>`。
-    // §11a 递归会把引号载荷送进本函数（SEC-07 旗标修复后可达），这里补 cmdlet 词法。
+    // PowerShell recursive delete: `Remove-Item -Recurse [-Force] <system path/~>`.
+    // §11a recursion feeds quoted payloads into this function (reachable after
+    // the SEC-07 flag fix), so cmdlet lexing is covered here too.
     // SEC-10: same two-tier rule as the rm section — exact system-dir targets or
     // OS-critical-tree prefixes are Critical; user subpaths (/home/u/..., ~/build,
     // C:\Users\...) go through sandbox + approval instead of a hard block.
@@ -607,8 +679,9 @@ pub fn check_dangerous_command(command: &str) -> Option<DangerInfo> {
         // 11a. Interpreter -c quoted payloads: after tokenization the payload is a
         //      single token, bypassing the lexical checks above (e.g. bash -c "rm -rf ~").
         //      Strip the quotes and recursively check the payload itself.
-        //      SEC-07: PowerShell 的单横线长项 `-Command`（小写化后 "-command"）也必须
-        //      视为载荷旗标——缺了它，`powershell -Command "rm -rf ~"` 逃过递归检查。
+        //      SEC-07: PowerShell's single-dash long option `-Command` (lowercased
+        //      "-command") must also count as a payload flag — without it,
+        //      `powershell -Command "rm -rf ~"` escaped the recursive check.
         let shells = ["bash", "sh", "zsh", "dash", "ksh", "pwsh", "powershell"];
         for i in 0..lower_tokens.len() {
             if shells.contains(&lower_tokens[i].as_str())
@@ -767,6 +840,23 @@ pub(crate) fn is_sandbox_access_denied(result_text: &str) -> bool {
     result_text.contains("Access is denied")
         || result_text.contains("拒绝访问")
         || result_text.contains("Access to the path is denied")
+        // Node-family EPERM: the CJS loader realpath/lstats the entry's ancestors
+        // (npm/npx bootstraps, `node script.js` main entries) and the AppContainer
+        // denies the volume root — surfacing as EPERM with lstat/realpath of a
+        // drive root. Without this arm the expansion/hint machinery never fires
+        // for node-based toolchains (the model then burns turns re-trying).
+        || is_sandbox_root_realpath_denied(result_text)
+}
+
+/// Node EPERM-on-drive-root signature: `EPERM: operation not permitted, lstat 'C:\'`
+/// (also realpath). The path inside the quotes must be a bare drive root — an
+/// EPERM on a project file is a different failure (write target) and must NOT
+/// match the root-loader class.
+pub(crate) fn is_sandbox_root_realpath_denied(result_text: &str) -> bool {
+    result_text.contains("EPERM: operation not permitted")
+        && result_text.lines().any(|line| {
+            (line.contains("lstat") || line.contains("realpath")) && line.contains(":\\'")
+        })
 }
 
 /// Whether a command result text says the command was NOT FOUND (as opposed to
@@ -1148,7 +1238,7 @@ pub fn execute_command(
 
     // Dangerous-command detection: Critical findings (system destruction / privilege
     // escalation / fork bomb) are **rejected in every agent mode** - in Auto
-    // (完全权限) mode the execute_command permission is Allow and skips the approval
+    // (full-permission Auto) mode the execute_command permission is Allow and skips the approval
     // prompt, so without this interception there would be no protection at all.
     // High/Medium findings only log a warning (in Ask mode the approval prompt shows
     // the risk description to the user).
@@ -1166,6 +1256,21 @@ pub fn execute_command(
     // network blocked by default; any failure fails closed with an error.
     #[cfg(windows)]
     if let Some(dirs) = ac_dirs {
+        // Mode dispatch: restrictedToken keeps real-user reads (toolchains work)
+        // with an AND-gate on writes; appcontainer locks reads too (default).
+        // The caller (llm mod) guarantees ac_dirs is Some only when one of the
+        // two sandbox modes is active; the mode string decides the path here.
+        let mode = crate::core::config::current_sandbox_windows_mode();
+        if mode == "restrictedToken" {
+            return execute_command_in_restricted_token(
+                command,
+                project_root,
+                timeout,
+                allow_network,
+                protect_git_ro,
+                cancel,
+            );
+        }
         // The forwarded interpreter's tree needs R+X inside the AC (its directory
         // usually has no ALL APPLICATION PACKAGES ACE, e.g. D:\Anaconda3). Granted
         // best-effort: a system location (C:\Windows py.exe) may deny the ACL write
@@ -1230,14 +1335,19 @@ pub fn execute_command(
         #[cfg(windows)]
         {
             if shell_is_powershell {
-                // pwsh：-EncodedCommand（UTF-16LE base64）免疫一切引号转义问题；
-                // 脚本尾部传播退出码（pwsh -Command 默认退出 0，不做此层则所有
-                // 失败命令都会被当成成功，错误检测/熔断/扩权全失效）。
-                // -OutputFormat Text（harness 反馈第二轮 P0-3）：stderr 被重定向时
-                // PowerShell 把错误记录序列化成 CLIXML（#< CLIXML <Objs><S …>），
-                // 报错文本完全不可读且打断所有文本签名判定；pwsh 7 认这个参数并
-                // 保持纯文本，5.1 静默忽略它（残留由 decode_console_output 的
-                // CLIXML 解码兜底）。实测：加参数后 stderr 229B CLIXML → 52B 纯文本。
+                // pwsh: -EncodedCommand (UTF-16LE base64) is immune to every
+                // quote-escaping problem; the script tail propagates the exit
+                // code (pwsh -Command exits 0 by default — without this layer
+                // every failed command would count as success, breaking error
+                // detection, the breaker, and sandbox expansion).
+                // -OutputFormat Text (harness round 2, P0-3): with stderr
+                // redirected, PowerShell serializes error records as CLIXML
+                // (#< CLIXML <Objs><S …>), making error text unreadable and
+                // breaking every text-signature check; pwsh 7 honors this flag
+                // and stays plain-text, 5.1 silently ignores it (residuals are
+                // handled by the CLIXML decoding in decode_console_output).
+                // Observed: with the flag, stderr went from 229B CLIXML to 52B
+                // plain text.
                 c.args([
                     "-NoProfile",
                     "-NonInteractive",
@@ -1248,8 +1358,10 @@ pub fn execute_command(
                     &pwsh_encoded(&pwsh_script(command)),
                 ]);
             } else {
-                // cmd：/S /C "<命令>" 规范形态——/S 下只剥最外层包裹引号，内部
-                // 引号（转发解释器的带引号路径 + 参数内引号）原样保留。
+                // cmd: canonical /S /C "<command>" form — with /S only the
+                // outermost wrapping quotes are stripped; inner quotes (the
+                // forwarded interpreter's quoted path + in-argument quotes)
+                // are preserved verbatim.
                 use std::os::windows::process::CommandExt;
                 c.raw_arg("/S")
                     .raw_arg("/C")
@@ -1465,47 +1577,57 @@ fn execute_command_in_appcontainer(
     toolchain_dirs: &[String],
     best_effort_rx_dirs: &[String],
     protect_git_ro: bool,
-    shell: WindowsShell,
+    _shell: WindowsShell,
     cancel: Option<tokio_util::sync::CancellationToken>,
 ) -> ToolResult {
-    // Shell resolution for the AppContainer: pwsh 7 的 Store App Execution Alias
-    //（WindowsApps 下的 reparse point）在 AppContainer 内不可执行——解析结果落在
-    // WindowsApps 下时回退 System32 的 powershell.exe 5.1（ALL APPLICATION PACKAGES
-    // ACE 覆盖，恒可用）；pwsh 的 MSI 安装（Program Files）无此问题。
-    let invocation = match resolve_windows_shell(shell) {
+    // The shell inside the AppContainer is fixed to cmd.exe. Windows PowerShell
+    // 5.1 on current Windows 11 cannot start native child processes inside an
+    // AppContainer: the command exits 0 with zero output, and the PowerShell
+    // provider falls back to D:\ because the volume root (C:\) is not enumerable
+    // (observed: Get-Location = D:\, Set-Location = Access denied, node/git/cmd
+    // native calls all silent). Codex's Windows sandbox also runs cmd (its
+    // restricted-token scheme). Under cmd, native tools, the working directory,
+    // and exit codes all work (node/git/read_dir verified); file-listing style
+    // capabilities are covered by the builtin tools, and the mode prompt tells
+    // the model to use cmd syntax.
+    let invocation = match resolve_windows_shell(WindowsShell::Cmd) {
         Ok(i) => i,
         Err(e) => return tool_err(&e),
     };
-    let program = if invocation.is_powershell
-        && invocation
-            .program
-            .to_ascii_lowercase()
-            .contains("windowsapps")
-    {
-        crate::utils::exec_resolve::resolve_executable("powershell")
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_else(|| {
-                r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe".to_string()
-            })
+    let program = invocation.program.clone();
+    let trusted_prefixes = crate::core::permission::trusted_command_prefixes(project_root);
+    let mut best_effort_dirs = best_effort_rx_dirs.to_vec();
+    best_effort_dirs.extend(sandbox_command_dirs(command, &trusted_prefixes));
+    if let Some(parent) = std::path::Path::new(&program).parent() {
+        if !parent.as_os_str().is_empty() {
+            best_effort_dirs.push(parent.to_string_lossy().into_owned());
+        }
+    }
+    let cmdline = format!("\"{program}\" /S /C \"{}\"", cmd_utf8_prelude(command));
+    // Direct egress from the AppContainer is blocked by network isolation on
+    // current Windows (even when the token carries internetClient). Networked
+    // commands instead go through a host-side loopback proxy: the sandbox
+    // reaches 127.0.0.1 and the AIO host process performs the real request.
+    // The proxy exists only for the duration of this command.
+    let proxy = if allow_network {
+        match crate::utils::sandbox::host_proxy::HostProxy::start() {
+            Ok(proxy) => Some(proxy),
+            Err(e) => {
+                return tool_err(&format!(
+                    "无法启动沙箱联网代理（fail-closed，命令未执行）: {e}"
+                ))
+            }
+        }
     } else {
-        invocation.program
-    };
-    let cmdline = if invocation.is_powershell {
-        // -EncodedCommand：UTF-16LE base64，免疫命令行引号转义问题
-        format!(
-            "\"{program}\" -NoProfile -NonInteractive -NoLogo -EncodedCommand {}",
-            pwsh_encoded(&pwsh_script(command))
-        )
-    } else {
-        // /S + 包裹引号：cmd 只剥最外层包裹引号，多引号命令不触发「剥首尾引号」规则
-        format!("\"{program}\" /S /C \"{}\"", cmd_utf8_prelude(command))
+        None
     };
     let (mut child, job) = match crate::utils::sandbox::spawn_in_appcontainer(
         &cmdline,
         project_root,
         allow_network,
+        proxy.as_ref().map(|proxy| proxy.url()),
         toolchain_dirs,
-        best_effort_rx_dirs,
+        &best_effort_dirs,
         protect_git_ro,
     ) {
         Ok(v) => v,
@@ -1592,6 +1714,35 @@ fn execute_command_in_appcontainer(
     )
 }
 
+/// Windows write-restricted-token sandbox executor (sandboxWindows=restrictedToken).
+///
+/// **Currently fails closed.** Empirically (Windows 11 26100, standard user):
+/// CreateRestrictedToken with LUA_TOKEN does NOT enforce the write AND-gate for
+/// child processes — the restricted list must contain the logon-session SID for
+/// the spawn CWD check to pass, and that same logon SID then satisfies the
+/// write gate on user-owned paths (the escape test wrote to %TEMP%
+/// deterministically; see win_restricted_token tests history). This matches why
+/// Codex shipped a *dedicated user* as the token principal rather than a
+/// same-user restricted token. Until AIO grows that dedicated-user
+/// architecture (one-time admin setup), this mode refuses to run anything —
+/// fail-closed, never an unenforced boundary. The spawn/token infrastructure
+/// stays for the day that architecture lands; see win_restricted_token.rs.
+#[cfg(windows)]
+fn execute_command_in_restricted_token(
+    _command: &str,
+    _project_root: &str,
+    _timeout: u64,
+    _allow_network: bool,
+    _protect_git_ro: bool,
+    _cancel: Option<tokio_util::sync::CancellationToken>,
+) -> ToolResult {
+    tool_err(
+        "受限令牌沙箱当前不可用（fail-closed）：Windows 标准用户的 CreateRestrictedToken+LUA_TOKEN \
+         组合经实测无法强制写边界（登录 SID 同时满足 spawn 与写检查，项目外写逃逸）。完整形态需要 \
+         Codex 式专用沙箱用户（一次性管理员安装）。请将 sandboxWindows 改回 appcontainer 或 off。",
+    )
+}
+
 /// Shared result construction for the native and AppContainer paths.
 fn build_command_result(
     command: &str,
@@ -1669,7 +1820,7 @@ mod tests {
 
     /// Critical-level dangerous commands must be rejected directly inside
     /// execute_command, without relying on the approval prompt. Covers the
-    /// protection gap of Auto (完全权限) mode (execute_command permission is
+    /// protection gap of Auto (full-permission) mode (execute_command permission is
     /// Allow, no Ask prompt). Note: these samples are all lexically matched -
     /// detection returns before anything actually runs.
     #[test]
@@ -2039,6 +2190,48 @@ mod tests {
 
     // ====== console output decoding (harness round 3, hidden P0) ======
 
+    /// Root-realpath denial signature: node-family loader EPERM on a drive root
+    /// (npm/npx/`node script.js` main entries) must match; look-alike failures
+    /// on project files or ENOENT must not (they are different remediation
+    /// classes — write-target denial / missing file).
+    #[test]
+    fn sandbox_root_realpath_denied_signature() {
+        assert!(
+            is_sandbox_root_realpath_denied("EPERM: operation not permitted, lstat 'C:\\'"),
+            "npm/npx 主入口根 lstat 应命中"
+        );
+        assert!(
+            is_sandbox_root_realpath_denied(
+                "Error: EPERM: operation not permitted, realpath 'D:\\'"
+            ),
+            "realpath 变体应命中"
+        );
+        assert!(
+            is_sandbox_root_realpath_denied(
+                "node:internal/modules/cjs/loader:1149\nError: EPERM: operation not permitted, lstat 'C:\\'"
+            ),
+            "多行堆栈应命中"
+        );
+        assert!(
+            !is_sandbox_root_realpath_denied(
+                "EPERM: operation not permitted, lstat 'C:\\Users\\x\\a.txt'"
+            ),
+            "项目文件 EPERM 是写目标类，不应命中"
+        );
+        assert!(
+            !is_sandbox_root_realpath_denied("EPERM: operation not permitted, unlink 'C:\\p\\a'"),
+            "非 lstat/realpath 的 EPERM 不应命中"
+        );
+        assert!(
+            !is_sandbox_root_realpath_denied("ENOENT: no such file or directory, lstat 'Q:\\'"),
+            "ENOENT 不是拒绝类"
+        );
+        assert!(
+            is_sandbox_access_denied("EPERM: operation not permitted, lstat 'C:\\'"),
+            "根 realpath 拒绝应计入 access-denied 大类（扩权/提示机制由此触发）"
+        );
+    }
+
     /// UTF-8 output passes through untouched; invalid-UTF-8 GBK bytes decode to
     /// readable Chinese via the ANSI code page (zh-CN CP936) — the case that
     /// previously turned "拒绝访问。" into mojibake and killed signature matching.
@@ -2052,8 +2245,8 @@ mod tests {
         // signature matching built on it) targets zh-CN systems (ACP=936).
         // On other locales (en-US CI runner, ACP=1252) these bytes legitimately
         // take the lossy path — assert the full decode only when ACP is 936;
-        // otherwise assert the no-panic contract (先运行后判定 same spirit as
-        // the AppContainer tests: run it, decide by environment).
+        // otherwise assert the no-panic contract (run first, decide by
+        // environment — same spirit as the AppContainer tests).
         #[cfg(windows)]
         {
             extern "system" {
@@ -2177,10 +2370,13 @@ mod tests {
         let _ = std::fs::remove_dir_all(&project);
     }
 
-    /// 本机全权/native 路径引号保真 e2e：整条命令文本必须**原样**到达 cmd——参数内
-    /// 双引号不被剥、不转义。回归背景：native 路径曾用 arg() 把整条命令按 MSVCRT
-    /// 规则包成单参数（含空格加引号、内部引号转义 \"），cmd 收到双重引号包裹的
-    /// 文本 → 引号丢失、含空格参数被拆散（本机全权档实测）。
+    /// E2E quote fidelity on the host-full-permission/native path: the whole
+    /// command text must reach cmd **verbatim** — double quotes inside arguments
+    /// neither stripped nor escaped. Regression background: the native path used
+    /// to pass the whole command through arg() as a single MSVCRT-quoted argument
+    /// (quoting when spaces appeared, escaping inner quotes as \"), so cmd
+    /// received a doubly-wrapped text → quotes lost, space-containing arguments
+    /// split (observed in the host full-permission mode).
     #[test]
     #[cfg(windows)]
     fn native_path_preserves_quotes() {
@@ -2202,13 +2398,24 @@ mod tests {
         );
     }
 
-    /// native 路径的转发解释器 e2e：裸名 python 改写为绝对路径后经 raw 命令行执行，
-    /// cmd 的 /C 引号规则应正确剥离路径引号（与沙箱路径同语义）。
+    /// E2E for the native path's forwarded interpreter: a bare-name python is
+    /// rewritten to an absolute path and executed via the raw command line; cmd's
+    /// /C quote rules must strip the path quotes correctly (same semantics as
+    /// the sandbox path).
     #[test]
     #[cfg(windows)]
     fn native_path_forwarded_interpreter_runs() {
-        if crate::utils::exec_resolve::resolve_executable("python").is_none() {
+        let Some(python) = crate::utils::exec_resolve::resolve_executable("python") else {
             return; // host has no python on PATH
+        };
+        // WindowsApps python.exe is the Store app-execution alias stub, not an
+        // interpreter: executing it prints the install prompt and exits 9009.
+        if python
+            .to_string_lossy()
+            .to_ascii_lowercase()
+            .contains("\\windowsapps\\")
+        {
+            return;
         }
         let root = std::env::temp_dir().to_string_lossy().to_string();
         let r = execute_command(
@@ -2228,9 +2435,10 @@ mod tests {
         );
     }
 
-    /// PowerShell 默认 shell e2e（native 路径）：基本执行 + 退出码传播——pwsh
-    /// -Command 默认退出 0，脚本尾部的 `exit $LASTEXITCODE` 包装必须把 native
-    /// 命令的失败码透传出来（错误检测/熔断/扩权都依赖它）。
+    /// PowerShell default-shell e2e (native path): basic execution + exit-code
+    /// propagation — pwsh -Command exits 0 by default, so the script tail's
+    /// `exit $LASTEXITCODE` wrapper must forward the native command's failure
+    /// code (error detection, the breaker, and sandbox expansion all rely on it).
     #[test]
     #[cfg(windows)]
     fn powershell_native_runs_and_propagates_exit_code() {
@@ -2268,17 +2476,18 @@ mod tests {
         );
     }
 
-    /// PowerShell 默认 shell e2e（AppContainer 路径）：pwsh 的 Store 别名在 AC 内
-    /// 不可执行 → 自动回退 System32 的 powershell.exe 5.1；只读命令 + 引号参数
-    /// 在沙箱内均应可用。
+    /// The Windows AppContainer path is fixed to cmd.exe: PowerShell 5.1 cannot
+    /// start native child processes inside the AC (zero output / exit 0), while
+    /// native tools and exit codes work fine under cmd. This verifies cmd syntax
+    /// and quoted arguments work inside the sandbox.
     #[test]
     #[cfg(windows)]
-    fn appcontainer_powershell_runs() {
-        let project = std::env::temp_dir().join("aio-ac-test-pwsh");
+    fn appcontainer_cmd_runs() {
+        let project = std::env::temp_dir().join("aio-ac-test-cmd");
         let _ = std::fs::remove_dir_all(&project);
         std::fs::create_dir_all(&project).unwrap();
         let r = execute_command(
-            "Write-Output ('ac_pwsh_' + (6*7))",
+            "echo ac_cmd_42",
             project.to_str().unwrap(),
             Some(30_000),
             false,
@@ -2289,15 +2498,17 @@ mod tests {
         );
         let text = text_of(&r);
         assert!(
-            !r.is_error && text.contains("ac_pwsh_42"),
-            "AC 内 pwsh 应可用: {text}"
+            !r.is_error && text.contains("ac_cmd_42"),
+            "AC 内 cmd 应可用: {text}"
         );
         let _ = std::fs::remove_dir_all(&project);
     }
 
-    /// 取消令牌（用户点停止）必须在命令执行中途打断它并拆毁进程树——主流对齐
-    /// （Claude Code 的 Esc 会杀掉正在运行的命令）；协作取消只查 select! 分支时，
-    /// 长命令期间停止按钮形同虚设。30s 睡眠命令 + 300ms 后取消 → 秒级返回。
+    /// The cancellation token (user clicks stop) must interrupt a running command
+    /// mid-flight and tear down its process tree — mainstream parity (Claude
+    /// Code's Esc kills the running command); when cooperative cancellation only
+    /// checks a select! branch, the stop button is useless during long commands.
+    /// A 30s sleep command cancelled after 300ms must return within seconds.
     #[test]
     #[cfg(windows)]
     fn cancel_token_interrupts_running_command_promptly() {
@@ -2328,10 +2539,12 @@ mod tests {
         );
     }
 
-    /// cmd 的 `start` 内建默认 CREATE_NEW_CONSOLE：在 GUI 子系统的发行版里，AIO 自己
-    /// 的隐藏 shell 没有控制台，`start` 于是新建一个**可见**窗口并常驻——就是"前端和
-    /// 后端各弹一个终端窗口"的成因。重写为 `start /b` 后子进程共享父 shell（不可见）
-    /// 的控制台，控制台一切不可见，而 stdout/stderr 管道照旧继承，输出不丢。
+    /// cmd's `start` builtin defaults to CREATE_NEW_CONSOLE: in a GUI-subsystem
+    /// release build, AIO's own hidden shell has no console, so `start` opens a
+    /// **visible** window that persists — the cause of "frontend and backend each
+    /// pop up a terminal window". Rewritten to `start /b`, the child shares the
+    /// parent shell's (invisible) console; everything stays invisible while the
+    /// stdout/stderr pipes are still inherited and no output is lost.
     #[test]
     #[cfg(windows)]
     fn cmd_start_is_rewritten_to_background() {
@@ -2339,7 +2552,7 @@ mod tests {
             rewrite_cmd_start_hidden("start \"\" npm.cmd run dev"),
             "start /b \"\" npm.cmd run dev"
         );
-        // 命令起始位置由 `&&` / `&` / `||` / `(` / 行首引入，都要覆盖
+        // Command start positions introduced by `&&` / `&` / `||` / `(` / line start — all must be covered
         assert_eq!(
             rewrite_cmd_start_hidden("cd /d D:\\proj && start \"\" npm.cmd run dev"),
             "cd /d D:\\proj && start /b \"\" npm.cmd run dev"
@@ -2350,12 +2563,14 @@ mod tests {
         );
         assert_eq!(rewrite_cmd_start_hidden("a || start b"), "a || start /b b");
         assert_eq!(rewrite_cmd_start_hidden("(start b)"), "(start /b b)");
-        // 大小写不敏感
+        // Case-insensitive
         assert_eq!(rewrite_cmd_start_hidden("START b"), "START /b b");
     }
 
-    /// 别把 `start` 当参数用的情况改坏：`net start`、`npm start`、`sc start`、
-    /// `echo start` 都是**别的程序**的参数，改了就破坏语义；引号内的文本同理。
+    /// Don't break cases where `start` is an argument of another program:
+    /// `net start`, `npm start`, `sc start`, `echo start` are all arguments of
+    /// **other programs** — rewriting them would break semantics; quoted text
+    /// likewise.
     #[test]
     #[cfg(windows)]
     fn cmd_start_rewrite_leaves_non_builtin_untouched() {
@@ -2374,7 +2589,7 @@ mod tests {
         }
     }
 
-    /// 幂等：重写结果再重写一次必须不变（cmd_utf8_prelude 与其它调用点可能叠加）。
+    /// Idempotence: rewriting the rewrite result must be a no-op (cmd_utf8_prelude and other call sites may stack).
     #[test]
     #[cfg(windows)]
     fn cmd_start_rewrite_is_idempotent() {
@@ -2389,9 +2604,10 @@ mod tests {
         }
     }
 
-    /// 端到端：真实 spawn 一个 `cmd /S /C`，`start /b` 起的孙进程输出仍必须经管道
-    /// 回到调用方——`/b` 只改控制台归属，不能把输出弄丢（这是"隐藏窗口"与"拿得到
-    /// 输出"两个目标同时成立的前提）。
+    /// End-to-end: spawn a real `cmd /S /C`; output from a grandchild started by
+    /// `start /b` must still come back through the pipes — `/b` only changes
+    /// console ownership and must not lose output (the precondition for
+    /// "hidden window" and "output reachable" to hold at the same time).
     #[test]
     #[cfg(windows)]
     fn cmd_start_rewrite_keeps_child_output() {
@@ -2420,49 +2636,52 @@ mod tests {
         );
     }
 
-    /// PowerShell 路径的 shim 必须真的在生成的脚本里，且脚本语法有效：shim 遮蔽的是
-    /// 真实 cmdlet，一处拼错就会让所有 `Start-Process` 静默失效——比弹窗更糟。
-    /// 顺带守住 `-PassThru` 与退出码传播不被 shim 破坏。
+    /// The PowerShell path's shim must actually be in the generated script, and
+    /// the script must be syntactically valid: the shim shadows the real cmdlet,
+    /// so one typo silently breaks every `Start-Process` — worse than the popup
+    /// it prevents. Also guards `-PassThru` and exit-code propagation against
+    /// shim breakage.
     #[test]
     #[cfg(windows)]
     fn pwsh_script_carries_working_start_process_shim() {
         let script = pwsh_script("Start-Process cmd -ArgumentList '/c','exit 3' -Wait");
-        // 结构性：shim 定义 + 默认隐藏 + 哈希 splatting 转发
+        // Structural: shim definition + default hidden + hash splatting forward
         assert!(
             script.contains("function global:Start-Process"),
-            "缺少 shim"
+            "missing shim"
         );
         assert!(
             script.contains("ProcessWindowStyle]::Hidden"),
-            "缺少默认隐藏"
+            "missing default-hidden"
         );
         assert!(
             script.contains("@PSBoundParameters"),
-            "必须用 $PSBoundParameters 哈希 splatting（数组 splatting 会按位置绑定而失败）"
+            "must splat $PSBoundParameters as a hashtable (array splatting binds positionally and fails)"
         );
         // Review round 1: the parameter surface must cover what the real cmdlet
         // accepts, or calls using those switches fail binding before forwarding.
         assert!(
             script.contains("[CmdletBinding(SupportsShouldProcess)]"),
-            "必须声明 SupportsShouldProcess（-WhatIf/-Confirm 否则无法绑定）"
+            "must declare SupportsShouldProcess (otherwise -WhatIf/-Confirm fail to bind)"
         );
         assert!(
             script.contains("[hashtable]$Environment"),
-            "必须声明 -Environment（pwsh 7.4+ 调用方会用到）"
+            "must declare -Environment (pwsh 7.4+ callers use it)"
         );
-        // shim 必须在 body 之前，否则 body 首个 Start-Process 命中不到
+        // The shim must precede the body, or the body's first Start-Process misses it
         let shim_at = script.find("function global:Start-Process").unwrap();
         let body_at = script.find("Start-Process cmd").unwrap();
-        assert!(shim_at < body_at, "shim 必须先于用户命令");
+        assert!(shim_at < body_at, "shim must precede the user command");
 
-        // 行为：脚本能被 pwsh 执行且 -PassThru 仍返回进程对象；退出码 3 透传
+        // Behavior: the script runs under pwsh, -PassThru still returns a
+        // process object, and exit code 3 is propagated
         let out = std::process::Command::new("cmd")
             .args(["/C", "where pwsh >nul 2>nul && echo yes"])
             .output()
             .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
             .unwrap_or_default();
         if !out.contains("yes") {
-            return; // 无 pwsh（Windows PowerShell 5.1 由其它测试覆盖）
+            return; // no pwsh (Windows PowerShell 5.1 is covered by other tests)
         }
         let probe = "Start-Process cmd -ArgumentList '/c','exit 3' -Wait -PassThru | ".to_string()
             + "ForEach-Object { Write-Output ('pid_' + ($null -ne $_.Id)) }; exit 3";
@@ -2482,9 +2701,10 @@ mod tests {
         assert_eq!(r.status.code(), Some(3), "退出码应透传");
     }
 
-    /// P1-1（harness 反馈第一轮）：超长输出必须**头尾都保留**——编译器/测试器的
-    /// 失败详情几乎总在末尾，只留头部会让 `cargo test` 的失败信息反复拿不到。
-    /// 排水环保尾部、结果体在中段丢弃处带标记。
+    /// P1-1 (harness feedback round 1): oversized output must keep **both head and
+    /// tail** — compiler/test-runner failure details almost always sit at the end,
+    /// and a head-only cap kept losing `cargo test` failure info. The drain layer
+    /// keeps the tail; the result body marks where the middle was dropped.
     #[test]
     fn long_output_keeps_head_and_tail() {
         // Markers at both ends of a >head+tail stream so the assertion is unambiguous.
@@ -2542,54 +2762,73 @@ mod tests {
         assert!(text.contains("短输出"), "内容应完整: {text}");
     }
 
-    /// P0-3（harness 反馈第二轮）：CLIXML 流（重定向 stderr 下 PowerShell 5.1
-    /// 序列化错误记录）解码回可读文本——记录边界成行、剥标签、还原 `_xHHHH_`
-    /// 实体、去 ANSI 色码。
+    /// P0-3 (harness feedback round 2): decode the CLIXML stream (PowerShell 5.1
+    /// serializing error records under redirected stderr) back to readable text —
+    /// record boundaries become lines, tags are stripped, `_xHHHH_` entities are
+    /// restored, ANSI color codes removed.
     #[test]
     fn decode_console_output_unwraps_clixml() {
         let raw = "#< CLIXML\r\n<Objs Version=\"1.1.0.1\" xmlns=\"http://schemas.microsoft.com/powershell/2004/04\"><S S=\"Error\">_x001B_[31;1mGet-Content: _x001B_[0m_x000D__x000A_找不到路径\"nope\"。_x000D__x000A_</S><S S=\"Error\">_x001B_[31;1msecond line_x001B_[0m_x000D__x000A_</S></Objs>";
         let out = decode_console_output(raw.as_bytes());
-        assert!(out.contains("Get-Content:"), "首条错误应可读: {out}");
-        assert!(out.contains("找不到路径"), "正文应可读: {out}");
-        assert!(out.contains("second line"), "第二条记录独立成行: {out}");
-        assert!(!out.contains("CLIXML"), "外壳标记应剥除: {out}");
-        assert!(!out.contains("_x001B_"), "实体应还原: {out}");
-        assert!(!out.contains('\u{1b}'), "ANSI 色码应清除: {out:?}");
-        // 非 CLIXML 流原样通过
+        assert!(
+            out.contains("Get-Content:"),
+            "first error should be readable: {out}"
+        );
+        assert!(out.contains("找不到路径"), "body should be readable: {out}");
+        assert!(
+            out.contains("second line"),
+            "second record on its own line: {out}"
+        );
+        assert!(
+            !out.contains("CLIXML"),
+            "wrapper marker must be stripped: {out}"
+        );
+        assert!(!out.contains("_x001B_"), "entities must be restored: {out}");
+        assert!(
+            !out.contains('\u{1b}'),
+            "ANSI color codes must be removed: {out:?}"
+        );
+        // Non-CLIXML streams pass through unchanged
         assert_eq!(decode_console_output("普通文本".as_bytes()), "普通文本");
     }
 
-    /// P0-1/P0-2（harness 反馈第二轮）：pwsh 尾部结构——scriptblock + Out-Default
-    /// + 块内捕获 `$?` + 仅非零 native 码才 exit。
+    /// P0-1/P0-2 (harness feedback round 2): the pwsh script tail — scriptblock +
+    /// Out-Default + capturing `$?` inside the block + exiting only on nonzero
+    /// native exit codes.
     ///
-    /// 旧尾部（`$null -ne $LASTEXITCODE` 即 exit）会在「跑过一次 git 后输出表格」时
-    /// 100% 丢表格、并把后续 cmdlet 报错上报为成功。
+    /// The old tail (exit whenever `$null -ne $LASTEXITCODE`) dropped the table
+    /// 100% of the time "after one git run then a table" and reported subsequent
+    /// cmdlet errors as success.
     #[test]
     #[cfg(windows)]
     fn pwsh_script_uses_out_default_tail() {
         let script = pwsh_script("Write-Output hello");
-        assert!(script.contains("& {"), "body 应在 scriptblock 内: {script}");
+        assert!(
+            script.contains("& {"),
+            "body must be inside the scriptblock: {script}"
+        );
         assert!(
             script.contains("| Out-Default"),
-            "应经 Out-Default 立即渲染格式化输出: {script}"
+            "formatted output must render immediately via Out-Default: {script}"
         );
         assert!(
             script.contains("$global:__aio_ok = $?"),
-            "应在块内捕获 $（管道外会重置）: {script}"
+            "$? must be captured inside the block (it resets outside the pipeline): {script}"
         );
         assert!(
             script.contains("$LASTEXITCODE -ne 0"),
-            "仅非零 native 码才 exit: {script}"
+            "exit only on nonzero native exit codes: {script}"
         );
-        // body 在 scriptblock 内、在尾部之前
+        // Body inside the scriptblock, before the tail
         let block_at = script.find("& {").unwrap();
         let body_at = script.find("Write-Output hello").unwrap();
         let tail_at = script.rfind("Out-Default").unwrap();
         assert!(block_at < body_at && body_at < tail_at);
     }
 
-    /// P0-1/P0-2 行为矩阵（真 pwsh，带 -OutputFormat Text 的完整生产形态）。
-    /// 三个用例在旧尾部下全挂：表格丢失（2B stdout）、cmdlet 报错被 exit 0 掩盖。
+    /// P0-1/P0-2 behavior matrix (real pwsh, full production form with
+    /// -OutputFormat Text). All three cases fail under the old tail: lost table
+    /// (2B stdout), cmdlet error masked by exit 0.
     #[test]
     #[cfg(windows)]
     fn pwsh_tail_preserves_formatter_output_and_reports_cmdlet_errors() {
@@ -2599,7 +2838,7 @@ mod tests {
             .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
             .unwrap_or_default();
         if !has_pwsh.contains("yes") {
-            return; // 无 pwsh：5.1 路径的等价行为由结构测试与探针报告覆盖
+            return; // no pwsh: the 5.1 path's equivalent behavior is covered by structural tests and probe reports
         }
         use crate::utils::exec_resolve::HiddenConsole as _;
         // cargo test runs the binary with the CRATE root as cwd — use a file that
@@ -2634,39 +2873,40 @@ mod tests {
             )
         };
 
-        // 1) native 成功后输出表格：旧尾部丢表格（延迟格式化器被 exit 跳过）
+        // 1) Table output after a successful native: the old tail lost the table
+        // (deferred formatter skipped by exit)
         let (rc1, out1, _) = run(&table_cmd);
         assert!(
             out1.contains(probe_file),
-            "native 后的表格输出必须保留（P0-1）: {out1:?}"
+            "table output after a native must be preserved (P0-1): {out1:?}"
         );
-        assert_eq!(rc1, Some(0), "git 成功 + 表格 → rc0");
+        assert_eq!(rc1, Some(0), "git success + table → rc0");
 
-        // 2) native 成功后 cmdlet 报错：旧尾部 exit 0 掩盖（P0-2）
+        // 2) cmdlet error after a successful native: the old tail masked it with exit 0 (P0-2)
         let (rc2, out2, err2) =
             run("git rev-parse --short HEAD | Out-Null; Get-Content nope_xyz_aio");
         assert_eq!(
             rc2,
             Some(1),
-            "cmdlet 报错必须上报 rc1，而不是被 $LASTEXITCODE=0 掩盖"
+            "a cmdlet error must report rc1, not be masked by $LASTEXITCODE=0"
         );
         assert!(
             !err2.contains("CLIXML"),
-            "stderr 应为纯文本（-OutputFormat Text）: {err2:?}"
+            "stderr must be plain text (-OutputFormat Text): {err2:?}"
         );
         assert!(
             out2.is_empty() || out2.len() < 8,
-            "该用例无对象输出: {out2:?}"
+            "this case produces no object output: {out2:?}"
         );
 
-        // 3) native 非零 + 表格：退出码与输出双保留
+        // 3) nonzero native + table: exit code and output both preserved
         let (rc3, out3, _) = run(&format!(
             "cmd /c exit 7; Get-ChildItem -Filter {probe_file} | Select-Object Name"
         ));
-        assert_eq!(rc3, Some(7), "native 非零退出码应透传");
+        assert_eq!(rc3, Some(7), "nonzero native exit code must propagate");
         assert!(
             out3.contains(probe_file),
-            "native 非零时的表格也应保留: {out3:?}"
+            "the table after a nonzero native must be preserved too: {out3:?}"
         );
     }
 }

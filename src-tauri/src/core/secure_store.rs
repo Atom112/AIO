@@ -28,7 +28,7 @@ use aes_gcm::{
 };
 use base64::{engine::general_purpose, Engine as _};
 use rand::rngs::OsRng;
-use rand::RngCore;
+use rand::{Rng, RngCore};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
@@ -245,20 +245,9 @@ fn decode_key_file_content(content: &str) -> Option<[u8; AES_KEY_LEN]> {
     if let Some(b64) = trimmed.strip_prefix(DPAPI_V1_PREFIX) {
         let ct = general_purpose::STANDARD.decode(b64).ok()?;
         let plain = dpapi::unprotect(&ct)?;
-        if plain.len() == AES_KEY_LEN {
-            let mut key = [0u8; AES_KEY_LEN];
-            key.copy_from_slice(&plain);
-            return Some(key);
-        }
-        return None;
+        return <[u8; AES_KEY_LEN]>::try_from(plain.as_slice()).ok();
     }
-    let bytes = hex::decode(trimmed).ok()?;
-    if bytes.len() == AES_KEY_LEN {
-        let mut key = [0u8; AES_KEY_LEN];
-        key.copy_from_slice(&bytes);
-        return Some(key);
-    }
-    None
+    <[u8; AES_KEY_LEN]>::try_from(hex::decode(trimmed).ok()?.as_slice()).ok()
 }
 
 /// Whether the key-file content is the DPAPI-wrapped format (drives the legacy
@@ -278,9 +267,7 @@ fn get_fallback_key(app: &AppHandle) -> Result<[u8; AES_KEY_LEN]> {
     // 1. Try reading the persisted encryption key from keyring
     if let Ok(hex_key) = keyring_get_str(FALLBACK_KEY_ACCOUNT) {
         if let Ok(bytes) = hex::decode(&hex_key) {
-            if bytes.len() == AES_KEY_LEN {
-                let mut key = [0u8; AES_KEY_LEN];
-                key.copy_from_slice(&bytes);
+            if let Ok(key) = <[u8; AES_KEY_LEN]>::try_from(bytes.as_slice()) {
                 // keyring available: clean up any leftover plaintext fallback-key file
                 if let Some(kp) = fallback_key_path(app) {
                     if kp.exists() {
@@ -323,8 +310,7 @@ fn get_fallback_key(app: &AppHandle) -> Result<[u8; AES_KEY_LEN]> {
         }
 
         // 3. Generate a new key: store in keyring first, otherwise write to a file
-        let mut key = [0u8; AES_KEY_LEN];
-        OsRng.fill_bytes(&mut key);
+        let key: [u8; AES_KEY_LEN] = OsRng.gen();
         let hex_key = hex::encode(key);
 
         // Try storing it in keyring
@@ -355,8 +341,9 @@ fn get_fallback_key(app: &AppHandle) -> Result<[u8; AES_KEY_LEN]> {
     ))
 }
 
-/// 原子写 fallback 密钥文件（INFRA-4：非原子 `fs::write` 崩溃可产生半写 key，
-/// 之后整个 fallback 库都解不开）。
+/// Atomically write the fallback key file (INFRA-4: a non-atomic `fs::write`
+/// can leave a half-written key after a crash, after which the entire
+/// fallback store is undecryptable).
 fn write_key_file_atomic(path: &std::path::Path, content: &str) -> std::io::Result<()> {
     use std::io::Write;
     let tmp = path.with_extension("key.tmp");
@@ -430,8 +417,9 @@ fn decrypt_entry(hex_or_base64: &str, key: &[u8; AES_KEY_LEN]) -> Result<String>
 
 // ====== fallback file I/O ======
 
-/// INFRA-4：fallback 文件的读-改-写必须跨线程串行（主线程同步命令与 async
-/// 命令可能并发 set/delete，无锁 RMW 会丢更新——后写覆盖先写）。
+/// INFRA-4: the fallback file's read-modify-write must be serialized across
+/// threads (sync main-thread commands and async commands can race on
+/// set/delete; an unlocked RMW loses updates — last write overwrites first).
 static FALLBACK_MUTEX: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 fn load_fallback(app: &AppHandle, key: &[u8; AES_KEY_LEN]) -> FallbackStore {
@@ -472,9 +460,10 @@ fn load_fallback(app: &AppHandle, key: &[u8; AES_KEY_LEN]) -> FallbackStore {
     store
 }
 
-/// INFRA-4：损坏的 fallback 文件先隔离为 `<name>.corrupt.bak`（保留现场），
-/// 而不是当作空库继续运行——否则一次崩溃半写就会在下一次保存时把全部
-/// fallback 密钥静默抹掉。
+/// INFRA-4: a corrupted fallback file is first quarantined as
+/// `<name>.corrupt.bak` (preserving the scene) instead of being treated as an
+/// empty store — otherwise one crash-induced half-write would silently wipe
+/// every fallback secret on the next save.
 fn quarantine_corrupt(path: &std::path::Path, reason: &str) {
     let bak = path.with_extension("corrupt.bak");
     match fs::rename(path, &bak) {
@@ -501,7 +490,8 @@ fn save_fallback(app: &AppHandle, store: &FallbackStore, key: &[u8; AES_KEY_LEN]
 
     let json = serde_json::to_string_pretty(&encoded)
         .map_err(|e| SecureStoreError::FallbackJson(e.to_string()))?;
-    // INFRA-4：原子写（temp + fsync + rename）——崩溃/掉电不再产生半写文件
+    // INFRA-4: atomic write (temp + fsync + rename) — a crash or power cut no
+    // longer leaves a half-written file
     crate::core::fs_util::atomic_write(&p, json.as_bytes())
         .map_err(|e| SecureStoreError::FallbackIo(e.to_string()))?;
     Ok(())
@@ -540,9 +530,11 @@ pub fn get(app: &AppHandle, account: &str) -> Result<Option<String>> {
     match keyring_get_str(account) {
         Ok(v) => Ok(Some(v)),
         Err(SecureStoreError::Keyring(_)) => {
-            // INFRA-4 同款互斥：无锁时两个并发首访 get() 可同时进入密钥"生成
-            // 新钥"分支，两把密钥先后落盘——先落盘密钥加密的条目从此永久失解
-            // （可用性损失）。与 set/delete 共用一把锁，读写全程串行。
+            // INFRA-4 same mutex: unlocked, two concurrent first-access get()s
+            // could both enter the "generate a new key" branch and write two
+            // keys back to back — entries encrypted with the first-written key
+            // become permanently undecryptable (an availability loss). Shares
+            // one lock with set/delete; the whole read/write is serialized.
             let _guard = FALLBACK_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
             let key = get_fallback_key(app)?;
             let store = load_fallback(app, &key);
@@ -661,6 +653,12 @@ pub mod accounts {
     /// ${KEYRING:harness-tool-{tool_id}-api-key}
     pub fn harness_tool_key(tool_id: &str) -> String {
         format!("harness-tool-{}-api-key", tool_id)
+    }
+
+    /// Cloud sync session token (Better Auth bearer token for the self-hosted team server).
+    /// Kept in the keychain only: the token is never written to SQLite or logs.
+    pub fn cloud_session_token() -> String {
+        "cloud-session-token".to_string()
     }
 
     /// API Key for an activated model (identified by the SHA-256 hash of api_url + model_id,

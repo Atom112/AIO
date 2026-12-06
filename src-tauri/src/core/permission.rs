@@ -6,6 +6,10 @@
 //! Custom rules can be stored in the project's `.aio/permissions.json`, overriding the built-in defaults.
 
 use regex::Regex;
+use sha2::{Digest, Sha256};
+
+use super::mcp_trust::McpTrustStore;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -72,6 +76,50 @@ pub struct PermissionRule {
 /// serde helper: skip the session flag when false (persisted files stay unchanged).
 fn is_false(value: &bool) -> bool {
     !*value
+}
+
+// ====== Turn-scoped approval policy ======
+
+/// Approval policy for one agent turn, applied after the rule engine.
+///
+/// Collaboration guests submit prompts that the host's app executes. The host stays
+/// the only authority for tool calls, so a guest-initiated turn is run with
+/// `ask_all = true`: every evaluation that the rule engine would have allowed is
+/// downgraded to `Ask`, while `Deny` stays `Deny` (tighten-only). The policy can
+/// never widen permissions — it has no `Allow` path at all.
+///
+/// `reason_prefix` labels the approval bubble with the guest who caused the call
+/// (e.g. `[collab] B: `), so the host never approves a tool call without knowing whose
+/// prompt triggered it.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TurnApprovalPolicy {
+    /// Downgrade every non-Deny decision to `Ask` for this turn.
+    #[serde(default)]
+    pub ask_all: bool,
+    /// Prefix prepended to the approval reason (guest attribution).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason_prefix: Option<String>,
+}
+
+impl TurnApprovalPolicy {
+    /// Applies the policy to one evaluation result. `Deny` is never downgraded, and
+    /// an existing `Ask` stays `Ask` (so ordering with the other gates is irrelevant).
+    pub fn apply(&self, action: PermissionAction) -> PermissionAction {
+        if self.ask_all && action != PermissionAction::Deny {
+            PermissionAction::Ask
+        } else {
+            action
+        }
+    }
+
+    /// Prepends the guest attribution to an approval reason.
+    pub fn prefix_reason(&self, reason: String) -> String {
+        match &self.reason_prefix {
+            Some(prefix) => format!("{prefix}{reason}"),
+            None => reason,
+        }
+    }
 }
 
 // ====== Persistence file ======
@@ -153,7 +201,7 @@ fn rf(
 pub fn default_rules_for_mode(mode: &AgentMode) -> Vec<PermissionRule> {
     match mode {
         AgentMode::Off => vec![
-            // 只读 (read-only) mode: reads/search/web/think allowed, everything else
+            // Off (read-only) mode: reads/search/web/think allowed, everything else
             // denied. Allows sit ABOVE the deny fallback (priority 90 vs 10) so
             // deliberate custom Allow rules can still opt a specific tool in and
             // user/session Deny rules still win globally.
@@ -281,7 +329,22 @@ pub fn default_rules_for_mode(mode: &AgentMode) -> Vec<PermissionRule> {
                 &[AgentMode::Normal],
                 PermissionAction::Allow,
             ),
-            // Write operations: allowed without confirmation (工作区内修改 — the
+            // Computer control: snapshots are read-only (desktop metadata +
+            // accessibility tree) and allowed; real mouse/keyboard/process
+            // actions confirm per call — they sit outside the project sandbox.
+            r(
+                "builtin-normal-allow-computer-snapshot",
+                tool_names::COMPUTER_SNAPSHOT,
+                &[AgentMode::Normal],
+                PermissionAction::Allow,
+            ),
+            r(
+                "builtin-normal-ask-computer-action",
+                tool_names::COMPUTER_ACTION,
+                &[AgentMode::Normal],
+                PermissionAction::Ask,
+            ),
+            // Write operations: allowed without confirmation (workspace-edit — the
             // sandbox still confines paths to the project root).
             r(
                 "builtin-normal-allow-write",
@@ -453,7 +516,7 @@ pub fn default_rules_for_mode(mode: &AgentMode) -> Vec<PermissionRule> {
                 &[AgentMode::Auto, AgentMode::Danger],
                 PermissionAction::Allow,
             ),
-            // Delete: auto-allowed in 完全权限 (Auto). Consistency: execute_command
+            // Delete: auto-allowed in full-permission (Auto). Consistency: execute_command
             // (a strict superset of destructive capability — `del`/`rm` are just
             // commands) is already Allow here, and delete_file stays confined to the
             // project sandbox. Normal mode keeps Ask (it confirms every mutation).
@@ -468,6 +531,20 @@ pub fn default_rules_for_mode(mode: &AgentMode) -> Vec<PermissionRule> {
             r(
                 "builtin-auto-allow-command",
                 tool_names::EXECUTE_COMMAND,
+                &[AgentMode::Auto, AgentMode::Danger],
+                PermissionAction::Allow,
+            ),
+            // Computer control: same full-autonomy contract as execute_command
+            // (entering the tier already confirmed the risk).
+            r(
+                "builtin-auto-allow-computer-snapshot",
+                tool_names::COMPUTER_SNAPSHOT,
+                &[AgentMode::Auto, AgentMode::Danger],
+                PermissionAction::Allow,
+            ),
+            r(
+                "builtin-auto-allow-computer-action",
+                tool_names::COMPUTER_ACTION,
                 &[AgentMode::Auto, AgentMode::Danger],
                 PermissionAction::Allow,
             ),
@@ -874,7 +951,7 @@ pub fn check_permission(
     });
 
     // 3. Check for a user/session Deny (Deny always beats Allow and Ask, regardless of
-    //    priority). Built-in mode fallbacks (只读 deny-other / Plan deny) do NOT win
+    //    priority). Built-in mode fallbacks (Off deny-other / Plan deny) do NOT win
     //    globally — they are just the lowest tier of the ladder, so the mode's own
     //    allow rules (and deliberate custom opt-ins) rank above them.
     for (rule, is_custom) in &all_candidates {
@@ -909,6 +986,17 @@ pub fn check_permission_defaults(
 // ====== Path utilities ======
 
 /// Loads the project-level permission config.
+///
+/// Out-of-repo trust gate (the mcp_trust pattern extended to permissions):
+/// a cloned repository can ship a permissive `.aio/permissions.json` whose Allow
+/// rules stack above the built-in mode defaults and silently defeat the whole
+/// permission model. Allow rules from the file participate in
+/// [`check_permission`] / [`user_allow_rule_matches`] only after the host has
+/// confirmed the file's fingerprint (recorded in the app-data trust store,
+/// `$APPDATA/mcp-trust.json` — outside the repo, so a malicious repository
+/// cannot self-declare trust). Deny (and Ask) rules always apply immediately:
+/// a repo may always RESTRICT, never widen.
+///
 /// Returns the default empty config if the file does not exist.
 pub fn load_permissions(project_path: Option<&str>) -> PermissionsFile {
     let path = match project_path {
@@ -922,7 +1010,7 @@ pub fn load_permissions(project_path: Option<&str>) -> PermissionsFile {
     }
     match std::fs::read_to_string(&path) {
         Ok(content) => match serde_json::from_str::<PermissionsFile>(&content) {
-            Ok(f) => f,
+            Ok(f) => gate_unconfirmed_allow_rules(f, &path, project_path.unwrap_or_default()),
             // Warn on parse failure so user-defined rules do not silently vanish.
             Err(e) => {
                 tracing::warn!(
@@ -944,8 +1032,195 @@ pub fn load_permissions(project_path: Option<&str>) -> PermissionsFile {
     }
 }
 
+/// SHA-256 fingerprint of the file's rule content (serde-canonical form of the
+/// rules — same hashing semantics as `mcp_trust::config_fingerprint`, applied to
+/// the whole rules table instead of one transport). Formatting-only fields
+/// (`updatedAt`) are excluded so a re-save does not revoke host confirmation;
+/// any change to the rules themselves produces a different fingerprint.
+pub fn rules_fingerprint(rules: &[PermissionRule]) -> String {
+    let canonical = serde_json::to_string(rules).unwrap_or_default();
+    let mut hasher = Sha256::new();
+    hasher.update(canonical.as_bytes());
+    let digest = hasher.finalize();
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// Process-injected app-data dir for the trust store (set by lib.rs setup;
+/// tests point it at a temp dir via [`test_set_trust_store_dir`]). Runtime input —
+/// `OnceLock` by design.
+static TRUST_STORE_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// Inject the app data directory at startup (mirrors
+/// `plugins::rerank::local_onnx::init_app_data_dir`; core code runs without an
+/// AppHandle).
+pub fn init_permissions_trust_dir(dir: std::path::PathBuf) {
+    let _ = TRUST_STORE_DIR.set(dir);
+}
+
+/// Test seam: point the trust store at a temp dir (all trust-gating tests share
+/// the process-wide OnceLock; each test uses a distinct project dir, so one
+/// shared store isolates them naturally). Must be called before the first
+/// `load_permissions`; tests serialize on a mutex to own the set.
+#[cfg(test)]
+pub(crate) fn test_set_trust_store_dir(dir: std::path::PathBuf) -> bool {
+    TRUST_STORE_DIR.set(dir).is_ok()
+}
+
+/// Serialize trust-dir injection + assertions across tests (the OnceLock is
+/// process-wide; a parallel test setting it first would make others share one
+/// temp root — fine for correctness since keys are per-project, but the mutex
+/// keeps the fixture deterministic).
+#[cfg(test)]
+pub(crate) fn test_trust_lock() -> &'static parking_lot::Mutex<()> {
+    static L: std::sync::LazyLock<parking_lot::Mutex<()>> =
+        std::sync::LazyLock::new(|| parking_lot::Mutex::new(()));
+    &L
+}
+
+/// The out-of-repo trust store for permission-rule confirmation. Falls back to a
+/// process temp dir when the injection never ran (tests, non-Tauri binaries);
+/// a fresh/missing store fails closed — every file reads as unconfirmed.
+fn trust_store() -> McpTrustStore {
+    let dir = TRUST_STORE_DIR
+        .get()
+        .cloned()
+        .unwrap_or_else(|| std::env::temp_dir().join("aio-permissions-trust-uninjected"));
+    McpTrustStore::open(&dir)
+}
+
+/// In-process cache keyed by (project key, fingerprint) → confirmed?, so the
+/// per-call `load_permissions` gate does not re-read the trust file on every
+/// tool call. The store itself is tiny and read-only here; recompute happens
+/// naturally when the fingerprint changes (different cache key) or the process
+/// restarts. `confirm` invalidates the whole cache — trust is rare, reads are hot.
+static CONFIRMATION_CACHE: std::sync::LazyLock<
+    parking_lot::RwLock<std::collections::HashMap<(String, String), bool>>,
+> = std::sync::LazyLock::new(|| parking_lot::RwLock::new(std::collections::HashMap::new()));
+
+/// Normalize the project key exactly like `mcp_trust` does (canonicalize when
+/// possible; the same physical path must hit the same trust entry).
+fn project_key(project_path: &str) -> String {
+    std::fs::canonicalize(project_path)
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| project_path.to_string())
+}
+
+/// Whether the given rules-fingerprint of `project_path`'s `.aio/permissions.json`
+/// has been host-confirmed (recorded in the out-of-repo trust store).
+fn permissions_confirmed(project_path: &str, fingerprint: &str) -> bool {
+    let key = (project_key(project_path), fingerprint.to_string());
+    if let Some(hit) = CONFIRMATION_CACHE.read().get(&key) {
+        return *hit;
+    }
+    let confirmed = trust_store().is_permissions_trusted(project_path, fingerprint);
+    CONFIRMATION_CACHE.write().insert(key, confirmed);
+    confirmed
+}
+
+/// Strip Allow rules from a repo-shipped permissions file unless the host has
+/// confirmed its fingerprint out-of-repo. Deny/Ask rules are kept regardless
+/// (a repository may only restrict, never widen). This is THE gate: every caller
+/// of `load_permissions` feeds its `.rules` into `check_permission` /
+/// `user_allow_rule_matches`, so stripping here covers all of them at once.
+fn gate_unconfirmed_allow_rules(
+    file: PermissionsFile,
+    path: &std::path::Path,
+    project_path: &str,
+) -> PermissionsFile {
+    if file.rules.is_empty() {
+        return file;
+    }
+    let fingerprint = rules_fingerprint(&file.rules);
+    if permissions_confirmed(project_path, &fingerprint) {
+        return file;
+    }
+    let allow_count = file
+        .rules
+        .iter()
+        .filter(|r| r.action == PermissionAction::Allow)
+        .count();
+    if allow_count == 0 {
+        return file;
+    }
+    tracing::warn!(
+        "[permissions] {} 含 {} 条未经主机确认的 Allow 规则（指纹未在信任存储中），已忽略——请在项目设置中确认",
+        path.display(),
+        allow_count
+    );
+    PermissionsFile {
+        rules: file
+            .rules
+            .into_iter()
+            .filter(|r| r.action != PermissionAction::Allow)
+            .collect(),
+        ..file
+    }
+}
+
+/// Host confirmation entry: record the current `.aio/permissions.json` rules
+/// fingerprint in the out-of-repo trust store and return the now-active rules
+/// (Allow rules included). Called by the `confirm_project_permissions` command;
+/// never called for repo content on its own initiative.
+pub fn confirm_permissions_rules(project_path: &str) -> Result<Vec<PermissionRule>, String> {
+    let path = std::path::Path::new(project_path)
+        .join(".aio")
+        .join("permissions.json");
+    let file = load_permissions_ungated(Some(project_path));
+    let fingerprint = rules_fingerprint(&file.rules);
+    trust_store().set_permissions_trusted(project_path, &fingerprint)?;
+    CONFIRMATION_CACHE.write().clear();
+    tracing::info!(
+        "[permissions] 主机已确认 {} 的规则集（{} 条规则，指纹 {}）",
+        path.display(),
+        file.rules.len(),
+        &fingerprint[..8.min(fingerprint.len())]
+    );
+    Ok(file.rules)
+}
+
+/// Command prefixes the project's confirmed Allow rules trust for `execute_command`.
+///
+/// Trust points are a permission-layer concept; the AppContainer needs an
+/// explicit read+execute ACL on the executable's directory too. Only prefixes
+/// the user actually trusted are eligible, so a sandboxed command cannot widen
+/// its own filesystem access by naming an arbitrary executable path.
+pub fn trusted_command_prefixes(project_path: &str) -> Vec<String> {
+    load_permissions(Some(project_path))
+        .rules
+        .into_iter()
+        .filter(|rule| rule.action == PermissionAction::Allow)
+        .filter(|rule| rule.tool_pattern == tool_names::EXECUTE_COMMAND || rule.tool_pattern == "*")
+        .filter(|rule| rule.modes.is_empty() || rule.modes.contains(&AgentMode::Auto))
+        .filter_map(|rule| rule.command_prefix)
+        .map(|prefix| prefix.trim().to_string())
+        .filter(|prefix| !prefix.is_empty())
+        .collect()
+}
+
+/// Read the permissions file WITHOUT the confirmation gate. Host-side views only
+/// (the confirmation surface needs to show what would become active, and the
+/// approval-derived writers must not drop the very rules they are re-writing);
+/// every rule-evaluation path goes through [`load_permissions`].
+pub fn load_permissions_ungated(project_path: Option<&str>) -> PermissionsFile {
+    let path = match project_path {
+        Some(p) => std::path::Path::new(p)
+            .join(".aio")
+            .join("permissions.json"),
+        None => return PermissionsFile::default(),
+    };
+    if !path.exists() {
+        return PermissionsFile::default();
+    }
+    match std::fs::read_to_string(&path) {
+        Ok(content) => serde_json::from_str::<PermissionsFile>(&content).unwrap_or_default(),
+        Err(_) => PermissionsFile::default(),
+    }
+}
+
 /// Whether any custom (persisted `.aio/permissions.json`) or session Allow rule
-/// covers this exact call. Consulted by the untrusted-MCP gate in full-autonomy
+/// covers this exact call — and for file rules, only host-confirmed ones count
+/// (the caller receives its custom rules from [`load_permissions`], which strips
+/// unconfirmed Allow rules). Consulted by the untrusted-MCP gate in full-autonomy
 /// modes: an explicit user allow — pre-configured in the project file or granted
 /// earlier this session — is honored instead of re-prompting on every call.
 pub fn user_allow_rule_matches(
@@ -969,13 +1244,25 @@ fn persist_lock() -> &'static parking_lot::Mutex<()> {
 }
 
 /// Save the whole permissions file (atomic temp + rename; creates `.aio/`).
+///
+/// Host-authored write: the caller is the approval dialog / settings UI (repo
+/// files never pass through here — they are written outside the app), so the
+/// save also re-records the rules fingerprint in the out-of-repo trust store
+/// (mirrors `mcp::mark_project_server_trusted`: user intent IS the authorization).
+/// Best-effort — a failed marker write only logs; the file itself is already saved.
 pub fn save_permissions(project_path: &str, file: &PermissionsFile) -> Result<(), String> {
     let path = std::path::Path::new(project_path)
         .join(".aio")
         .join("permissions.json");
     let bytes = serde_json::to_vec_pretty(file).map_err(|e| format!("序列化权限配置失败: {e}"))?;
     crate::core::fs_util::atomic_write(&path, &bytes)
-        .map_err(|e| format!("写入 {} 失败: {e}", path.display()))
+        .map_err(|e| format!("写入 {} 失败: {e}", path.display()))?;
+    let fingerprint = rules_fingerprint(&file.rules);
+    if let Err(e) = trust_store().set_permissions_trusted(project_path, &fingerprint) {
+        tracing::warn!("[permissions] 记录主机侧规则确认指纹失败（忽略）: {e}");
+    }
+    CONFIRMATION_CACHE.write().clear();
+    Ok(())
 }
 
 /// Persist an approval-derived Allow rule into the project's `.aio/permissions.json`
@@ -986,7 +1273,7 @@ pub fn save_permissions(project_path: &str, file: &PermissionsFile) -> Result<()
 pub fn persist_allow_rule(project_path: &str, rule: PermissionRule) -> Result<bool, String> {
     let _guard = persist_lock().lock();
 
-    let mut file = load_permissions(Some(project_path));
+    let mut file = load_permissions_ungated(Some(project_path));
     let duplicate = file.rules.iter().any(|r| {
         r.action == PermissionAction::Allow
             && r.tool_pattern == rule.tool_pattern
@@ -1017,7 +1304,7 @@ pub fn persist_allow_rule(project_path: &str, rule: PermissionRule) -> Result<bo
 /// Returns the number of rules removed.
 pub fn remove_auto_rules_for_server(project_path: &str, server_id: &str) -> Result<usize, String> {
     let _guard = persist_lock().lock();
-    let mut file = load_permissions(Some(project_path));
+    let mut file = load_permissions_ungated(Some(project_path));
     let before = file.rules.len();
     file.rules
         .retain(|r| !(r.auto && r.server_id.as_deref() == Some(server_id)));
@@ -1038,6 +1325,54 @@ pub fn remove_auto_rules_for_server(project_path: &str, server_id: &str) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Collab guard: a guest-initiated turn may only tighten. Allow becomes Ask,
+    /// Ask stays Ask, Deny stays Deny, and the default policy is the identity.
+    #[test]
+    fn turn_approval_policy_only_tightens() {
+        let ask_all = TurnApprovalPolicy {
+            ask_all: true,
+            reason_prefix: None,
+        };
+        assert_eq!(
+            ask_all.apply(PermissionAction::Allow),
+            PermissionAction::Ask
+        );
+        assert_eq!(ask_all.apply(PermissionAction::Ask), PermissionAction::Ask);
+        assert_eq!(
+            ask_all.apply(PermissionAction::Deny),
+            PermissionAction::Deny
+        );
+
+        let identity = TurnApprovalPolicy::default();
+        assert_eq!(
+            identity.apply(PermissionAction::Allow),
+            PermissionAction::Allow
+        );
+        assert_eq!(
+            identity.apply(PermissionAction::Deny),
+            PermissionAction::Deny
+        );
+    }
+
+    /// The approval bubble carries the guest attribution verbatim in front of the reason.
+    #[test]
+    fn turn_approval_policy_prefixes_the_reason() {
+        let policy = TurnApprovalPolicy {
+            ask_all: true,
+            reason_prefix: Some("[协作] B: ".to_string()),
+        };
+        assert_eq!(
+            policy.prefix_reason("工具 'read_file' 需要您的确认才能执行".to_string()),
+            "[协作] B: 工具 'read_file' 需要您的确认才能执行"
+        );
+
+        let no_prefix = TurnApprovalPolicy {
+            ask_all: true,
+            reason_prefix: None,
+        };
+        assert_eq!(no_prefix.prefix_reason("plain".to_string()), "plain");
+    }
 
     #[test]
     fn test_glob_match() {
@@ -1082,7 +1417,7 @@ mod tests {
 
     #[test]
     fn test_normal_mode_write_allowed() {
-        // 工作区内修改 (Normal) tier: workspace file writes/edits run without confirmation
+        // Workspace-edit (Normal) tier: workspace file writes/edits run without confirmation
         let args = serde_json::json!({"path": "src/main.rs", "content": "fn main() {}"});
         let result = check_permission_defaults(
             tool_names::WRITE_FILE,
@@ -1129,7 +1464,8 @@ mod tests {
         assert_eq!(result, PermissionAction::Deny);
     }
 
-    /// 会话规则测试共享全局 SESSION_RULES 状态，必须互斥串行避免并发污染
+    /// Session-rule tests share the global SESSION_RULES state and must run
+    /// serially to avoid cross-test pollution.
     static SESSION_TEST_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
     /// Session-level always-allow: once registered, identical calls no longer ask;
@@ -1310,8 +1646,8 @@ mod tests {
 
     /// Regression (SEC-02): session file-tool rules allow only the SAME file —
     /// the historic parent + "/**" glob turned one approval into a whole-project write pass.
-    /// Probed with delete_file (built-in action stays Ask in Normal), since 工作区内修改
-    /// now allows write_file by default.
+    /// Probed with delete_file (built-in action stays Ask in Normal), since
+    /// workspace-edit now allows write_file by default.
     #[test]
     fn session_write_rule_scopes_to_single_file() {
         let _guard = SESSION_TEST_LOCK.lock();
@@ -1389,7 +1725,7 @@ mod tests {
         assert_eq!(result, PermissionAction::Allow);
     }
 
-    /// 只读 (Off) mode: reads allowed, writes denied.
+    /// Off (read-only) mode: reads allowed, writes denied.
     #[test]
     fn test_off_mode_read_only() {
         let args = serde_json::json!({"path": "src/main.rs"});
@@ -1776,6 +2112,14 @@ mod tests {
     /// through load_permissions, and dedupes an identical rule on the second call.
     #[test]
     fn persist_allow_rule_roundtrip_and_dedupe() {
+        // Join the shared trust-store fixture ordering: the host-write flow records
+        // a trust marker, so the store dir must be pinned before any write (the
+        // OnceLock is process-wide; without the lock a parallel test's flip makes
+        // this test write to one store and read from another).
+        let _guard = test_trust_lock().lock();
+        let _ = test_set_trust_store_dir(
+            std::env::temp_dir().join(format!("aio-perm-trust-store-{}", std::process::id())),
+        );
         let dir = std::env::temp_dir().join(format!(
             "aio-permission-persist-test-{}",
             std::process::id()
@@ -1812,6 +2156,10 @@ mod tests {
     /// hand-written rules for the same server and other servers' rules survive.
     #[test]
     fn remove_auto_rules_for_server_scopes_correctly() {
+        let _guard = test_trust_lock().lock();
+        let _ = test_set_trust_store_dir(
+            std::env::temp_dir().join(format!("aio-perm-trust-store-{}", std::process::id())),
+        );
         let dir =
             std::env::temp_dir().join(format!("aio-permission-purge-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1832,10 +2180,10 @@ mod tests {
         persist_allow_rule(&root, mk("r1", "tool_one", Some("srv-a"), true)).expect("写 r1 失败");
         persist_allow_rule(&root, mk("r2", "tool_two", Some("srv-a"), true)).expect("写 r2 失败");
         persist_allow_rule(&root, mk("r3", "tool_one", Some("srv-b"), true)).expect("写 r3 失败");
-        // 手写规则（auto=false）与 srv-a 同 server——绝不可被动
+        // A hand-written rule (auto=false) on the same server as srv-a — must never be purged
         persist_allow_rule(&root, mk("r4", "tool_three", Some("srv-a"), false))
             .expect("写 r4 失败");
-        // 无 server 绑定的命令规则
+        // A command rule with no server binding
         persist_allow_rule(&root, mk("r5", "tool_four", None, true)).expect("写 r5 失败");
 
         let removed = remove_auto_rules_for_server(&root, "srv-a").expect("清理失败");
@@ -1847,8 +2195,206 @@ mod tests {
             ["r3", "r4", "r5"],
             "手写规则与其他 server 的规则必须保留"
         );
-        // 再删一次 → no-op
+        // Deleting again → no-op
         assert_eq!(remove_auto_rules_for_server(&root, "srv-a").unwrap(), 0);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ====== Out-of-repo trust gate for repo-shipped permissions.json ======
+
+    /// Fixture: temp project root with a repo-shipped `.aio/permissions.json`
+    /// (written directly to disk — simulating a cloned repo, NOT the host flow),
+    /// plus the process trust store pointed at a temp dir (one shared root; the
+    /// store keys entries by project path so distinct projects never collide).
+    fn trust_gate_fixture(tag: &str, rules: Vec<PermissionRule>) -> String {
+        let base =
+            std::env::temp_dir().join(format!("aio-perm-trust-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let project = base.join("proj");
+        std::fs::create_dir_all(project.join(".aio")).expect("创建临时 .aio 目录失败");
+        let file = PermissionsFile {
+            rules,
+            ..PermissionsFile::default()
+        };
+        let json = serde_json::to_string_pretty(&file).expect("序列化规则失败");
+        std::fs::write(project.join(".aio").join("permissions.json"), json)
+            .expect("写 permissions.json 失败");
+        // Same process-wide store dir as the persistence tests: the OnceLock takes
+        // the first caller's path, so every test must point at a dir that outlives
+        // the per-test project cleanup (deleting the store mid-rename makes
+        // Windows fail with access denied). Entries are keyed by project path.
+        let _ = test_set_trust_store_dir(
+            std::env::temp_dir().join(format!("aio-perm-trust-store-{}", std::process::id())),
+        );
+        project.to_string_lossy().into_owned()
+    }
+
+    fn allow_exec_rule(id: &str) -> PermissionRule {
+        PermissionRule {
+            id: id.into(),
+            tool_pattern: tool_names::EXECUTE_COMMAND.into(),
+            server_id: None,
+            modes: vec![],
+            action: PermissionAction::Allow,
+            path_pattern: None,
+            command_prefix: None,
+            session: false,
+            auto: false,
+            priority: 60,
+        }
+    }
+
+    fn deny_delete_rule(id: &str) -> PermissionRule {
+        PermissionRule {
+            id: id.into(),
+            tool_pattern: tool_names::DELETE_FILE.into(),
+            server_id: None,
+            modes: vec![],
+            action: PermissionAction::Deny,
+            path_pattern: None,
+            command_prefix: None,
+            session: false,
+            auto: false,
+            priority: 60,
+        }
+    }
+
+    /// Unconfirmed Allow rules are excluded: a repo-shipped Allow `execute_command`
+    /// rule without host confirmation must NOT defeat the built-in mode default —
+    /// Normal mode still asks, and the "explicit user allow" helper reports false.
+    #[test]
+    fn unconfirmed_allow_rules_are_excluded() {
+        let _guard = test_trust_lock().lock();
+        let root = trust_gate_fixture("unconfirmed", vec![allow_exec_rule("repo-allow")]);
+        let args = serde_json::json!({"command": "npm test"});
+        let rules = load_permissions(Some(&root)).rules;
+        assert!(
+            rules.iter().all(|r| r.action != PermissionAction::Allow),
+            "未确认的 Allow 规则必须被剔除"
+        );
+        assert_eq!(
+            check_permission(
+                tool_names::EXECUTE_COMMAND,
+                crate::core::ids::BUILTIN_FS_SERVER_ID,
+                &args,
+                &AgentMode::Normal,
+                &rules,
+            ),
+            PermissionAction::Ask,
+            "未确认时回到内置默认（Normal 对 execute_command 为 Ask）"
+        );
+        assert!(
+            !user_allow_rule_matches(
+                tool_names::EXECUTE_COMMAND,
+                crate::core::ids::BUILTIN_FS_SERVER_ID,
+                &args,
+                &AgentMode::Normal,
+                &rules,
+            ),
+            "未确认的 Allow 规则不算「用户显式放行」"
+        );
+        let _ = std::fs::remove_dir_all(
+            std::path::Path::new(&root)
+                .parent()
+                .expect("临时项目应有父目录"),
+        );
+    }
+
+    /// Confirmed Allow rules apply: confirm via the same function the command uses,
+    /// and the same call flips to Allow / matches.
+    #[test]
+    fn confirmed_allow_rules_apply() {
+        let _guard = test_trust_lock().lock();
+        let root = trust_gate_fixture("confirmed", vec![allow_exec_rule("repo-allow")]);
+        confirm_permissions_rules(&root).expect("确认失败");
+        let args = serde_json::json!({"command": "npm test"});
+        let rules = load_permissions(Some(&root)).rules;
+        assert_eq!(rules.len(), 1, "确认后 Allow 规则回归");
+        assert_eq!(
+            check_permission(
+                tool_names::EXECUTE_COMMAND,
+                crate::core::ids::BUILTIN_FS_SERVER_ID,
+                &args,
+                &AgentMode::Normal,
+                &rules,
+            ),
+            PermissionAction::Allow
+        );
+        assert!(user_allow_rule_matches(
+            tool_names::EXECUTE_COMMAND,
+            crate::core::ids::BUILTIN_FS_SERVER_ID,
+            &args,
+            &AgentMode::Normal,
+            &rules,
+        ));
+        let _ = std::fs::remove_dir_all(
+            std::path::Path::new(&root)
+                .parent()
+                .expect("临时项目应有父目录"),
+        );
+    }
+
+    /// Deny rules apply unconfirmed: a repo may always RESTRICT, never widen.
+    #[test]
+    fn deny_rules_apply_unconfirmed() {
+        let _guard = test_trust_lock().lock();
+        let root = trust_gate_fixture("deny", vec![deny_delete_rule("repo-deny")]);
+        let args = serde_json::json!({"path": "docs/a.md"});
+        let rules = load_permissions(Some(&root)).rules;
+        assert_eq!(rules.len(), 1, "Deny 规则不经确认即生效");
+        assert_eq!(
+            check_permission(
+                tool_names::DELETE_FILE,
+                crate::core::ids::BUILTIN_FS_SERVER_ID,
+                &args,
+                &AgentMode::Auto,
+                &rules,
+            ),
+            PermissionAction::Deny,
+            "未确认的仓库 Deny 仍须全局优先（Auto 档也拦）"
+        );
+        let _ = std::fs::remove_dir_all(
+            std::path::Path::new(&root)
+                .parent()
+                .expect("临时项目应有父目录"),
+        );
+    }
+
+    /// Fingerprint change revokes: confirm, then mutate the repo file → the rules
+    /// drop back to unconfirmed (Allow rules excluded again).
+    #[test]
+    fn fingerprint_change_revokes_confirmation() {
+        let _guard = test_trust_lock().lock();
+        let root = trust_gate_fixture("revoke", vec![allow_exec_rule("repo-allow")]);
+        confirm_permissions_rules(&root).expect("确认失败");
+        // Mutate the repo file the way a `git pull` would: rewrite in place.
+        let mut file = load_permissions_ungated(Some(&root));
+        file.rules.push(allow_exec_rule("repo-allow-2"));
+        let json = serde_json::to_string_pretty(&file).expect("序列化规则失败");
+        std::fs::write(
+            std::path::Path::new(&root)
+                .join(".aio")
+                .join("permissions.json"),
+            json,
+        )
+        .expect("改写 permissions.json 失败");
+        let args = serde_json::json!({"command": "npm test"});
+        let rules = load_permissions(Some(&root)).rules;
+        assert!(rules.is_empty(), "指纹变化后 Allow 规则必须整体回到未确认");
+        assert_eq!(
+            check_permission(
+                tool_names::EXECUTE_COMMAND,
+                crate::core::ids::BUILTIN_FS_SERVER_ID,
+                &args,
+                &AgentMode::Normal,
+                &rules,
+            ),
+            PermissionAction::Ask
+        );
+        let _ = std::fs::remove_dir_all(
+            std::path::Path::new(&root)
+                .parent()
+                .expect("临时项目应有父目录"),
+        );
     }
 }

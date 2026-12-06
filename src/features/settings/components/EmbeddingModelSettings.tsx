@@ -223,7 +223,7 @@ const EmbeddingModelSettings: Component = () => {
     const isPaused = () => pausedIds()[m.id];
     return (
       <div
-        class="flex items-center gap-3 px-3 py-2.5 rounded-[10px] border border-white/[0.05] bg-white/[0.02] animate-row-in"
+        class="flex items-center gap-3 py-2.5 border-b border-[rgba(var(--border-rgb),0.06)] last:border-b-0 animate-row-in"
         style={{ 'animation-delay': (index() + 1) * 30 + 'ms' }}
       >
         <div
@@ -232,21 +232,23 @@ const EmbeddingModelSettings: Component = () => {
             background: m.bundled
               ? 'rgba(var(--primary-rgb),0.15)'
               : 'rgba(var(--text-base-rgb),0.06)',
-            color: m.bundled ? 'var(--primary-color)' : 'rgba(var(--text-base-rgb),0.5)',
+            color: m.bundled ? 'var(--primary-color)' : 'rgba(var(--text-base-rgb),0.6)',
           }}
         >
           <Icon name={m.kind === 'rerank' ? 'arrow-down-up' : 'embedding'} size={16} />
         </div>
         <div class="grow min-w-0">
           <div class="flex items-center gap-2">
-            <span class="text-[13px] text-white/85 font-medium font-mono truncate">{m.id}</span>
+            <span class="text-[13px] text-[rgba(var(--text-base-rgb),0.85)] font-medium font-mono truncate">
+              {m.id}
+            </span>
             <Show when={m.bundled}>
               <span class="px-1 py-0.5 rounded bg-pri-20 text-pri text-[10px] shrink-0">
                 {t('settings.embeddingModels.bundled')}
               </span>
             </Show>
           </div>
-          <div class="text-[10px] mt-0.5" style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}>
+          <div class="text-[10px] mt-0.5" style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
             {m.label}
             <Show when={m.dims > 0}>
               <span class="ml-1.5 opacity-70">{m.dims} dims</span>
@@ -257,7 +259,7 @@ const EmbeddingModelSettings: Component = () => {
           </div>
           <Show when={dlProgress()}>
             <div class="flex flex-col gap-1 mt-1.5">
-              <div class="h-1 w-full overflow-hidden rounded bg-white/10">
+              <div class="h-1 w-full overflow-hidden rounded bg-[rgba(var(--overlay-rgb),0.1)]">
                 <div
                   class="h-1 rounded bg-pri transition-[width] duration-200"
                   style={{ width: pct(m) + '%' }}
@@ -265,7 +267,7 @@ const EmbeddingModelSettings: Component = () => {
               </div>
               <div
                 class="text-right text-[10px]"
-                style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+                style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
               >
                 {progressLabel(m)}
               </div>
@@ -364,15 +366,15 @@ const EmbeddingModelSettings: Component = () => {
         class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border"
         style={{
           background: 'rgba(var(--text-base-rgb),0.05)',
-          'border-color': 'rgba(var(--text-base-rgb),0.12)',
-          color: 'rgba(var(--text-base-rgb),0.55)',
+          'border-color': 'rgba(var(--text-base-rgb),0.07)',
+          color: 'rgba(var(--text-base-rgb),0.65)',
         }}
       >
         <Icon name={p.icon} size={15} />
       </div>
       <div class="min-w-0">
-        <div class="text-sm text-white font-medium">{p.title}</div>
-        <div class="text-[11px] mt-0.5" style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}>
+        <div class="text-sm text-[rgb(var(--text-base-rgb))] font-medium">{p.title}</div>
+        <div class="text-[11px] mt-0.5" style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}>
           {p.desc}
         </div>
       </div>
@@ -381,10 +383,6 @@ const EmbeddingModelSettings: Component = () => {
 
   return (
     <div class="space-y-1">
-      <div class="pb-3 border-b border-[var(--border-dim)] animate-row-in">
-        <h2 class="text-lg text-white font-semibold m-0">{t('settings.embeddingModels.title')}</h2>
-      </div>
-
       {/* Transient feedback (own row, auto-clears after 4s) */}
       <Show when={notice()}>
         <div class="text-[11px] px-1 text-pri/80 animate-row-in">{notice()}</div>
@@ -392,7 +390,7 @@ const EmbeddingModelSettings: Component = () => {
 
       {/* Install directory */}
       <div
-        class="bg-white/[0.03] rounded-xl border border-[var(--border-dim)] p-4 animate-row-in"
+        class="bg-[rgba(var(--overlay-rgb),0.03)] rounded-xl border border-[var(--border-dim)] p-4 animate-row-in"
         style={{ 'animation-delay': '30ms' }}
       >
         <SectionHeader
@@ -403,7 +401,7 @@ const EmbeddingModelSettings: Component = () => {
         <div class="flex items-center gap-2">
           <input
             type="text"
-            class="flex-1 min-w-0 px-3 py-2 bg-black/25 border border-white/[0.08] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs placeholder:text-white/25 focus:outline-none focus:border-pri-50"
+            class="flex-1 min-w-0 px-3 py-2 bg-[rgba(var(--overlay-rgb),0.06)] border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgba(var(--text-base-rgb),0.88)] text-xs placeholder:text-[rgba(var(--text-base-rgb),0.35)] focus:outline-none focus:border-pri-50"
             placeholder={installDir()}
             value={dirInput()}
             onInput={(e) => setDirInput(e.currentTarget.value)}
@@ -432,7 +430,7 @@ const EmbeddingModelSettings: Component = () => {
 
       {/* Embedding model list */}
       <div
-        class="bg-white/[0.03] rounded-xl border border-[var(--border-dim)] p-4 animate-row-in"
+        class="bg-[rgba(var(--overlay-rgb),0.03)] rounded-xl border border-[var(--border-dim)] p-4 animate-row-in"
         style={{ 'animation-delay': '60ms' }}
       >
         <SectionHeader
@@ -440,14 +438,14 @@ const EmbeddingModelSettings: Component = () => {
           title={t('settings.embeddingModels.listTitle')}
           desc={t('settings.embeddingModels.listDesc')}
         />
-        <div class="flex flex-col gap-1.5">
+        <div class="flex flex-col">
           <For each={embedModels()}>{(m, i) => <ModelRowItem m={m} index={i} />}</For>
         </div>
       </div>
 
       {/* Rerank model list */}
       <div
-        class="bg-white/[0.03] rounded-xl border border-[var(--border-dim)] p-4 animate-row-in"
+        class="bg-[rgba(var(--overlay-rgb),0.03)] rounded-xl border border-[var(--border-dim)] p-4 animate-row-in"
         style={{ 'animation-delay': '90ms' }}
       >
         <SectionHeader
@@ -455,7 +453,7 @@ const EmbeddingModelSettings: Component = () => {
           title={t('settings.embeddingModels.rerankTitle')}
           desc={t('settings.embeddingModels.rerankDesc')}
         />
-        <div class="flex flex-col gap-1.5">
+        <div class="flex flex-col">
           <For each={rerankModels()}>{(m, i) => <ModelRowItem m={m} index={i} />}</For>
         </div>
       </div>

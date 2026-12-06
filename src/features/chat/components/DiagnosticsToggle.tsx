@@ -1,5 +1,5 @@
 /**
- * LSP problems-panel toggle (阶段4 第2项拆分切片：ChatInterface <900 目标).
+ * LSP problems-panel toggle (extracted from ChatInterface for the sub-900-line target).
  *
  * Verbatim extraction of the diagnostics toolbar button from ChatInterface:
  * visible only when the LSP has diagnostics for the current file; shows the
@@ -23,7 +23,7 @@ const DiagnosticsToggle: Component = () => {
     <Show when={hasDiagnostics()}>
       <button
         class={'relative p-1.5 ' + btnIcon}
-        style={{ color: 'rgba(var(--text-base-rgb),0.4)' }}
+        style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
         title={t('chat.diagnostics', {
           errors: formatNumber(totalErrors()),
           warnings: formatNumber(totalWarnings()),
@@ -35,12 +35,12 @@ const DiagnosticsToggle: Component = () => {
         }}
         onMouseLeave={(e) => {
           e.currentTarget.style.background = 'transparent';
-          e.currentTarget.style.color = 'rgba(var(--text-base-rgb),0.4)';
+          e.currentTarget.style.color = 'rgba(var(--text-base-rgb),0.5)';
         }}
       >
         <Icon name="clipboard" size={14} />
         <Show when={totalErrors() > 0}>
-          <span class="absolute -top-1 -right-1 text-[9px] px-1 rounded-full bg-red-500 text-white font-bold leading-tight">
+          <span class="absolute -top-1 -right-1 text-[9px] px-1 rounded-full bg-red-500 text-[rgb(var(--text-base-rgb))] font-bold leading-tight">
             {totalErrors()}
           </span>
         </Show>

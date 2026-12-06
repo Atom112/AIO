@@ -471,15 +471,17 @@ const ShareModal: Component<ShareModalProps> = (props) => {
             }}
           >
             {/* Title bar */}
-            <div class="flex items-center justify-between px-6 py-4 border-b border-white/[0.08] shrink-0">
-              <h2 class="m-0 text-lg font-semibold text-white/90">{t('export.shareTitle')}</h2>
+            <div class="flex items-center justify-between px-6 py-4 border-b border-[rgba(var(--border-rgb),0.08)] shrink-0">
+              <h2 class="m-0 text-lg font-semibold text-[rgba(var(--text-base-rgb),0.9)]">
+                {t('export.shareTitle')}
+              </h2>
               <button onClick={handleClose} class={btnClose} aria-label={t('common.close')}>
                 <Icon name="x" size={18} class="stroke-[2.5]" />
               </button>
             </div>
 
             {/* Tab bar */}
-            <div class="flex gap-0 px-6 pt-4 border-b border-white/[0.06] shrink-0">
+            <div class="flex gap-0 px-6 pt-4 border-b border-[rgba(var(--border-rgb),0.06)] shrink-0">
               <button class={tabClass('screenshot')} onClick={() => setActiveTab('screenshot')}>
                 {t('export.screenshot')}
               </button>
@@ -501,9 +503,9 @@ const ShareModal: Component<ShareModalProps> = (props) => {
                 <Match when={tab() === 'screenshot'}>
                   <div class="flex flex-col flex-1 min-h-0">
                     {/* options */}
-                    <div class="flex items-center gap-4 px-6 py-3 shrink-0 text-xs text-white/50 flex-wrap">
+                    <div class="flex items-center gap-4 px-6 py-3 shrink-0 text-xs text-[rgba(var(--text-base-rgb),0.6)] flex-wrap">
                       <FilterOptions />
-                      <span class="mx-1 text-white/20">|</span>
+                      <span class="mx-1 text-[rgba(var(--text-base-rgb),0.2)]">|</span>
                       <span>{t('export.format')}</span>
                       <button
                         class={`${btnTabXs} ${shotFormat() === 'png' ? tabActive : tabInactive}`}
@@ -536,6 +538,7 @@ const ShareModal: Component<ShareModalProps> = (props) => {
                     <div class="flex-1 min-h-0 px-6 pb-2 overflow-auto">
                       <div
                         ref={captureRef}
+                        class="share-shot"
                         style={{
                           padding: '24px 20px',
                           background: 'var(--color-dark-800)',
@@ -593,7 +596,7 @@ const ShareModal: Component<ShareModalProps> = (props) => {
                         <div
                           style={{
                             'font-size': '12px',
-                            color: 'rgba(var(--text-base-rgb),0.55)',
+                            color: 'rgba(var(--text-base-rgb),0.65)',
                             'margin-bottom': '16px',
                           }}
                         >
@@ -612,7 +615,7 @@ const ShareModal: Component<ShareModalProps> = (props) => {
                     </div>
 
                     {/* buttons */}
-                    <div class="flex items-center justify-end gap-3 px-6 py-4 border-t border-white/[0.06] shrink-0 mt-auto">
+                    <div class="flex items-center justify-end gap-3 px-6 py-4 border-t border-[rgba(var(--border-rgb),0.06)] shrink-0 mt-auto">
                       <button
                         class={`${btnSecondary} ${copied() === 'screenshot' ? btnSuccessOutline : ''}`}
                         disabled={shotCapturing()}
@@ -642,7 +645,7 @@ const ShareModal: Component<ShareModalProps> = (props) => {
                 {/* ======== Markdown Tab ======== */}
                 <Match when={tab() === 'markdown'}>
                   <div class="flex flex-col flex-1 min-h-0">
-                    <div class="flex items-center gap-4 px-6 py-3 shrink-0 text-xs text-white/50">
+                    <div class="flex items-center gap-4 px-6 py-3 shrink-0 text-xs text-[rgba(var(--text-base-rgb),0.6)]">
                       <FilterOptions />
                     </div>
                     <div class="flex-1 min-h-0 px-6 pb-2">
@@ -651,13 +654,13 @@ const ShareModal: Component<ShareModalProps> = (props) => {
                         value={mdContent()}
                         class="w-full h-full resize-none rounded-lg p-4 text-[13px] leading-relaxed font-mono outline-none"
                         style={{
-                          background: 'rgba(0,0,0,0.25)',
+                          background: 'rgba(var(--overlay-rgb),0.05)',
                           border: '1px solid var(--border-dim)',
                           color: 'rgba(var(--text-base-rgb),0.80)',
                         }}
                       />
                     </div>
-                    <div class="flex items-center justify-end gap-3 px-6 py-4 border-t border-white/[0.06] shrink-0">
+                    <div class="flex items-center justify-end gap-3 px-6 py-4 border-t border-[rgba(var(--border-rgb),0.06)] shrink-0">
                       <button
                         class={`${btnSecondary} ${copied() === 'markdown' ? btnSuccessOutline : ''}`}
                         onClick={() => handleCopy('markdown')}
@@ -679,7 +682,7 @@ const ShareModal: Component<ShareModalProps> = (props) => {
                 {/* ======== JSON Tab ======== */}
                 <Match when={tab() === 'json'}>
                   <div class="flex flex-col flex-1 min-h-0">
-                    <div class="flex items-center gap-4 px-6 py-3 shrink-0 text-xs text-white/50">
+                    <div class="flex items-center gap-4 px-6 py-3 shrink-0 text-xs text-[rgba(var(--text-base-rgb),0.6)]">
                       <span>{t('export.exportMode')}</span>
                       <button
                         class={`${btnTabXs} ${jsonMode() === 'full' ? tabActive : tabInactive}`}
@@ -700,13 +703,13 @@ const ShareModal: Component<ShareModalProps> = (props) => {
                         value={jsonContent()}
                         class="w-full h-full resize-none rounded-lg p-4 text-[13px] leading-relaxed font-mono outline-none"
                         style={{
-                          background: 'rgba(0,0,0,0.25)',
+                          background: 'rgba(var(--overlay-rgb),0.05)',
                           border: '1px solid var(--border-dim)',
                           color: 'rgba(var(--text-base-rgb),0.80)',
                         }}
                       />
                     </div>
-                    <div class="flex items-center justify-end gap-3 px-6 py-4 border-t border-white/[0.06] shrink-0">
+                    <div class="flex items-center justify-end gap-3 px-6 py-4 border-t border-[rgba(var(--border-rgb),0.06)] shrink-0">
                       <button
                         class={`${btnSecondary} ${copied() === 'json' ? btnSuccessOutline : ''}`}
                         onClick={() => handleCopy('json')}
@@ -725,7 +728,7 @@ const ShareModal: Component<ShareModalProps> = (props) => {
                 {/* ======== PDF Tab ======== */}
                 <Match when={tab() === 'pdf'}>
                   <div class="flex flex-col flex-1 min-h-0">
-                    <div class="flex items-center gap-4 px-6 py-3 shrink-0 text-xs text-white/50">
+                    <div class="flex items-center gap-4 px-6 py-3 shrink-0 text-xs text-[rgba(var(--text-base-rgb),0.6)]">
                       <FilterOptions />
                     </div>
                     {/* HTML preview */}
@@ -733,16 +736,16 @@ const ShareModal: Component<ShareModalProps> = (props) => {
                       <iframe
                         ref={pdfIframeRef}
                         srcdoc={htmlContent()}
-                        // CHAT-1: sandbox 禁脚本（toCanvas 只需同源读 DOM）——
-                        // 无 sandbox 时 srcdoc 内联脚本/handlers 虽被页面 CSP 阻断，
-                        // form-action/meta-refresh 导航不受约束
+                        // CHAT-1: sandbox blocks scripts (toCanvas only needs same-origin
+                        // DOM reads). Without it, page CSP does block inline scripts/handlers
+                        // in srcdoc, but form-action/meta-refresh navigation is unconstrained.
                         sandbox="allow-same-origin"
                         class="w-full h-full rounded-lg border-0"
                         style={{ background: '#fff' }} // gate-allow: color #fff
                         title="PDF preview"
                       />
                     </div>
-                    <div class="flex items-center justify-end gap-3 px-6 py-4 border-t border-white/[0.06] shrink-0">
+                    <div class="flex items-center justify-end gap-3 px-6 py-4 border-t border-[rgba(var(--border-rgb),0.06)] shrink-0">
                       <button
                         class={btnPrimaryOutlineSm}
                         disabled={pdfCapturing()}

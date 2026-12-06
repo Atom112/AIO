@@ -18,7 +18,7 @@ use tauri::{AppHandle, Manager, State};
 /// covering built-ins and user-registered custom ACP agents.
 #[tauri::command]
 pub async fn harness_detect_tools(app: AppHandle) -> Result<Vec<HarnessToolStatus>, String> {
-    // M-11 (HOR-4 范式): the per-tool spawn-probe chain is real process I/O —
+    // M-11 (HOR-4 pattern): the per-tool spawn-probe chain is real process I/O —
     // blocking pool, never the async worker.
     tokio::task::spawn_blocking(move || registry::detect_tools(&app))
         .await
@@ -89,6 +89,107 @@ pub async fn harness_list_sessions(
 ) -> Result<Vec<HarnessSessionRow>, String> {
     let conn = state.0.lock();
     store::list_sessions(&conn, &tool_id, &workspace_path)
+}
+
+/// List existing agent-side sessions for a workspace (`session/list`). Native
+/// adapters (Claude/Codex) report `supported: false`; ACP tools expose their
+/// own list when the agent advertises `sessionCapabilities.list`.
+#[tauri::command]
+pub async fn harness_list_agent_sessions(
+    app: AppHandle,
+    state: State<'_, DbState>,
+    tool_id: String,
+    workspace_path: String,
+) -> Result<crate::plugins::harness::model::HarnessAgentSessionList, String> {
+    use crate::plugins::harness::registry::HarnessToolKind;
+    let spec = registry::lookup_any(&app, &tool_id).ok_or_else(|| {
+        ierr!(
+            "未知的 harness 工具: {tool_id}",
+            "Unknown harness tool: {tool_id}"
+        )
+    })?;
+    let mut list = match &spec.kind {
+        HarnessToolKind::Acp { .. } => {
+            crate::plugins::harness::acp_sessions::list_agent_sessions(&spec, &workspace_path)
+                .await?
+        }
+        HarnessToolKind::ClaudeNative { .. } | HarnessToolKind::CodexExec { .. } => {
+            // Native adapters keep their own transcripts on disk; the list is
+            // read-only and the topic still resumes through the native CLI.
+            let sessions =
+                crate::plugins::harness::native_sessions::list_sessions(&tool_id, &workspace_path)?;
+            crate::plugins::harness::model::HarnessAgentSessionList {
+                supported: true,
+                sessions,
+            }
+        }
+    };
+    if list.supported {
+        let conn = state.0.lock();
+        for session in &mut list.sessions {
+            session.imported =
+                store::find_session_by_harness_id(&conn, &tool_id, &session.session_id)?.is_some();
+        }
+    }
+    Ok(list)
+}
+
+/// Adopt an existing agent session as an AIO topic. ACP sessions replay their
+/// transcript on connect (`session/load`); native sessions seed the display copy
+/// from the CLI's own transcript and resume via the native flag. Already-imported
+/// sessions return the existing topic (idempotent).
+#[tauri::command]
+pub async fn harness_adopt_agent_session(
+    app: AppHandle,
+    state: State<'_, DbState>,
+    tool_id: String,
+    workspace_path: String,
+    agent_session_id: String,
+    title: String,
+) -> Result<HarnessSessionRow, String> {
+    use crate::plugins::harness::registry::HarnessToolKind;
+    let title = title.trim();
+    let title = if title.is_empty() {
+        ierr!("导入的会话", "Imported session")
+    } else {
+        title.to_string()
+    };
+    let native = registry::lookup_any(&app, &tool_id)
+        .map(|spec| {
+            matches!(
+                spec.kind,
+                HarnessToolKind::ClaudeNative { .. } | HarnessToolKind::CodexExec { .. }
+            )
+        })
+        .unwrap_or(false);
+    // Native resume does not replay the transcript; seed the display copy from the
+    // CLI's own session file (best effort — the topic still works with an empty
+    // history if the format is unknown). Reading the CLI's transcript files is a
+    // directory walk + JSON parse with no DB access — do it BEFORE taking the
+    // global DbState lock (LOOP-7 discipline).
+    let imported = if native {
+        crate::plugins::harness::native_sessions::import_history(
+            &tool_id,
+            &agent_session_id,
+            &workspace_path,
+        )
+        .unwrap_or_default()
+    } else {
+        Vec::new()
+    };
+    let mut conn = state.0.lock();
+    if let Some(existing) = store::find_session_by_harness_id(&conn, &tool_id, &agent_session_id)? {
+        return Ok(existing);
+    }
+    let row = store::create_session(&conn, &tool_id, &workspace_path, &title)?;
+    store::set_session_harness_id(&conn, &row.id, &agent_session_id)?;
+    if !imported.is_empty() {
+        store::replace_messages(&mut conn, &row.id, &imported)?;
+    }
+    Ok(HarnessSessionRow {
+        harness_session_id: Some(agent_session_id),
+        ..row
+    })
 }
 
 /// Create a new topic under (tool, workspace). `title` is a frontend-supplied
@@ -485,7 +586,7 @@ pub async fn harness_instruction_read(
     tool_id: String,
     workspace_path: String,
 ) -> Result<HarnessInstruction, String> {
-    // M-11 (HOR-4 范式): settings-class fs I/O runs on the blocking pool.
+    // M-11 (HOR-4 pattern): settings-class fs I/O runs on the blocking pool.
     tokio::task::spawn_blocking(move || {
         let path = instruction_path(&app, &tool_id, &workspace_path)?;
         let exists = path.exists();
@@ -513,7 +614,7 @@ pub async fn harness_instruction_write(
     workspace_path: String,
     content: String,
 ) -> Result<(), String> {
-    // M-11 (HOR-4 范式): settings-class fs I/O runs on the blocking pool.
+    // M-11 (HOR-4 pattern): settings-class fs I/O runs on the blocking pool.
     tokio::task::spawn_blocking(move || {
         let path = instruction_path(&app, &tool_id, &workspace_path)?;
         crate::core::fs_util::atomic_write(&path, content.as_bytes()).map_err(|e| e.to_string())
@@ -529,7 +630,8 @@ pub async fn harness_instruction_write(
 /// (existence / size / mtime / backup presence).
 #[tauri::command]
 pub async fn harness_tool_config_slots(tool_id: String) -> Result<Vec<ToolConfigSlotInfo>, String> {
-    // M-11 (HOR-4 范式): 设置类命令的全部文件/子进程 I/O 走阻塞池，不再内联占用 async worker。
+    // M-11 (HOR-4 pattern): settings-class commands run their whole file/subprocess I/O
+    // on the blocking pool instead of pinning an async worker inline.
     tokio::task::spawn_blocking(move || crate::plugins::harness::toolconf::slots(&tool_id))
         .await
         .map_err(|e| e.to_string())?
@@ -542,7 +644,8 @@ pub async fn harness_tool_config_read(
     tool_id: String,
     slot_id: String,
 ) -> Result<ToolConfigContent, String> {
-    // M-11 (HOR-4 范式): 设置类命令的全部文件/子进程 I/O 走阻塞池，不再内联占用 async worker。
+    // M-11 (HOR-4 pattern): settings-class commands run their whole file/subprocess I/O
+    // on the blocking pool instead of pinning an async worker inline.
     tokio::task::spawn_blocking(move || crate::plugins::harness::toolconf::read(&tool_id, &slot_id))
         .await
         .map_err(|e| e.to_string())?
@@ -558,7 +661,8 @@ pub async fn harness_tool_config_write(
     content: String,
     expected_modified: Option<u64>,
 ) -> Result<(), String> {
-    // M-11 (HOR-4 范式): 设置类命令的全部文件/子进程 I/O 走阻塞池，不再内联占用 async worker。
+    // M-11 (HOR-4 pattern): settings-class commands run their whole file/subprocess I/O
+    // on the blocking pool instead of pinning an async worker inline.
     tokio::task::spawn_blocking(move || {
         crate::plugins::harness::toolconf::write(&tool_id, &slot_id, &content, expected_modified)
     })
@@ -569,7 +673,8 @@ pub async fn harness_tool_config_write(
 /// Restore the pre-AIO backup over the current config file (atomic).
 #[tauri::command]
 pub async fn harness_tool_config_restore(tool_id: String, slot_id: String) -> Result<(), String> {
-    // M-11 (HOR-4 范式): 设置类命令的全部文件/子进程 I/O 走阻塞池，不再内联占用 async worker。
+    // M-11 (HOR-4 pattern): settings-class commands run their whole file/subprocess I/O
+    // on the blocking pool instead of pinning an async worker inline.
     tokio::task::spawn_blocking(move || {
         crate::plugins::harness::toolconf::restore_backup(&tool_id, &slot_id)
     })
@@ -580,7 +685,7 @@ pub async fn harness_tool_config_restore(tool_id: String, slot_id: String) -> Re
 /// DSH profile stack listing (read-only overview of $DSH_HOME/profiles).
 #[tauri::command]
 pub async fn harness_tool_dsh_profiles() -> Result<Vec<DshProfileInfo>, String> {
-    // M-11 (HOR-4 范式): settings-class fs I/O runs on the blocking pool.
+    // M-11 (HOR-4 pattern): settings-class fs I/O runs on the blocking pool.
     tokio::task::spawn_blocking(crate::plugins::harness::toolconf::dsh_profiles)
         .await
         .map_err(|e| e.to_string())
@@ -591,7 +696,8 @@ pub async fn harness_tool_dsh_profiles() -> Result<Vec<DshProfileInfo>, String> 
 pub async fn harness_tool_structured_get(
     tool_id: String,
 ) -> Result<Vec<StructuredKeyInfo>, String> {
-    // M-11 (HOR-4 范式): 设置类命令的全部文件/子进程 I/O 走阻塞池，不再内联占用 async worker。
+    // M-11 (HOR-4 pattern): settings-class commands run their whole file/subprocess I/O
+    // on the blocking pool instead of pinning an async worker inline.
     tokio::task::spawn_blocking(move || {
         crate::plugins::harness::toolconf::structured_keys(&tool_id)
     })
@@ -607,7 +713,8 @@ pub async fn harness_tool_structured_set(
     key: String,
     value: serde_json::Value,
 ) -> Result<(), String> {
-    // M-11 (HOR-4 范式): 设置类命令的全部文件/子进程 I/O 走阻塞池，不再内联占用 async worker。
+    // M-11 (HOR-4 pattern): settings-class commands run their whole file/subprocess I/O
+    // on the blocking pool instead of pinning an async worker inline.
     tokio::task::spawn_blocking(move || {
         crate::plugins::harness::toolconf::structured_set(&tool_id, &key, value)
     })
@@ -620,7 +727,8 @@ pub async fn harness_tool_md_entries(
     tool_id: String,
     kind: String,
 ) -> Result<Vec<MarkdownEntryInfo>, String> {
-    // M-11 (HOR-4 范式): 设置类命令的全部文件/子进程 I/O 走阻塞池，不再内联占用 async worker。
+    // M-11 (HOR-4 pattern): settings-class commands run their whole file/subprocess I/O
+    // on the blocking pool instead of pinning an async worker inline.
     tokio::task::spawn_blocking(move || {
         crate::plugins::harness::toolconf::markdown_entries(&tool_id, &kind)
     })
@@ -635,7 +743,8 @@ pub async fn harness_tool_md_read(
     kind: String,
     name: String,
 ) -> Result<String, String> {
-    // M-11 (HOR-4 范式): 设置类命令的全部文件/子进程 I/O 走阻塞池，不再内联占用 async worker。
+    // M-11 (HOR-4 pattern): settings-class commands run their whole file/subprocess I/O
+    // on the blocking pool instead of pinning an async worker inline.
     tokio::task::spawn_blocking(move || {
         crate::plugins::harness::toolconf::markdown_read(&tool_id, &kind, &name)
     })
@@ -652,7 +761,8 @@ pub async fn harness_tool_md_write(
     name: String,
     content: String,
 ) -> Result<(), String> {
-    // M-11 (HOR-4 范式): 设置类命令的全部文件/子进程 I/O 走阻塞池，不再内联占用 async worker。
+    // M-11 (HOR-4 pattern): settings-class commands run their whole file/subprocess I/O
+    // on the blocking pool instead of pinning an async worker inline.
     tokio::task::spawn_blocking(move || {
         crate::plugins::harness::toolconf::markdown_write(&tool_id, &kind, &name, &content)
     })
@@ -667,7 +777,8 @@ pub async fn harness_tool_md_delete(
     kind: String,
     name: String,
 ) -> Result<(), String> {
-    // M-11 (HOR-4 范式): 设置类命令的全部文件/子进程 I/O 走阻塞池，不再内联占用 async worker。
+    // M-11 (HOR-4 pattern): settings-class commands run their whole file/subprocess I/O
+    // on the blocking pool instead of pinning an async worker inline.
     tokio::task::spawn_blocking(move || {
         crate::plugins::harness::toolconf::markdown_delete(&tool_id, &kind, &name)
     })
@@ -679,7 +790,8 @@ pub async fn harness_tool_md_delete(
 /// config.toml [mcp_servers], goose extensions).
 #[tauri::command]
 pub async fn harness_tool_mcp_list(tool_id: String) -> Result<Vec<McpEntryInfo>, String> {
-    // M-11 (HOR-4 范式): 设置类命令的全部文件/子进程 I/O 走阻塞池，不再内联占用 async worker。
+    // M-11 (HOR-4 pattern): settings-class commands run their whole file/subprocess I/O
+    // on the blocking pool instead of pinning an async worker inline.
     tokio::task::spawn_blocking(move || crate::plugins::harness::toolconf::mcp_list(&tool_id))
         .await
         .map_err(|e| e.to_string())?
@@ -692,7 +804,8 @@ pub async fn harness_tool_mcp_set(
     name: String,
     entry: McpEntryInfo,
 ) -> Result<(), String> {
-    // M-11 (HOR-4 范式): 设置类命令的全部文件/子进程 I/O 走阻塞池，不再内联占用 async worker。
+    // M-11 (HOR-4 pattern): settings-class commands run their whole file/subprocess I/O
+    // on the blocking pool instead of pinning an async worker inline.
     tokio::task::spawn_blocking(move || {
         crate::plugins::harness::toolconf::mcp_set(&tool_id, &name, &entry)
     })
@@ -703,7 +816,8 @@ pub async fn harness_tool_mcp_set(
 /// Delete one MCP server entry.
 #[tauri::command]
 pub async fn harness_tool_mcp_delete(tool_id: String, name: String) -> Result<(), String> {
-    // M-11 (HOR-4 范式): 设置类命令的全部文件/子进程 I/O 走阻塞池，不再内联占用 async worker。
+    // M-11 (HOR-4 pattern): settings-class commands run their whole file/subprocess I/O
+    // on the blocking pool instead of pinning an async worker inline.
     tokio::task::spawn_blocking(move || {
         crate::plugins::harness::toolconf::mcp_delete(&tool_id, &name)
     })

@@ -515,6 +515,12 @@ pub(crate) async fn ask_user_questions(
     let response = tokio::select! {
         _ = token.cancelled() => {
             pending.remove(&request_id);
+            // Same linkage as MCP-17: tell the frontend the request is gone, or the
+            // bubble lingers at the pendingQuestions head and hides later questions.
+            let _ = app.emit(
+                ev::AGENT_QUESTION_EXPIRED,
+                json!({ "request_id": request_id }),
+            );
             return Err("cancelled".into());
         }
         res = tokio::time::timeout(timeout, rx) => match res {
@@ -528,6 +534,11 @@ pub(crate) async fn ask_user_questions(
             }
             Err(_) => {
                 pending.remove(&request_id);
+                // Safety-valve timeout: the bubble must disappear (MCP-17 linkage).
+                let _ = app.emit(
+                    ev::AGENT_QUESTION_EXPIRED,
+                    json!({ "request_id": request_id }),
+                );
                 return Err(ierr!(
                     "等待用户回答超时，请基于现有信息自行决定并继续。超时的问题（未作答）:{}",
                     "Timed out waiting for the user's answer; decide on your own and continue. Questions asked (unanswered):{}",

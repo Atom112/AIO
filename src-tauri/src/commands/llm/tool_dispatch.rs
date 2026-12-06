@@ -111,7 +111,7 @@ impl ToolFailureBreaker {
     /// Records one execution outcome. Returns `Some(n)` — the current consecutive
     /// ENV-failure count — when it enters the warning band (`warn_from <= n <
     /// threshold`), so the caller can append an early-warning line to the result
-    /// text (harness round 3, P1-1 suggestion: "失败的预警").
+    /// text (harness round 3, P1-1 suggestion: a failure early-warning).
     pub(crate) fn record(&mut self, tool: &str, outcome: ToolOutcome) -> Option<u32> {
         if self.disabled.contains(tool) {
             return None; // terminal for the turn
@@ -259,7 +259,7 @@ pub(crate) struct MainToolSet {
 }
 
 /// Assemble the main-loop tool set by agent mode:
-/// - 只读 (Off): read-only set (fs reads/search + git reads + LSP) + think + project_map + web
+/// - Off (read-only): read-only set (fs reads/search + git reads + LSP) + think + project_map + web
 /// - Plan: research tools only (think + project_map + web)
 /// - Normal/Auto: orchestration tools (delegate_task(s) + think + web + project_map)
 ///   x the FULL builtin tool set (all file/git/LSP tools + execute_command — the main
@@ -326,7 +326,7 @@ pub(crate) fn build_main_tool_set(
 
         (plan_tools, plan_map)
     } else if *agent_mode == AgentMode::Off && project_id.is_some() {
-        // 只读 (Off with a project): read-only agent — the parallel-safe builtin set
+        // Off with a project (read-only agent): the parallel-safe builtin set
         // (fs reads/search + git reads + LSP) is held directly, plus think /
         // project_map / web. Mutations are denied by permission rules (Off arm);
         // no delegation — subagents can write, which would bypass read-only.
@@ -479,6 +479,17 @@ pub(crate) fn build_main_tool_set(
             crate::core::ids::BUILTIN_SERVER_ID.into(),
         );
         orch_tools.push(shell_spec);
+
+        // Computer control (computer_snapshot / computer_action): main agent
+        // only — subagents do not hold desktop capabilities (concurrent
+        // subagents driving the same desktop has no safe semantics).
+        for spec in crate::utils::computer::get_tool_specs() {
+            orch_map.insert(
+                spec.function.name.clone(),
+                crate::core::ids::BUILTIN_SERVER_ID.into(),
+            );
+            orch_tools.push(spec);
+        }
 
         (orch_tools, orch_map)
     } else if web_search_enabled {

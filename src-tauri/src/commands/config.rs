@@ -4,6 +4,7 @@
 use crate::commands::attachment::{
     cleanup_attachment_ids, load_message_attachments_batch, sync_message_attachments,
 };
+use crate::commands::cloud;
 use crate::core::models::*;
 use crate::core::secure_store;
 use crate::core::state::DbState;
@@ -38,6 +39,8 @@ pub async fn load_app_config(app: AppHandle) -> Result<AppConfig, String> {
 pub struct PatchAppConfig {
     max_tool_rounds: Option<i32>,
     max_concurrent_subagents: Option<i32>,
+    /// Close-button behavior: "exit" (quit) or "tray" (hide to tray)
+    close_behavior: Option<String>,
 }
 
 /// Atomically merge a partial app-config update: load → merge `Some` fields → save,
@@ -68,6 +71,15 @@ pub async fn patch_app_config(app: AppHandle, patch: PatchAppConfig) -> Result<A
             } else {
                 v
             });
+        }
+        // Close behavior is a two-value enum; anything but "tray" normalizes to
+        // "exit" so a hand-crafted patch can never invent a third mode.
+        if let Some(v) = patch.close_behavior {
+            cfg.close_behavior = if v == "tray" {
+                "tray".to_string()
+            } else {
+                crate::core::models::default_close_behavior()
+            };
         }
         crate::core::config::save_app_config(&app, &cfg)?;
         Ok(cfg)
@@ -139,7 +151,7 @@ pub async fn load_assistants(state: tauri::State<'_, DbState>) -> Result<Vec<Ass
 
         // 2. Load topics for each assistant
         let mut t_stmt = conn
-            .prepare("SELECT id, name, summary, renamed, branched_from_message_id, parent_topic_id, context_trim_count FROM topics WHERE assistant_id = ?")
+            .prepare("SELECT id, name, summary, renamed, branched_from_message_id, parent_topic_id, context_trim_count, visibility, owner_user_id FROM topics WHERE assistant_id = ?")
             .map_err(|e| e.to_string())?;
         let topic_iter = t_stmt
             .query_map([&asst.id], |row| {
@@ -152,6 +164,10 @@ pub async fn load_assistants(state: tauri::State<'_, DbState>) -> Result<Vec<Ass
                     branched_from_message_id: row.get(4)?,
                     parent_topic_id: row.get(5)?,
                     context_trim_count: row.get::<_, Option<i64>>(6)?.unwrap_or(0),
+                    visibility: row
+                        .get::<_, Option<String>>(7)?
+                        .unwrap_or_else(|| "private".to_string()),
+                    owner_user_id: row.get(8)?,
                     history: vec![],
                 })
             })
@@ -285,6 +301,10 @@ fn persist_assistant_inner(
     )
     .map_err(|e| e.to_string())?;
 
+    // Cloud sync: queue the assistant row first; topics and messages follow in the same
+    // transaction so a push batch can never reference a parent that is not queued yet.
+    cloud::outbox::enqueue_assistant(conn, &assistant.id);
+
     // 2. Delete topics that were removed on the frontend (otherwise they would reappear on reload)
     let current_topic_ids: Vec<String> = assistant.topics.iter().map(|t| t.id.clone()).collect();
     let mut stmt = conn
@@ -296,13 +316,17 @@ fn persist_assistant_inner(
         .collect::<Result<Vec<String>, _>>()
         .map_err(|e| e.to_string())?;
 
+    let existing_topic_ids = db_topic_ids.clone();
     for db_id in db_topic_ids {
         if !current_topic_ids.contains(&db_id) {
             let attachment_ids = attachment_ids_for_topic(conn, &db_id)?;
+            let cloud_base = cloud::outbox::local_version(conn, "topics", &db_id);
             // Delete checkpoints together with the topic (that table has no foreign key, so this must be explicit)
             crate::commands::llm::checkpoints::delete_topic_checkpoints(conn, &db_id);
             conn.execute("DELETE FROM topics WHERE id = ?", params![db_id])
                 .map_err(|e| e.to_string())?;
+            // One tombstone is enough: the server cascades a thread delete to its messages.
+            cloud::outbox::enqueue_tombstone(conn, "thread", &db_id, cloud_base, 3);
             cleanup_attachment_ids(conn, &attachment_ids)?;
         }
     }
@@ -310,6 +334,7 @@ fn persist_assistant_inner(
     // 3. Incrementally sync each topic
     for topic in &assistant.topics {
         upsert_topic_row(conn, &assistant.id, topic)?;
+        cloud::outbox::enqueue_topic(conn, &topic.id);
 
         // 4. Incremental message sync
         // Messages sync by ID via the ON CONFLICT clause (insert new, update existing) instead of DELETE ALL + reinsert
@@ -330,14 +355,29 @@ fn persist_assistant_inner(
         for db_message_id in db_message_ids {
             if !current_message_ids.contains(&db_message_id) {
                 let attachment_ids = attachment_ids_for_message(conn, &db_message_id)?;
+                let cloud_base: Option<i64> = conn
+                    .query_row(
+                        "SELECT cloud_version FROM messages WHERE id = ?1",
+                        [&db_message_id],
+                        |row| row.get(0),
+                    )
+                    .ok();
                 conn.execute("DELETE FROM messages WHERE id = ?1", [&db_message_id])
                     .map_err(|e| e.to_string())?;
+                cloud::outbox::enqueue_tombstone(conn, "message", &db_message_id, cloud_base, 3);
                 cleanup_attachment_ids(conn, &attachment_ids)?;
             }
         }
 
         for msg in &topic.history {
             upsert_message_row(conn, &topic.id, msg)?;
+        }
+
+        // A brand-new topic (branch, import, first message) pushes all its messages now.
+        // Existing topics only push the rows the incremental paths send, so a full save
+        // does not re-upload an entire history.
+        if !existing_topic_ids.contains(&topic.id) {
+            cloud::outbox::enqueue_messages_of(conn, &topic.id);
         }
     }
 
@@ -427,9 +467,10 @@ fn upsert_message_row(
     Ok(())
 }
 
-/// 读取单个 assistant 的 agent_mode（MCP-13：`run_agent_turn` 的服务端模式裁决——
-/// IPC 参数可伪造，权限模式必须以数据库里的持久化记录为准；找不到记录返回 None，
-/// 调用方回退到最保守的 Off）。
+/// Loads a single assistant's agent_mode (MCP-13: `run_agent_turn` adjudicates
+/// the mode server-side — IPC parameters are forgeable, so the permission mode
+/// must come from the persisted database record; None when no record exists, and
+/// the caller falls back to the most conservative Off).
 pub(crate) fn load_assistant_agent_mode(
     conn: &rusqlite::Connection,
     assistant_id: &str,
@@ -522,6 +563,13 @@ pub async fn upsert_topic_messages(
             for msg in &messages {
                 upsert_message_row(&conn, &topic.id, msg)?;
             }
+            // Incremental hot path: queue exactly what the caller sent (topic core + rows).
+            cloud::outbox::enqueue_topic(&conn, &topic.id);
+            for msg in &messages {
+                if let Some(id) = msg.id.as_deref() {
+                    cloud::outbox::enqueue_message(&conn, id);
+                }
+            }
             Ok(())
         })();
         if result.is_ok() {
@@ -547,9 +595,12 @@ pub async fn upsert_topic_messages(
 pub async fn delete_assistant(state: tauri::State<'_, DbState>, id: String) -> Result<(), String> {
     let conn = state.0.lock();
     let attachment_ids = attachment_ids_for_assistant(&conn, &id)?;
+    let cloud_base = cloud::outbox::local_version(&conn, "assistants", &id);
     // ON DELETE CASCADE automatically removes the associated topics and messages
     conn.execute("DELETE FROM assistants WHERE id = ?", params![id])
         .map_err(|e| e.to_string())?;
+    // The server cascades the delete to this assistant's threads and messages.
+    cloud::outbox::enqueue_tombstone(&conn, "assistant", &id, cloud_base, 0);
     cleanup_attachment_ids(&conn, &attachment_ids)?;
     Ok(())
 }
@@ -659,7 +710,7 @@ pub async fn load_activated_models(app: AppHandle) -> Result<Vec<ActivatedModel>
 }
 
 /// HOR-4: fs read + per-model keyring reads and legacy migration writes (blocking-pool body).
-fn load_activated_models_inner(app: AppHandle) -> Result<Vec<ActivatedModel>, String> {
+pub(crate) fn load_activated_models_inner(app: AppHandle) -> Result<Vec<ActivatedModel>, String> {
     let path = crate::core::paths::app_config_dir()?.join("activated_models.json");
 
     if !path.exists() {
@@ -1227,6 +1278,8 @@ pub async fn branch_topic(
         id: new_topic_id.clone(),
         name: branch_name,
         history: history.clone(),
+        visibility: "private".to_string(),
+        owner_user_id: None,
         summary: None,
         renamed: false,
         branched_from_message_id: Some(source_message_id.clone()),
@@ -1235,9 +1288,14 @@ pub async fn branch_topic(
         // compaction boundary does not carry over — its summary stays with the source)
         context_trim_count: 0,
     };
-
     // 4. Insert the new topic
-    conn.execute(
+    // One transaction around the new-topic insert, the per-message copy loop, and
+    // the outbox enqueue: the per-message autocommit loop held the global DB mutex
+    // through one fsync per message, and a crash mid-branch left a half-populated topic.
+    conn.execute_batch("BEGIN IMMEDIATE")
+        .map_err(|e| e.to_string())?;
+    let tx_result = (|| -> Result<(), String> {
+        conn.execute(
         "INSERT INTO topics (id, assistant_id, name, summary, renamed, branched_from_message_id, parent_topic_id, context_trim_count)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         params![
@@ -1253,13 +1311,13 @@ pub async fn branch_topic(
     )
     .map_err(|e| ierr!("创建分支话题失败: {}", "Failed to create branch topic: {}", e))?;
 
-    // 5. Insert the copied messages
-    for msg in &history {
-        let msg_id = uuid::Uuid::new_v4().to_string();
-        let files_json = serde_json::to_string(&msg.display_files).ok();
-        let content_json = serde_json::to_string(&msg.content).unwrap_or_default();
-        let tool_calls_json = serde_json::to_string(&msg.tool_calls).ok();
-        conn.execute(
+        // 5. Insert the copied messages
+        for msg in &history {
+            let msg_id = uuid::Uuid::new_v4().to_string();
+            let files_json = serde_json::to_string(&msg.display_files).ok();
+            let content_json = serde_json::to_string(&msg.content).unwrap_or_default();
+            let tool_calls_json = serde_json::to_string(&msg.tool_calls).ok();
+            conn.execute(
             "INSERT INTO messages (id, topic_id, role, content, model_id, display_files, display_text, reasoning,
              tool_call_id, name, tool_calls_json, input_tokens, output_tokens,
              agent_steps_json, interim_content, agent_start_time, parent_message_id, branch_index, cached_input_tokens, context_tokens, ttft_ms)
@@ -1289,7 +1347,96 @@ pub async fn branch_topic(
             ],
         )
         .map_err(|e| ierr!("插入分支消息失败: {}", "Failed to insert branch messages: {}", e))?;
+        }
+
+        // A branch is a new thread plus its copied messages: both are new server rows.
+        cloud::outbox::enqueue_topic(&conn, &new_topic_id);
+        cloud::outbox::enqueue_messages_of(&conn, &new_topic_id);
+        Ok(())
+    })();
+    if tx_result.is_ok() {
+        conn.execute_batch("COMMIT").map_err(|e| e.to_string())?;
+    } else {
+        let _ = conn.execute_batch("ROLLBACK");
     }
+    tx_result?;
 
     Ok(new_topic)
+}
+
+/// Cap on command names returned by the settings autocomplete.
+const SYSTEM_COMMAND_LIMIT: usize = 3000;
+
+/// List executable names available on PATH for the trusted-command autocomplete.
+///
+/// One bounded PATH scan on the blocking pool (deduped, case-insensitively sorted);
+/// the frontend caches the result for the session, so this runs at most once.
+#[tauri::command]
+pub async fn list_system_commands() -> Result<Vec<String>, String> {
+    tokio::task::spawn_blocking(scan_path_commands)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Walk PATH once and collect executable base names (bounded).
+fn scan_path_commands() -> Vec<String> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let mut names = std::collections::BTreeSet::new();
+    for dir in std::env::split_paths(&path) {
+        if names.len() >= SYSTEM_COMMAND_LIMIT {
+            break;
+        }
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            if names.len() >= SYSTEM_COMMAND_LIMIT {
+                break;
+            }
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            if !file_type.is_file() {
+                continue;
+            }
+            if let Some(name) = command_name(&entry.path()) {
+                names.insert(name);
+            }
+        }
+    }
+    let mut out: Vec<String> = names.into_iter().collect();
+    out.sort_by(|a, b| a.to_lowercase().cmp(&b.to_lowercase()).then(a.cmp(b)));
+    out
+}
+
+/// Executable name for a PATH entry (extension-filtered on Windows).
+#[cfg(windows)]
+fn command_name(path: &std::path::Path) -> Option<String> {
+    let ext = path.extension()?.to_string_lossy().to_ascii_lowercase();
+    let pathext = std::env::var("PATHEXT").unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".into());
+    let allowed = pathext.split(';').any(|candidate| {
+        candidate
+            .trim()
+            .trim_start_matches('.')
+            .eq_ignore_ascii_case(&ext)
+    });
+    if !allowed {
+        return None;
+    }
+    path.file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .filter(|name| !name.is_empty())
+}
+
+/// Executable name for a PATH entry (Unix executable bit).
+#[cfg(not(windows))]
+fn command_name(path: &std::path::Path) -> Option<String> {
+    use std::os::unix::fs::PermissionsExt;
+    let meta = std::fs::metadata(path).ok()?;
+    if meta.permissions().mode() & 0o111 == 0 {
+        return None;
+    }
+    path.file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .filter(|name| !name.is_empty())
 }

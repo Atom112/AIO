@@ -14,7 +14,7 @@ use tauri::{AppHandle, Emitter, Window};
 ///
 /// - `…/chat/completions` -> strip that suffix and append `/images/generations` (keeps path prefixes such as `/v1`)
 /// - otherwise -> append `/images/generations`
-fn images_generations_url(api_url: &str) -> String {
+pub(crate) fn images_generations_url(api_url: &str) -> String {
     let trimmed = api_url.trim_end_matches('/');
     if let Some(base) = trimmed.strip_suffix("/chat/completions") {
         format!("{}/images/generations", base)

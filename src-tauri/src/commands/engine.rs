@@ -161,7 +161,7 @@ pub async fn stop_local_server(
             };
             for mut child in children {
                 tracing::debug!("[engine] 正在停止引擎...");
-                // ENG-06: kill 后 wait，避免 Unix 每次启停泄漏僵尸进程
+                // ENG-06: wait after kill, or Unix leaks a zombie on every start/stop cycle
                 let _ = tokio::task::spawn_blocking(move || {
                     let _ = child.kill();
                     let _ = child.wait();
@@ -175,7 +175,8 @@ pub async fn stop_local_server(
 
 /// Checks whether the local server is running
 /// @param engine_type optional engine type. When omitted, returns whether any engine is running.
-/// (审查修复 M-9) async 属性：内部 try_wait 逐个收割子进程状态，不占主线程。
+/// (review fix M-9) async: reaps child-process states one by one via try_wait,
+/// off the main thread.
 #[tauri::command(async)]
 pub fn is_local_server_running(
     state: State<'_, LocalEngineState>,
@@ -229,12 +230,14 @@ pub async fn scan_installed_engines(
     app: AppHandle,
     engine_mgr: State<'_, EngineManager>,
 ) -> Result<Vec<EngineScanResult>, String> {
-    // (审查修复 H-2) detect_installation 是阻塞子进程探测链（llama-server
-    // --version / sc query ollama / 逐候选 python -c "import vllm"——import vllm
-    // 会加载 torch，单次数秒，且 vllm 探测还会把同一 import 跑两遍）。此前整个
-    // 同步扫描直接跑在 async runtime 的 worker 线程上（#[tauri::command(async)]
-    // 的语义），启动扫描可占用一个 worker 数秒至数十秒，挤压并发 agent 回合与
-    // 流式任务。整链移入 blocking pool（项目已有同款范式：skill.rs 的 npx 探测）。
+    // (review fix H-2) detect_installation is a blocking subprocess probe chain
+    // (llama-server --version / sc query ollama / per-candidate
+    // python -c "import vllm" — importing vllm loads torch, takes seconds per
+    // run, and the vllm probe used to run that import twice). The whole sync
+    // scan previously ran inline on an async-runtime worker thread
+    // (#[tauri::command(async)] semantics), pinning a worker for seconds and
+    // starving concurrent agent rounds and streaming tasks. The entire chain
+    // now runs on the blocking pool (same pattern as the npx probe in skill.rs).
     let plugins = engine_mgr.all_plugins();
     let results = tauri::async_runtime::spawn_blocking(move || {
         let mut results = Vec::with_capacity(plugins.len());
@@ -347,7 +350,7 @@ async fn stop_engine_internal(state: &LocalEngineState, engine_type: &str) {
     };
     if let Some(mut child) = child {
         tracing::debug!("[engine] 正在停止引擎 {}...", engine_type);
-        // ENG-06: kill 后 wait，避免 Unix 每次启停泄漏僵尸进程
+        // ENG-06: wait after kill, or Unix leaks a zombie on every start/stop cycle
         let _ = tokio::task::spawn_blocking(move || {
             let _ = child.kill();
             let _ = child.wait();

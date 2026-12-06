@@ -1,6 +1,6 @@
 //! Agent skill/artifact read tool specs and execution (read_skill / read_artifact).
 
-// 阶段4 第1项（消 glob）：显式 use 取代原父模块 glob。
+// Stage-4 item 1 (glob removal): explicit use replaces the former parent-module glob.
 use crate::core::models::{SkillConfig, ToolFunctionSpec, ToolResult, ToolSpec};
 use crate::utils::file_tools;
 use crate::utils::truncate::truncate_chars_head_tail;
@@ -55,7 +55,7 @@ pub(crate) fn execute_skill_read(skills: &[SkillConfig], name: &str) -> Result<T
 }
 
 /// ToolSpec of the read_artifact tool: reads history archives stored locally during compression (snapcompact-style).
-/// When summary generation fails or early details are needed, the model calls this tool with the id from a [历史归档 #id] placeholder.
+/// When summary generation fails or early details are needed, the model calls this tool with the id from a [history archive #id] placeholder.
 pub(crate) fn artifact_read_tool_spec() -> ToolSpec {
     ToolSpec {
         kind: "function".into(),
@@ -71,6 +71,19 @@ pub(crate) fn artifact_read_tool_spec() -> ToolSpec {
             }),
         },
     }
+}
+
+/// Resolves `{archives_dir}/{id}.txt` for a model-supplied id.
+///
+/// The id crosses the model boundary, so it goes through [`safe_join`]: traversal
+/// segments, absolute paths, drive prefixes and reserved characters are refused
+/// before anything touches the filesystem. The extension is appended after
+/// validation so it can never smuggle extra segments.
+fn archive_path(
+    archives_dir: &std::path::Path,
+    artifact_id: &str,
+) -> Result<std::path::PathBuf, String> {
+    Ok(crate::core::path_safety::safe_join(archives_dir, artifact_id)?.with_extension("txt"))
 }
 
 /// Execute read_artifact: read {app_data}/archives/{id}.txt and return it truncated.
@@ -95,7 +108,9 @@ pub(crate) fn execute_artifact_read(
             )
         })?
         .join("archives");
-    let path = dir.join(format!("{}.txt", artifact_id));
+    // The id is model-controlled: never join it unvalidated (the write side only
+    // ever generates UUIDs; this gate keeps that true even if it ever changes).
+    let path = archive_path(&dir, artifact_id)?;
     if !path.exists() {
         return Err(ierr!(
             "未找到历史归档 #{}（档案已清理或目录不存在）",
@@ -109,4 +124,26 @@ pub(crate) fn execute_artifact_read(
         artifact_id,
         truncate_chars_head_tail(&content, 30_000)
     )))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The artifact id is model-controlled: anything that could escape the archives
+    /// directory is refused before the filesystem is touched.
+    #[test]
+    fn artifact_ids_cannot_escape_the_archives_dir() {
+        let dir = std::path::Path::new("/data/archives");
+        for id in ["../../x", "/etc/x", "C:\\x", "C:/x", ".."] {
+            assert!(archive_path(dir, id).is_err(), "must refuse {id}");
+        }
+        // A write-side id (UUID hex) resolves inside the directory.
+        let path = archive_path(dir, "0123456789abcdef0123456789abcdef").unwrap();
+        assert!(path.starts_with(dir));
+        assert_eq!(
+            path.file_name().and_then(|n| n.to_str()),
+            Some("0123456789abcdef0123456789abcdef.txt")
+        );
+    }
 }

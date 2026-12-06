@@ -72,6 +72,9 @@ pub const AGENT_TASKS_CHANGED: &str = "agent-tasks-changed";
 
 /// Agent asks the user to answer clarification questions (recommended options + custom input)
 pub const AGENT_QUESTION_REQUESTED: &str = "agent-question-requested";
+/// Agent question expired (backend wait timed out / token cancelled; the bubble
+/// must disappear instead of lingering at the queue head)
+pub const AGENT_QUESTION_EXPIRED: &str = "agent-question-expired";
 
 /// Streaming delta for BTW side-question answers (frontend overlay)
 pub const BTW_CHUNK: &str = "btw-chunk";
@@ -95,6 +98,16 @@ pub const HARNESS_APPROVAL_EXPIRED: &str = "harness-approval-expired";
 
 /// Models catalog updated (fresh fetch persisted to AppData)
 pub const MODELS_CATALOG_UPDATED: &str = "models-catalog-updated";
+
+/// Cloud sync change notification from the SSE feed: payload `{ workspaceId, cursor }`.
+/// Carries no entity data — listeners pull through `cloud_sync_pull`.
+pub const CLOUD_SYNC_EVENT: &str = "cloud-sync-event";
+/// One cloud-run event (AG-UI naming): payload `{ runId, seq, type, payload }`.
+pub const CLOUD_RUN_EVENT: &str = "cloud-run-event";
+/// One collaboration room frame: payload `{ roomId, seq, type, payload }`. `type` is the
+/// frame kind (`prompt.submitted`, `turn.status`, …); the desktop transport also emits the
+/// synthetic `stream.closed` / `heartbeat.failed` kinds for local state, never a guest-visible frame.
+pub const COLLAB_EVENT: &str = "collab-event";
 
 #[cfg(test)]
 mod tests {
@@ -134,7 +147,7 @@ mod tests {
             TOOL_APPROVAL_REQUESTED,
             TOOL_APPROVAL_EXPIRED,
             AGENT_TASKS_CHANGED,
-            AGENT_QUESTION_REQUESTED,
+            AGENT_QUESTION_EXPIRED,
             BTW_CHUNK,
             LSP_DIAGNOSTICS_UPDATED,
             LSP_SERVER_STDERR,
@@ -144,6 +157,9 @@ mod tests {
             HARNESS_STATE,
             HARNESS_APPROVAL_REQUESTED,
             HARNESS_APPROVAL_EXPIRED,
+            CLOUD_SYNC_EVENT,
+            CLOUD_RUN_EVENT,
+            COLLAB_EVENT,
         ] {
             assert!(
                 name.chars()

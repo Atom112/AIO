@@ -51,9 +51,9 @@ describe('sanitizeLoadedAssistants（冷启动崩溃遗留清理）', () => {
     const steps = out.agentSteps!;
     expect(steps[0].status).toBe('error');
     expect(steps[0].toolCall).toMatchObject({ state: 'error', error: TOOL_INTERRUPTED });
-    // 非工具类 running 步骤收为 complete，与 done 处理器语义一致
+    // Non-tool running steps close as complete, matching the done-handler semantics
     expect(steps[1].status).toBe('complete');
-    // 冷启动路径不设 duration（崩溃回合的真实耗时不可知）
+    // The cold-start path sets no duration (the crashed turn's real duration is unknowable)
     expect(steps[0].duration).toBeUndefined();
   });
 

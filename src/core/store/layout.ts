@@ -1,9 +1,10 @@
-// Chat layout persistence (P3 前端打磨：localStorage 裸调收编).
+// Chat layout persistence — the single entry point for all localStorage access.
 //
-// 此前组件层（ChatPage / chatCommands / TopicSidebar）直接读写 localStorage——
-// 持久化键与格式散落三处，任何键改名都要逐一追。现在本模块是布局持久化的
-// 唯一入口（core/store 域拥有持久化；组件只消费域 API），与 ui-prefs 的
-// 主题/推理档位/联网搜索同一层。
+// Components (ChatPage / chatCommands / topic list) previously read and wrote
+// localStorage directly, scattering persistence keys and formats across three
+// places so any key rename had to be chased down individually. The core/store
+// domain now owns persistence; components only consume this domain API, on the
+// same level as ui-prefs' theme / reasoning / web-search settings.
 
 type PanelSide = 'left' | 'right';
 
@@ -17,7 +18,7 @@ const COLLAPSED_KEY: Record<PanelSide, string> = {
 };
 const FOLD_KEY = 'topic-fold-state';
 
-/** localStorage 可能被策略禁用/抛配额错——读降级 null、写吞错（与 ui-prefs 同策略）。 */
+/** localStorage may be disabled by policy or throw quota errors — degrade reads to null, swallow write errors (same policy as ui-prefs). */
 const safeGet = (key: string): string | null => {
   try {
     return localStorage.getItem(key);

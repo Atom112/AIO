@@ -1,13 +1,25 @@
-//! 项目级 MCP 配置信任门（P0-1 / MCP-1 的纵深防御层）。
+//! Trust gate for project-level MCP configs (defense-in-depth layer for
+//! P0-1 / MCP-1).
 //!
-//! 威胁模型：克隆的仓库可自带 `.aio/mcp-servers.json`（`autoStart: true` +
-//! 任意 stdio command / http url）。信任标记必须保存在**仓库之外**（应用
-//! 数据目录），否则恶意仓库可自声明信任。
+//! Threat model: a cloned repository may ship its own
+//! `.aio/mcp-servers.json` (`autoStart: true` plus arbitrary stdio command /
+//! http url). Trust marks must live **outside the repository** (in the app
+//! data directory), otherwise a malicious repo could self-declare trust.
 //!
-//! 键为 (规范化项目路径, server_id)，值为配置指纹——`transport` 的规范化
-//! JSON 之 SHA-256。仓库内容一旦变更（换 command / args / env / url /
-//! headers），指纹不匹配即自动失效，需重新确认。`BTreeMap` 的有序性保证
-//! env/headers 键顺序变化不产生不同指纹。
+//! The key is (normalized project path, server_id); the value is a config
+//! fingerprint — the SHA-256 of the transport's canonical JSON. Any change
+//! to the repo content (different command / args / env / url / headers)
+//! invalidates the match automatically and requires re-confirmation. The
+//! `BTreeMap` ordering guarantees that reordering env/headers keys produces
+//! no different fingerprint.
+//!
+//! Since 2026-12 the same store also carries whole-file confirmations for
+//! `.aio/permissions.json` (the `permissions` key space: normalized project
+//! path → rule-content fingerprint). Repository-supplied Allow rules take
+//! part in permission decisions only after a one-time host confirmation;
+//! Deny (and Ask) rules are always immediately effective — a repository can
+//! only tighten, never loosen. Both key spaces share one file but separate
+//! maps, without interference.
 
 use crate::core::fs_util;
 use crate::core::models::McpServerConfig;
@@ -23,13 +35,19 @@ const TRUST_FILE: &str = "mcp-trust.json";
 struct TrustFile {
     #[serde(default)]
     version: u32,
-    /// 规范化项目路径 → (server_id → 配置指纹)
+    /// normalized project path → (server_id → config fingerprint)
     #[serde(default)]
     entries: BTreeMap<String, BTreeMap<String, String>>,
+    /// normalized project path → `.aio/permissions.json` rule fingerprint
+    /// (whole-file one-time confirmation; any rule change mismatches the
+    /// fingerprint and returns the file to pending)
+    #[serde(default)]
+    permissions: BTreeMap<String, String>,
 }
 
-/// 计算项目级服务器配置的指纹：只覆盖决定“执行什么 / 连哪里”的字段
-/// （transport 全量）；id / autoStart / enabledTools 等展示与装配字段不参与。
+/// Fingerprint of a project-level server config: covers only the fields that
+/// decide "what runs / where it connects" (the whole transport); display and
+/// assembly fields like id / autoStart / enabledTools stay out.
 pub fn config_fingerprint(cfg: &McpServerConfig) -> String {
     let canonical = serde_json::to_string(&cfg.transport).unwrap_or_default();
     let mut hasher = Sha256::new();
@@ -38,35 +56,39 @@ pub fn config_fingerprint(cfg: &McpServerConfig) -> String {
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// 项目路径规范化（信任键的组成部分）：物理路径优先，失败回退原样。
+/// Project path normalization (part of the trust key): physical path
+/// preferred, fall back to the input verbatim on failure.
 fn normalize_project_key(project_path: &str) -> String {
     std::fs::canonicalize(project_path)
         .map(|p| p.to_string_lossy().into_owned())
         .unwrap_or_else(|_| project_path.to_string())
 }
 
-/// 信任存储（`$APPDATA/mcp-trust.json`，原子写）。
+/// Trust store (`$APPDATA/mcp-trust.json`, atomic writes).
 pub struct McpTrustStore {
     path: PathBuf,
 }
 
-/// 进程级互斥：串行化信任文件的读-改-写（与 secure_store 的 FALLBACK_MUTEX 同款
-/// 范式）。无锁时两个并发 `set_trusted` 的后写覆盖先写 → 信任记录静默丢失
-/// （失败回退为"未信任"，fail-safe 但用户操作白做）。
+/// Process-wide mutex serializing read-modify-write cycles on the trust file
+/// (same pattern as secure_store's FALLBACK_MUTEX). Without it, two
+/// concurrent `set_trusted` calls race last-write-wins → trust records
+/// silently lost (the failure falls back to "untrusted" — fail-safe, but
+/// the user's action is wasted).
 fn trust_write_mutex() -> &'static std::sync::Mutex<()> {
     static M: std::sync::OnceLock<std::sync::Mutex<()>> = std::sync::OnceLock::new();
     M.get_or_init(|| std::sync::Mutex::new(()))
 }
 
 impl McpTrustStore {
-    /// 打开（或延迟创建）应用数据目录下的信任存储。
+    /// Opens (or lazily creates) the trust store in the app data directory.
     pub fn open(app_data: &Path) -> Self {
         Self {
             path: app_data.join(TRUST_FILE),
         }
     }
 
-    /// 损坏 / 缺失时视为空存储（fail-open 到“全部未信任”，不 panic）。
+    /// Corrupt / missing files count as an empty store (fail-open to "all
+    /// untrusted", never panic).
     fn load(&self) -> TrustFile {
         std::fs::read_to_string(&self.path)
             .ok()
@@ -79,7 +101,8 @@ impl McpTrustStore {
         fs_util::atomic_write(&self.path, &bytes).map_err(|e| e.to_string())
     }
 
-    /// 该项目级服务器是否已确认信任（指纹必须完全一致；配置变更自动失效）。
+    /// Whether this project-level server's trust is confirmed (the
+    /// fingerprint must match exactly; config changes invalidate it).
     pub fn is_trusted(&self, project_path: &str, server_id: &str, fingerprint: &str) -> bool {
         let key = normalize_project_key(project_path);
         self.load()
@@ -89,7 +112,8 @@ impl McpTrustStore {
             .is_some_and(|fp| fp == fingerprint)
     }
 
-    /// 记录信任（原子写；读-改-写全程持进程锁，防并发丢更新）。
+    /// Records trust (atomic write; the process lock is held through the
+    /// read-modify-write to prevent concurrent lost updates).
     pub fn set_trusted(
         &self,
         project_path: &str,
@@ -109,8 +133,10 @@ impl McpTrustStore {
         self.save(&file)
     }
 
-    /// 移除某项目下某 server 的信任条目（server 被删除时调用；不存在的条目为 no-op；
-    /// 读-改-写全程持进程锁，防并发丢更新）。
+    /// Removes one server's trust entry under a project (called when the
+    /// server is deleted; missing entries are a no-op; the process lock is
+    /// held through the read-modify-write to prevent concurrent lost
+    /// updates).
     pub fn remove_trust(&self, project_path: &str, server_id: &str) -> Result<(), String> {
         let _guard = trust_write_mutex()
             .lock()
@@ -126,6 +152,38 @@ impl McpTrustStore {
         if servers.is_empty() {
             file.entries.remove(&key);
         }
+        self.save(&file)
+    }
+
+    /// Whether the project's `.aio/permissions.json` has been confirmed by
+    /// the host (the fingerprint must match exactly; rule changes
+    /// invalidate it). Same store as server trust, different key space.
+    pub fn is_permissions_trusted(&self, project_path: &str, fingerprint: &str) -> bool {
+        let key = normalize_project_key(project_path);
+        self.load()
+            .permissions
+            .get(&key)
+            .is_some_and(|fp| fp == fingerprint)
+    }
+
+    /// Records the confirmation fingerprint of the project's
+    /// `.aio/permissions.json` (atomic write; the process lock is held
+    /// through the read-modify-write to prevent concurrent lost updates).
+    /// The repository file never takes this path — only the host
+    /// confirmation command and host-authorized rewrites (an approval's
+    /// "always allow") do.
+    pub fn set_permissions_trusted(
+        &self,
+        project_path: &str,
+        fingerprint: &str,
+    ) -> Result<(), String> {
+        let _guard = trust_write_mutex()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let key = normalize_project_key(project_path);
+        let mut file = self.load();
+        file.version = 1;
+        file.permissions.insert(key, fingerprint.to_string());
         self.save(&file)
     }
 }
@@ -168,7 +226,7 @@ mod tests {
         let a = stdio_server("node");
         let b = stdio_server("node");
         assert_eq!(config_fingerprint(&a), config_fingerprint(&b));
-        // autoStart 等非执行字段不参与指纹
+        // Non-execution fields like autoStart stay out of the fingerprint
         let mut c = stdio_server("node");
         c.auto_start = true;
         assert_eq!(config_fingerprint(&a), config_fingerprint(&c));
@@ -190,9 +248,10 @@ mod tests {
             .set_trusted("/proj", "srv", &fp)
             .expect("写入信任失败");
         assert!(store.is_trusted("/proj", "srv", &fp));
-        // 同 id 不同指纹（仓库改了 command）→ 未信任
+        // Same id with a different fingerprint (repo changed the command)
+        // → untrusted
         assert!(!store.is_trusted("/proj", "srv", "deadbeef"));
-        // 不同项目互不影响
+        // Different projects do not affect each other
         assert!(!store.is_trusted("/other", "srv", &fp));
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -202,7 +261,7 @@ mod tests {
         let (store, dir) = temp_store("corrupt");
         std::fs::write(dir.join(TRUST_FILE), "not json at all").expect("准备坏文件失败");
         assert!(!store.is_trusted("/proj", "srv", "any"));
-        // set_trusted 会整体重写，坏文件可自愈
+        // set_trusted rewrites the whole file, so a corrupt file self-heals
         store
             .set_trusted("/proj", "srv", "fp")
             .expect("覆盖坏文件失败");
@@ -218,16 +277,53 @@ mod tests {
         store
             .set_trusted("/other", "a", "fa")
             .expect("写入 other 失败");
-        // 删除存在的条目 → 同项目其他条目与其他项目不受影响
+        // Removing an existing entry → other entries of the same project and
+        // other projects are unaffected
         store.remove_trust("/proj", "a").expect("删除失败");
         assert!(!store.is_trusted("/proj", "a", "fa"));
         assert!(store.is_trusted("/proj", "b", "fb"));
         assert!(store.is_trusted("/other", "a", "fa"));
-        // 不存在的条目 / 不存在的项目 → no-op 不报错
+        // Missing entries / unknown projects → no-op, no error
         store.remove_trust("/proj", "a").expect("重复删除应 no-op");
         store
             .remove_trust("/never-existed", "x")
             .expect("未知项目应 no-op");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn permissions_trust_round_trip_and_content_change_revokes() {
+        let (store, dir) = temp_store("perm-roundtrip");
+        assert!(!store.is_permissions_trusted("/proj", "fp1"));
+        store
+            .set_permissions_trusted("/proj", "fp1")
+            .expect("写入 permissions 信任失败");
+        assert!(store.is_permissions_trusted("/proj", "fp1"));
+        // Rule content change (new fingerprint) → auto-revoked; different
+        // projects do not affect each other
+        assert!(!store.is_permissions_trusted("/proj", "fp2"));
+        assert!(!store.is_permissions_trusted("/other", "fp1"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn permissions_trust_is_independent_of_server_entries() {
+        let (store, dir) = temp_store("perm-independence");
+        store
+            .set_trusted("/proj", "srv", "srv-fp")
+            .expect("写入 server 信任失败");
+        store
+            .set_permissions_trusted("/proj", "perm-fp")
+            .expect("写入 permissions 信任失败");
+        assert!(store.is_trusted("/proj", "srv", "srv-fp"));
+        assert!(store.is_permissions_trusted("/proj", "perm-fp"));
+        // Removing a server trust entry does not affect the permissions
+        // confirmation (different key spaces)
+        store
+            .remove_trust("/proj", "srv")
+            .expect("删除 server 信任失败");
+        assert!(!store.is_trusted("/proj", "srv", "srv-fp"));
+        assert!(store.is_permissions_trusted("/proj", "perm-fp"));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -14,8 +14,10 @@
 
 use crate::core::events as ev;
 use crate::ierr;
-// 阶段4: 控制表/注销守卫/流复制尾段——与嵌入模型下载器共享（services::download，
-// 本文件此前自持一份同构副本，且 ENG-5 身份匹配注销曾只存在于这一侧）
+// Control table / unregister guard / stream-copy tail are shared with the
+// embedding model downloader (services::download; this file previously kept
+// an isomorphic copy, and ENG-5 identity-matched unregistration existed only
+// on this side)
 use crate::services::download::{
     signal_download, stream_to_checkpoint, DownloadControl, DownloadInterrupt, UnregisterGuard,
 };
@@ -76,7 +78,7 @@ pub struct InstalledLocalModel {
     pub size_bytes: u64,
 }
 
-// 阶段4: DownloadControl / download_controls / UnregisterGuard / signal_download
+// DownloadControl / download_controls / UnregisterGuard / signal_download
 // moved to services::download (shared with the embedding downloader).
 
 /// ENG-11: repo-wide concurrent download cap — unbounded parallel model downloads
@@ -110,8 +112,15 @@ pub fn local_models_dir(app: &AppHandle) -> PathBuf {
 
 /// Builds a download client (streaming downloads: no total timeout, 30s connect timeout,
 /// optional proxy).
+///
+/// ENG-20: a User-Agent is mandatory — reqwest sends none by default, and the
+/// WAF in front of ModelScope's streaming CDN (`cdn-lfs-cn-1.modelscope.cn`)
+/// answers UA-less requests with 403 (its JSON API doesn't check, so the
+/// market could search and list files while every download died). Before
+/// the fix all ModelScope downloads were `HTTP 403 Forbidden` while browser
+/// downloads worked fine — the difference was the UA.
 fn download_client(proxy_url: Option<&str>) -> Result<reqwest::Client, String> {
-    let mut builder = reqwest::Client::builder().connect_timeout(Duration::from_secs(30));
+    let mut builder = crate::core::http::client_builder().connect_timeout(Duration::from_secs(30));
     if let Some(p) = proxy_url.filter(|s| !s.trim().is_empty()) {
         let proxy = reqwest::Proxy::all(p.trim())
             .map_err(|e| ierr!("代理 URL 非法: {}", "Invalid proxy URL: {}", e))?;
@@ -167,7 +176,8 @@ fn source_candidates(
                     out.push(SourceCandidate {
                         name,
                         url: format!("{base}/{repo}/resolve/{branch}/{encoded}"),
-                        // ENG-02: Token 仅附于 huggingface.co 官方域；镜像候选匿名访问
+                        // ENG-02: the token is attached only to the official
+                        // huggingface.co domain; mirror candidates stay anonymous
                         token: hf_token.clone().filter(|_| name == "huggingface"),
                     });
                 }
@@ -175,6 +185,18 @@ fn source_candidates(
         }
     }
     out
+}
+
+/// Records one candidate source's failure for the final error message.
+///
+/// ENG-20: keeps every source's reason (one line each) instead of only the last one, so a
+/// failure report names the refusing source. Consecutive identical messages collapse —
+/// the master/main branch probes of the same source normally fail identically.
+fn push_failure(failures: &mut Vec<String>, msg: String) {
+    if failures.last() == Some(&msg) {
+        return;
+    }
+    failures.push(msg);
 }
 
 /// Available space (bytes) on the filesystem containing `dir` (None = unknown).
@@ -251,8 +273,10 @@ async fn local_model_download_inner(
     let mut request = request;
     request.id = id.clone();
 
-    // P0-2：前端传入的 id / file.name 一律经 safe_join 校验——拒绝绝对路径（含
-    // Windows 盘符 / UNC）、`..` 回溯与保留字符，防止任意目录写入与递归删除
+    // P0-2: the frontend-supplied id / file.name always goes through safe_join —
+    // rejecting absolute paths (including Windows drive letters / UNC), `..`
+    // traversal, and reserved characters, to prevent arbitrary directory writes
+    // and recursive deletes
     let dir = crate::core::path_safety::safe_join(&local_models_dir(&app), &id)?;
     let dests: Vec<PathBuf> = request
         .files
@@ -340,8 +364,9 @@ async fn local_model_download_inner(
 
     for (file, dest) in request.files.iter().zip(dests.iter()) {
         if dest.exists() {
-            // ENG-04: 盲信跳过使半截文件永久视为完成——已知大小时核对长度，
-            // 并校验 GGUF 魔数；不符则删除重下
+            // ENG-04: blindly trusting the skip made half-finished files count
+            // as complete forever — when the size is known, verify the length
+            // and the GGUF magic; on mismatch delete and re-download
             let size_ok = file.size == 0
                 || std::fs::metadata(dest)
                     .map(|m| m.len() == file.size)
@@ -372,7 +397,12 @@ async fn local_model_download_inner(
 
         // Source fallback: try every candidate; connect errors / 404 / 5xx move to the next.
         let mut response: Option<(String, reqwest::Response)> = None;
-        let mut last_err = String::new();
+        // ENG-20: keep the failure reason of **every** candidate source.
+        // Previously only the last one survived, so a reported "download
+        // failed (all sources tried): HTTP 403 Forbidden" named neither the
+        // refusing source nor distinguished it from "source missing" (the real
+        // root cause was the UA-less 403 from the ModelScope CDN).
+        let mut failures: Vec<String> = Vec::new();
         for cand in source_candidates(&request, &file.name, hf_token.clone()) {
             let mut attempt_from = resume_from;
             let mut tries = 0;
@@ -381,9 +411,12 @@ async fn local_model_download_inner(
                 let mut req = client.get(&cand.url);
                 if attempt_from > 0 {
                     req = req.header(reqwest::header::RANGE, format!("bytes={attempt_from}-"));
-                    // ENG-04: 续传附 If-Range（上次响应的 ETag）——跨源/远端版本变更时
-                    // 服务器改回 200，上面"server ignored Range"分支会清零重下，
-                    // 不再把不同版本的字节拼接成静默损坏的文件
+                    // ENG-04: attach If-Range (the previous response's ETag)
+                    // when resuming — if the remote version changed across
+                    // sources or over time, the server answers 200 instead and
+                    // the "server ignored Range" branch above restarts clean,
+                    // never splicing bytes of different versions into a
+                    // silently corrupted file
                     if let Ok(etag) = std::fs::read_to_string(etag_path(&tmp)) {
                         let etag = etag.trim().to_string();
                         if !etag.is_empty() {
@@ -406,27 +439,50 @@ async fn local_model_download_inner(
                             continue; // retry this source from scratch
                         }
                         if status == reqwest::StatusCode::UNAUTHORIZED {
-                            last_err = ierr!(
-                                "{} 需要授权：受限仓库需先在网页上同意协议并在设置中填入 HuggingFace Token",
-                                "{} requires authorization: accept the license on the website and configure a HuggingFace token for gated repos",
-                                cand.name
+                            push_failure(
+                                &mut failures,
+                                ierr!(
+                                    "{} 需要授权：受限仓库需先在网页上同意协议并在设置中填入 HuggingFace Token",
+                                    "{} requires authorization: accept the license on the website and configure a HuggingFace token for gated repos",
+                                    cand.name
+                                ),
                             );
                             break;
                         }
                         if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
-                            last_err = ierr!(
-                                "{} 触发限流，请稍后重试或更换下载源",
-                                "{} rate-limited the request, retry later or switch the source",
-                                cand.name
+                            push_failure(
+                                &mut failures,
+                                ierr!(
+                                    "{} 触发限流，请稍后重试或更换下载源",
+                                    "{} rate-limited the request, retry later or switch the source",
+                                    cand.name
+                                ),
                             );
                             break;
                         }
-                        if !status.is_success() {
-                            last_err = format!("HTTP {status}");
+                        if status == reqwest::StatusCode::FORBIDDEN {
+                            // ENG-20: on the download path a 403 is almost
+                            // always "the CDN/WAF refused the request" rather
+                            // than a permission problem (gated repos answer
+                            // 401). Give an actionable hint instead of a bare
+                            // HTTP 403.
+                            push_failure(
+                                &mut failures,
+                                ierr!(
+                                    "{} 拒绝访问（HTTP 403，通常是 CDN/WAF 拦截或仓库受限）",
+                                    "{} denied access (HTTP 403, usually a CDN/WAF block or a restricted repo)",
+                                    cand.name
+                                ),
+                            );
                             break; // next candidate
                         }
-                        // ENG-04: 206 的 Content-Range 起点必须与续传起点一致——
-                        // 起点不符仍按 206 追加会拼接出错位的损坏文件
+                        if !status.is_success() {
+                            push_failure(&mut failures, format!("{}: HTTP {status}", cand.name));
+                            break; // next candidate
+                        }
+                        // ENG-04: the 206 Content-Range start must match the
+                        // resume offset — appending on a mismatched start splices
+                        // a misaligned, corrupted file
                         if status == reqwest::StatusCode::PARTIAL_CONTENT && attempt_from > 0 {
                             let range_ok = resp
                                 .headers()
@@ -446,7 +502,8 @@ async fn local_model_download_inner(
                         if status != reqwest::StatusCode::PARTIAL_CONTENT {
                             resume_from = 0; // server ignored Range -> full restart
                         }
-                        // ENG-04: 记录本次响应的 ETag 供下次续传 If-Range 使用
+                        // ENG-04: record this response's ETag for the next
+                        // If-Range resume
                         if let Some(etag) = resp
                             .headers()
                             .get(reqwest::header::ETAG)
@@ -458,7 +515,7 @@ async fn local_model_download_inner(
                         break;
                     }
                     Err(e) => {
-                        last_err = e.to_string();
+                        push_failure(&mut failures, format!("{}: {}", cand.name, e));
                         break; // next candidate
                     }
                 }
@@ -468,11 +525,22 @@ async fn local_model_download_inner(
             }
         }
         let (source, resp) = response.ok_or_else(|| {
+            // No candidate sources ≠ all failed: when the request carries
+            // neither msRepo nor hfRepo the failure list is empty, and the old
+            // code threw "all sources tried: " (a strange message with nothing
+            // after the colon)
+            if failures.is_empty() {
+                return ierr!(
+                    "下载 {} 失败：没有可用的下载源（该模型缺少仓库信息，或所选来源不可用）",
+                    "Failed to download {}: no usable source (this model has no repo info for the selected source)",
+                    file.name
+                );
+            }
             ierr!(
                 "下载 {} 失败（已尝试所有来源）: {}",
                 "Failed to download {} (all sources tried): {}",
                 file.name,
-                last_err
+                failures.join("; ")
             )
         })?;
 
@@ -498,13 +566,13 @@ async fn local_model_download_inner(
                 }
             }
         }
-        // 阶段4: streamed copy tail — shared implementation (services::download).
+        // Streamed copy tail — shared implementation (services::download).
         // The GGUF downloader keeps only its domain specifics: the ENG-11 space
         // pre-check above, the `.etag` sidecar cleanup (passed to the engine so it
         // is removed on cancel and after the atomic rename) and the ENG-04 GGUF
         // magic verify below.
         match stream_to_checkpoint(
-            // 阶段5: the engine takes an emit closure (testable without a Tauri app);
+            // The engine takes an emit closure (testable without a Tauri app);
             // the command layer wraps its window here.
             |event, payload| {
                 let _ = window.emit(event, payload);
@@ -536,7 +604,8 @@ async fn local_model_download_inner(
                 });
             }
             None => {
-                // ENG-04: GGUF 魔数校验（跨源续传/截断的最后一道兜底防线）
+                // ENG-04: GGUF magic verification (the last line of defense
+                // against cross-source resume splices / truncation)
                 if let Err(e) = verify_gguf_magic(dest) {
                     let _ = std::fs::remove_file(dest);
                     return Err(e);
@@ -574,7 +643,7 @@ pub async fn local_model_cancel_download(app: AppHandle, id: String) -> Result<b
     // ENG-14: same trimmed-id lookup as the download task's registration
     let active = signal_download(id.trim(), |c| c.cancel.store(true, Ordering::Relaxed));
     if !active {
-        // P0-2：id 经 safe_join 校验后再定位目录
+        // P0-2: locate the directory only after safe_join validates the id
         let dir = crate::core::path_safety::safe_join(&local_models_dir(&app), id.trim())?;
         tokio::task::spawn_blocking(move || {
             if dir.is_dir() {
@@ -621,8 +690,10 @@ fn read_model_marker(dir: &Path) -> Option<ModelMarker> {
 /// blocking pool.
 #[tauri::command]
 pub async fn local_model_delete(app: AppHandle, id: String) -> Result<(), String> {
-    // P0-2：id 经 safe_join 校验——`Path::join` 对绝对路径参数会整体替换基路径，
-    // `..` 组件在 syscall 时逃逸；这里杜绝「任意目录递归删除」原语
+    // P0-2: the id goes through safe_join — `Path::join` wholly replaces the
+    // base path when given an absolute path, and `..` components escape at
+    // syscall time; this eliminates the "arbitrary recursive directory
+    // delete" primitive
     let path = crate::core::path_safety::safe_join(&local_models_dir(&app), id.trim())?;
     tokio::task::spawn_blocking(move || {
         if path.is_dir() {
@@ -878,13 +949,15 @@ fn remove_part_files(dir: &Path) {
     }
 }
 
-/// ENG-04: 续传检查点旁的 ETag sidecar 路径（`<tmp>.etag`）。
+/// ENG-04: path of the ETag sidecar next to the resume checkpoint
+/// (`<tmp>.etag`).
 fn etag_path(tmp: &Path) -> PathBuf {
     PathBuf::from(format!("{}.etag", tmp.display()))
 }
 
-/// ENG-04: 校验文件头 4 字节为 "GGUF"——下载完成/已存在跳过前的完整性兜底
-/// （跨源续传拼接或截断的文件在此被拦下，成本近零）。
+/// ENG-04: verifies the file's first 4 bytes are "GGUF" — the integrity
+/// backstop before download-complete / existing-file skips (files spliced by
+/// cross-source resume or truncated are caught here at near-zero cost).
 fn verify_gguf_magic(path: &Path) -> Result<(), String> {
     use std::io::Read;
     let mut f = std::fs::File::open(path)
@@ -1038,7 +1111,8 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
 mod tests {
     use super::*;
 
-    /// ENG-04 回归：GGUF 魔数校验拦下非 GGUF 文件，正确文件放行。
+    /// ENG-04 regression: GGUF magic verification rejects non-GGUF files and
+    /// passes correct ones.
     #[test]
     fn gguf_magic_verification() {
         let dir = std::env::temp_dir().join(format!("aio-magic-{}", uuid::Uuid::new_v4()));
@@ -1049,7 +1123,7 @@ mod tests {
         let bad = dir.join("bad.gguf");
         std::fs::write(&bad, b"HTML error page payload").unwrap();
         assert!(verify_gguf_magic(&bad).is_err());
-        // ETag sidecar 路径与 .part 检查点成对
+        // The ETag sidecar path pairs with the .part checkpoint
         let tmp = dir.join("model.gguf.part");
         assert_eq!(etag_path(&tmp).file_name().unwrap(), "model.gguf.part.etag");
         let _ = std::fs::remove_dir_all(dir);
@@ -1069,7 +1143,7 @@ mod tests {
 
     /// ENG-5: the unregister-guard identity-match regression now lives in
     /// services::download::tests::control_unregister_is_identity_matched
-    /// (the guard itself moved to the shared engine in 阶段4).
+    /// (the guard itself moved to the shared engine).
 
     #[test]
     fn format_bytes_units() {
@@ -1129,5 +1203,77 @@ mod tests {
         let marker = read_model_marker(&tmp).unwrap();
         assert_eq!(marker.entry_file, "nested/entry-00001-of-00002.gguf");
         std::fs::remove_dir_all(&tmp).ok();
+    }
+
+    /// ENG-20 regression (field report: every ModelScope model download got
+    /// 403): the download client must actually send a User-Agent. reqwest
+    /// sends none by default and ModelScope's streaming CDN answers UA-less
+    /// requests with 403 — a minimal local HTTP server that captures request
+    /// headers reproduces/guards this invariant without any internet access.
+    #[test]
+    fn download_client_sends_user_agent() {
+        use std::io::{Read, Write};
+
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("绑定本地端口失败");
+        let addr = listener.local_addr().expect("读取本地端口失败");
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("接受连接失败");
+            let mut buf = [0u8; 4096];
+            let n = stream.read(&mut buf).expect("读取请求失败");
+            let head = String::from_utf8_lossy(&buf[..n]).to_string();
+            let _ = stream
+                .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
+            head
+        });
+
+        let client = download_client(None).expect("构建下载客户端失败");
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("构建运行时失败");
+        rt.block_on(async {
+            let resp = client
+                .get(format!("http://{addr}/model.gguf"))
+                .send()
+                .await
+                .expect("请求失败");
+            assert_eq!(resp.status(), 200);
+            let _ = resp.bytes().await;
+        });
+
+        let head = server.join().expect("服务器线程失败").to_lowercase();
+        let expected = format!(
+            "user-agent: {}",
+            crate::core::http::user_agent().to_lowercase()
+        );
+        assert!(
+            head.contains(&expected),
+            "下载请求缺少 {expected}（ModelScope CDN 会因此回 403）；实际请求头：{head}"
+        );
+    }
+
+    /// ENG-20: failure reasons are kept per source, consecutive duplicates
+    /// collapsed (the master/main branch probes of one source fail
+    /// identically).
+    #[test]
+    fn failure_list_keeps_each_source_once() {
+        let mut failures = Vec::new();
+        push_failure(&mut failures, "modelscope: HTTP 403 Forbidden".into());
+        push_failure(&mut failures, "modelscope: HTTP 403 Forbidden".into());
+        push_failure(&mut failures, "hf-mirror: HTTP 404 Not Found".into());
+        push_failure(&mut failures, "hf-mirror: HTTP 404 Not Found".into());
+        push_failure(&mut failures, "huggingface: connection refused".into());
+        assert_eq!(
+            failures,
+            vec![
+                "modelscope: HTTP 403 Forbidden",
+                "hf-mirror: HTTP 404 Not Found",
+                "huggingface: connection refused",
+            ]
+        );
+        // A source reappearing non-adjacently is kept, to make the retry
+        // branches' differences visible
+        push_failure(&mut failures, "modelscope: HTTP 403 Forbidden".into());
+        assert_eq!(failures.len(), 4);
     }
 }

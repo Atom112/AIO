@@ -55,10 +55,6 @@ const COMMAND_TRANSLATIONS: Record<string, CommandTranslation> = {
     label: 'command.toggleLeftSidebar.label',
     description: 'command.toggleLeftSidebar.description',
   },
-  'toggle-right-sidebar': {
-    label: 'command.toggleRightSidebar.label',
-    description: 'command.toggleRightSidebar.description',
-  },
   'go-to-settings': {
     label: 'command.goToSettings.label',
     description: 'command.goToSettings.description',
@@ -244,6 +240,23 @@ export function resolveSlashCommand(input: string): ResolvedSlashCommand | null 
   return result;
 }
 
+/**
+ * Locate a RECOGNIZED slash command at the start of the input (leading whitespace
+ * allowed, matching the send path's `trim().startsWith('/')` check). Returns the
+ * command token's character range so the input overlay can color only the command
+ * and leave its arguments in the normal text color.
+ */
+export function findLeadingSlashCommand(
+  input: string,
+): { start: number; end: number; token: string } | null {
+  const match = /^(\s*)(\/\S+)/.exec(input);
+  if (!match) return null;
+  const token = match[2];
+  if (!resolveSlashCommand(token)) return null;
+  const start = match[1].length;
+  return { start, end: start + token.length, token };
+}
+
 // ---- Shortcut binding management ----
 
 const STORAGE_KEY = 'aio-shortcut-bindings';
@@ -350,7 +363,7 @@ export function executeCommand(actionId: string): boolean {
 export const [commandPaletteOpen, setCommandPaletteOpen] = createSignal(false);
 
 /**
- * Shortcut-recording in progress (P3 前端打磨：录制与全局快捷键互斥).
+ * Shortcut-recording in progress; must be mutually exclusive with global shortcuts.
  * While recording in the settings page, GlobalKeyboardHandler must ignore ALL
  * keydowns — otherwise recording Ctrl+K would simultaneously open the command
  * palette, and Escape would both close it and be recorded as the binding.
@@ -440,18 +453,18 @@ export function isEditableTarget(target: EventTarget | null): boolean {
  * Only Escape (stop generation/close dialogs) and Enter (send message) may fire while typing
  */
 export function isInputPassthrough(keys: string): boolean {
-  return keys === 'Escape' || keys === 'Enter';
+  return keys === 'Escape' || keys === 'Enter' || keys === 'Ctrl+Enter' || keys === 'Meta+Enter';
 }
 
 // ---- Module-level pre-registration: command metadata (with no-op handlers) ----
 // These calls make every command's metadata visible on any page (e.g. the settings page).
 // Components override the real handler via registerCommand in onMount
 // and reset it to no-op via unregisterCommand in onCleanup.
+// Labels/descriptions here are baked-in fallbacks only; display text comes from
+// COMMAND_TRANSLATIONS (command.* keys), so no i18n keys are held here.
 
 registerCommand({
   id: 'command-palette',
-  // P3（双翻译家族统一）：显示文案统一走 COMMAND_TRANSLATIONS（command.* 键）；
-  // 此处烘焙值仅为缺表兜底，不再持 i18n 键
   label: 'command-palette',
   description: '',
   category: 'navigation',
@@ -460,8 +473,6 @@ registerCommand({
 });
 registerCommand({
   id: 'toggle-left-sidebar',
-  // P3（双翻译家族统一）：显示文案统一走 COMMAND_TRANSLATIONS（command.* 键）；
-  // 此处烘焙值仅为缺表兜底，不再持 i18n 键
   label: 'toggle-left-sidebar',
   description: '',
   category: 'navigation',
@@ -469,19 +480,7 @@ registerCommand({
   handler: NOOP_HANDLER,
 });
 registerCommand({
-  id: 'toggle-right-sidebar',
-  // P3（双翻译家族统一）：显示文案统一走 COMMAND_TRANSLATIONS（command.* 键）；
-  // 此处烘焙值仅为缺表兜底，不再持 i18n 键
-  label: 'toggle-right-sidebar',
-  description: '',
-  category: 'navigation',
-  defaultKeys: 'Ctrl+Alt+B',
-  handler: NOOP_HANDLER,
-});
-registerCommand({
   id: 'go-to-settings',
-  // P3（双翻译家族统一）：显示文案统一走 COMMAND_TRANSLATIONS（command.* 键）；
-  // 此处烘焙值仅为缺表兜底，不再持 i18n 键
   label: 'go-to-settings',
   description: '',
   category: 'navigation',
@@ -490,8 +489,6 @@ registerCommand({
 });
 registerCommand({
   id: 'go-to-chat',
-  // P3（双翻译家族统一）：显示文案统一走 COMMAND_TRANSLATIONS（command.* 键）；
-  // 此处烘焙值仅为缺表兜底，不再持 i18n 键
   label: 'go-to-chat',
   description: '',
   category: 'navigation',
@@ -500,8 +497,6 @@ registerCommand({
 });
 registerCommand({
   id: 'new-topic',
-  // P3（双翻译家族统一）：显示文案统一走 COMMAND_TRANSLATIONS（command.* 键）；
-  // 此处烘焙值仅为缺表兜底，不再持 i18n 键
   label: 'new-topic',
   description: '',
   category: 'chat',
@@ -522,21 +517,17 @@ registerCommand({
 });
 registerCommand({
   id: 'new-assistant',
-  // P3（双翻译家族统一）：显示文案统一走 COMMAND_TRANSLATIONS（command.* 键）；
-  // 此处烘焙值仅为缺表兜底，不再持 i18n 键
   label: 'new-assistant',
   description: '',
   category: 'chat',
-  // FE-03: 此前与 new-project 同为 Ctrl+Shift+N——注册序使 new-assistant 默认
-  // 键永远无法触发（getActionByKeys 按插入序取首）；冲突检测只在用户录制时
-  // 触发，对出厂默认不设防
+  // FE-03: previously collided with new-project on Ctrl+Shift+N — registration order
+  // made new-assistant's default key unreachable (getActionByKeys returns the first
+  // match in insertion order), and conflict detection only runs on user recording.
   defaultKeys: 'Ctrl+Alt+N',
   handler: NOOP_HANDLER,
 });
 registerCommand({
   id: 'toggle-web-search',
-  // P3（双翻译家族统一）：显示文案统一走 COMMAND_TRANSLATIONS（command.* 键）；
-  // 此处烘焙值仅为缺表兜底，不再持 i18n 键
   label: 'toggle-web-search',
   description: '',
   category: 'chat',
@@ -545,8 +536,6 @@ registerCommand({
 });
 registerCommand({
   id: 'cycle-reasoning',
-  // P3（双翻译家族统一）：显示文案统一走 COMMAND_TRANSLATIONS（command.* 键）；
-  // 此处烘焙值仅为缺表兜底，不再持 i18n 键
   label: 'cycle-reasoning',
   description: '',
   category: 'chat',
@@ -555,8 +544,6 @@ registerCommand({
 });
 registerCommand({
   id: 'cycle-agent-mode',
-  // P3（双翻译家族统一）：显示文案统一走 COMMAND_TRANSLATIONS（command.* 键）；
-  // 此处烘焙值仅为缺表兜底，不再持 i18n 键
   label: 'cycle-agent-mode',
   description: '',
   category: 'chat',
@@ -565,8 +552,6 @@ registerCommand({
 });
 registerCommand({
   id: 'stop-generation',
-  // P3（双翻译家族统一）：显示文案统一走 COMMAND_TRANSLATIONS（command.* 键）；
-  // 此处烘焙值仅为缺表兜底，不再持 i18n 键
   label: 'stop-generation',
   description: '',
   category: 'chat',
@@ -575,8 +560,6 @@ registerCommand({
 });
 registerCommand({
   id: 'focus-input',
-  // P3（双翻译家族统一）：显示文案统一走 COMMAND_TRANSLATIONS（command.* 键）；
-  // 此处烘焙值仅为缺表兜底，不再持 i18n 键
   label: 'focus-input',
   description: '',
   category: 'chat',
@@ -585,8 +568,6 @@ registerCommand({
 });
 registerCommand({
   id: 'upload-file',
-  // P3（双翻译家族统一）：显示文案统一走 COMMAND_TRANSLATIONS（command.* 键）；
-  // 此处烘焙值仅为缺表兜底，不再持 i18n 键
   label: 'upload-file',
   description: '',
   category: 'chat',
@@ -595,8 +576,6 @@ registerCommand({
 });
 registerCommand({
   id: 'prev-assistant',
-  // P3（双翻译家族统一）：显示文案统一走 COMMAND_TRANSLATIONS（command.* 键）；
-  // 此处烘焙值仅为缺表兜底，不再持 i18n 键
   label: 'prev-assistant',
   description: '',
   category: 'sidebar',
@@ -605,8 +584,6 @@ registerCommand({
 });
 registerCommand({
   id: 'next-assistant',
-  // P3（双翻译家族统一）：显示文案统一走 COMMAND_TRANSLATIONS（command.* 键）；
-  // 此处烘焙值仅为缺表兜底，不再持 i18n 键
   label: 'next-assistant',
   description: '',
   category: 'sidebar',
@@ -615,8 +592,6 @@ registerCommand({
 });
 registerCommand({
   id: 'prev-topic',
-  // P3（双翻译家族统一）：显示文案统一走 COMMAND_TRANSLATIONS（command.* 键）；
-  // 此处烘焙值仅为缺表兜底，不再持 i18n 键
   label: 'prev-topic',
   description: '',
   category: 'sidebar',
@@ -625,8 +600,6 @@ registerCommand({
 });
 registerCommand({
   id: 'next-topic',
-  // P3（双翻译家族统一）：显示文案统一走 COMMAND_TRANSLATIONS（command.* 键）；
-  // 此处烘焙值仅为缺表兜底，不再持 i18n 键
   label: 'next-topic',
   description: '',
   category: 'sidebar',
@@ -638,7 +611,6 @@ registerCommand({
 
 registerCommand({
   id: 'slash-clear',
-  // P3（双翻译家族统一）：斜杠命令名是 locale 无关的字面量，非翻译
   label: '/clear',
   description: 'slash-clear',
   category: 'chat',
@@ -651,7 +623,6 @@ registerCommand({
 
 registerCommand({
   id: 'slash-compact',
-  // P3（双翻译家族统一）：斜杠命令名是 locale 无关的字面量，非翻译
   label: '/compact',
   description: 'slash-compact',
   category: 'chat',
@@ -664,7 +635,6 @@ registerCommand({
 
 registerCommand({
   id: 'slash-review',
-  // P3（双翻译家族统一）：斜杠命令名是 locale 无关的字面量，非翻译
   label: '/review',
   description: 'slash-review',
   category: 'chat',
@@ -677,7 +647,6 @@ registerCommand({
 
 registerCommand({
   id: 'slash-explain',
-  // P3（双翻译家族统一）：斜杠命令名是 locale 无关的字面量，非翻译
   label: '/explain',
   description: 'slash-explain',
   category: 'chat',
@@ -690,7 +659,6 @@ registerCommand({
 
 registerCommand({
   id: 'slash-fix',
-  // P3（双翻译家族统一）：斜杠命令名是 locale 无关的字面量，非翻译
   label: '/fix',
   description: 'slash-fix',
   category: 'chat',
@@ -703,7 +671,6 @@ registerCommand({
 
 registerCommand({
   id: 'slash-optimize',
-  // P3（双翻译家族统一）：斜杠命令名是 locale 无关的字面量，非翻译
   label: '/optimize',
   description: 'slash-optimize',
   category: 'chat',
@@ -716,7 +683,6 @@ registerCommand({
 
 registerCommand({
   id: 'slash-translate',
-  // P3（双翻译家族统一）：斜杠命令名是 locale 无关的字面量，非翻译
   label: '/translate',
   description: 'slash-translate',
   category: 'chat',
@@ -729,7 +695,6 @@ registerCommand({
 
 registerCommand({
   id: 'slash-summarize',
-  // P3（双翻译家族统一）：斜杠命令名是 locale 无关的字面量，非翻译
   label: '/summarize',
   description: 'slash-summarize',
   category: 'chat',
@@ -742,7 +707,6 @@ registerCommand({
 
 registerCommand({
   id: 'slash-search',
-  // P3（双翻译家族统一）：斜杠命令名是 locale 无关的字面量，非翻译
   label: '/search',
   description: 'slash-search',
   category: 'chat',
@@ -755,7 +719,6 @@ registerCommand({
 
 registerCommand({
   id: 'slash-settings',
-  // P3（双翻译家族统一）：斜杠命令名是 locale 无关的字面量，非翻译
   label: '/settings',
   description: 'slash-settings',
   category: 'navigation',
@@ -768,7 +731,6 @@ registerCommand({
 
 registerCommand({
   id: 'slash-help',
-  // P3（双翻译家族统一）：斜杠命令名是 locale 无关的字面量，非翻译
   label: '/help',
   description: 'slash-help',
   category: 'chat',
@@ -781,7 +743,6 @@ registerCommand({
 
 registerCommand({
   id: 'slash-btw',
-  // P3（双翻译家族统一）：斜杠命令名是 locale 无关的字面量，非翻译
   label: '/btw',
   description: 'slash-btw',
   category: 'chat',

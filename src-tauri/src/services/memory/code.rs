@@ -211,10 +211,12 @@ pub async fn index_code(
         // ~20-30k independent fsyncs; one commit per file pays ~1x files.len().
         // Opened AFTER the async embed so no lock is held across an await.
         let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
-        // MEM-04: 先按旧 chunk_id 清理 vec_code——重建会生成全新 uuid，旧 id 的
-        // 幽灵向量若不清理将永远留在 vec_code 里，持续消耗向量召回的 top-k 候选
-        // 名额（检索腿退化为纯 FTS）。必须先于 code_chunks 的删除执行（子查询
-        // 依赖旧 chunks 行）；表按需建，删除前确认存在。
+        // MEM-04: purge vec_code by the OLD chunk_ids first — the rebuild
+        // generates fresh uuids, and any ghost vectors left behind would stay
+        // in vec_code forever, permanently eating vector-recall top-k slots
+        // (the retrieval leg degrades to pure FTS). Must run BEFORE the
+        // code_chunks delete (the subquery depends on the old chunk rows);
+        // the table is created on demand, so verify it exists before deleting.
         delete_chunks_for_file(&tx, f.to_string_lossy().as_ref())?;
         for (i, chunk) in chunks.iter().enumerate() {
             let id = uuid::Uuid::new_v4().to_string();
@@ -236,8 +238,10 @@ pub async fn index_code(
             )
             .map_err(|e| e.to_string())?;
             if let Some(v) = vec {
-                // (审查修复 L-3) 向量写失败不静默降级为纯关键词检索——与 facts
-                // 路径"NULL vector must be VISIBLE"原则一致，失败必须可见。
+                // (review fix L-3) A failed vector write does not silently
+                // degrade to keyword-only retrieval — same principle as the
+                // facts path's "NULL vector must be VISIBLE"; the failure must
+                // be visible.
                 if crate::services::memory::vec0::vec0_upsert_code(&tx, &id, &v).is_err() {
                     tracing::warn!(
                         "[code-index] chunk 向量写入失败 (vec0)，该块降级为仅关键词检索: {}",
@@ -348,20 +352,35 @@ fn search_code_db(
             }
         }
         if !used_vec0 {
+            // P3 (perf misc · code retrieval): brute-force fallback scores rows STREAMING — the
+            // same shape as the facts-store vector_search fallback (store/search.rs):
+            // the historic path materialized every decoded embedding first
+            // (Vec<(String, Vec<f32>)>: n id clones + n heap vectors, ~15MB at 10k
+            // chunks) before scoring. Decoding and scoring per row keeps each vector
+            // scoped; the sort below matches brute_force_topk exactly (stable
+            // descending over the same row order), so results are identical.
             if let Ok(mut stmt) =
                 conn.prepare("SELECT id, embedding FROM code_chunks WHERE embedding IS NOT NULL")
             {
                 if let Ok(rows) = stmt.query_map([], |r| {
                     Ok((r.get::<_, String>(0)?, r.get::<_, Vec<u8>>(1)?))
                 }) {
-                    let decoded: Vec<(String, Vec<f32>)> = rows
-                        .collect_rows("code")
-                        .into_iter()
-                        .map(|(id, b)| (id, crate::services::memory::vector::bytes_to_f32(&b)))
-                        .collect();
-                    let top =
-                        crate::services::memory::vector::brute_force_topk(&decoded, qv, k * 2);
-                    for (i, (id, _)) in top.iter().enumerate() {
+                    let mut scored: Vec<(String, f32)> = Vec::new();
+                    for r in rows {
+                        match r {
+                            Ok((id, bytes)) => {
+                                let v = crate::services::memory::vector::bytes_to_f32(&bytes);
+                                scored.push((id, crate::services::memory::vector::cosine(qv, &v)));
+                            }
+                            Err(e) => {
+                                tracing::warn!("[memory:code] 行读取失败（已跳过）: {e}")
+                            }
+                        }
+                    }
+                    scored
+                        .sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+                    scored.truncate(k * 2);
+                    for (i, (id, _)) in scored.iter().enumerate() {
                         vec_ranks.insert(id.clone(), i);
                     }
                 }
@@ -383,10 +402,11 @@ fn search_code_db(
             }
         }
     }
-    let mut rrf: HashMap<String, f32> = HashMap::new();
-    for (id, rank) in vec_ranks.iter().chain(fts_ranks.iter()) {
-        *rrf.entry(id.clone()).or_insert(0.0) += 1.0 / (60.0 + *rank as f32 + 1.0);
-    }
+    // RRF fusion (shared implementation — the same formula the facts store and tests use)
+    let vec_rank_list: Vec<(String, usize)> = vec_ranks.into_iter().collect();
+    let fts_rank_list: Vec<(String, usize)> = fts_ranks.into_iter().collect();
+    let rrf: Vec<(String, f32)> =
+        crate::services::memory::retrieve::fuse_rrf(&[&vec_rank_list, &fts_rank_list]);
     let mut out: Vec<CodeChunkHit> = Vec::new();
     for (id, score) in rrf {
         let row: Option<(String, i64, i64, String, Option<String>)> = conn
@@ -899,7 +919,7 @@ mod tests {
             rels.iter().any(|r| r == "docs/README.md"),
             "未被忽略的文件应保留: {rels:?}"
         );
-        // 纯函数：name-level 模式匹配任意层级组件
+        // Pure function: name-level patterns match components at any depth
         let pats = vec!["vendor".to_string(), "*.tmp".to_string()];
         assert!(gitignore_matches(&pats, "src/vendor"));
         assert!(gitignore_matches(&pats, "src/x/vendor/lib.rs"));
@@ -916,7 +936,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("live.rs"), "fn main() {}").unwrap();
         let conn = open_conn(&dir.to_string_lossy()).expect("连接成功");
-        // 残留：磁盘上已删除的 ghost.rs
+        // Residue: ghost.rs, already deleted from disk
         for path in ["ghost.rs", "live.rs"] {
             conn.execute(
                 "INSERT INTO code_chunks (id, file_path, start_line, end_line, content, symbol, embedding, embedding_model, embedding_dim, created_at) \

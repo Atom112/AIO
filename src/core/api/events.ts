@@ -64,6 +64,8 @@ export const EVENTS = {
 
   /** Agent asks the user clarification questions (options + custom input) */
   agentQuestionRequested: 'agent-question-requested',
+  /** Agent question expired (backend timed out / cancelled; the bubble removes itself) */
+  agentQuestionExpired: 'agent-question-expired',
 
   /** BTW side-question streaming delta */
   btwChunk: 'btw-chunk',
@@ -85,6 +87,13 @@ export const EVENTS = {
   harnessApprovalRequested: 'harness-approval-requested',
   /** Harness approval expired (bubble removes itself) */
   harnessApprovalExpired: 'harness-approval-expired',
+
+  /** Cloud sync change notification: `{ workspaceId, cursor }` (no entity data) */
+  cloudSyncEvent: 'cloud-sync-event',
+  /** One cloud-run event: `{ runId, seq, type, payload }` */
+  cloudRunEvent: 'cloud-run-event',
+  /** One collaboration room frame: `{ roomId, seq, type, payload }` */
+  collabEvent: 'collab-event',
 } as const;
 
 export type EventName = (typeof EVENTS)[keyof typeof EVENTS];

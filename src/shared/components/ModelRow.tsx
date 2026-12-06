@@ -20,10 +20,12 @@ const ModelRow: Component<{
   const m = () => props.meta;
   const caps = () => m().capabilities ?? {};
   return (
-    <div class="transition-all duration-200 hover:bg-pri-5 hover:border-pri relative bg-white/[0.025] border border-white/[0.05] rounded-[10px] transition-all duration-[250ms] hover:bg-pri-5 hover:border-pri hover:translate-x-0.5 hover:shadow-[0_4px_16px_rgba(0,0,0,0.25)] active:translate-x-0.5 active:scale-[0.995] flex items-center gap-3 px-3 py-2.5">
+    <div class="transition-all duration-200 hover:bg-pri-5 hover:border-pri relative bg-[rgba(var(--overlay-rgb),0.025)] border border-[rgba(var(--border-rgb),0.05)] rounded-[10px] transition-all duration-[250ms] hover:bg-pri-5 hover:border-pri hover:translate-x-0.5  active:translate-x-0.5 active:scale-[0.995] flex items-center gap-3 px-3 py-2.5">
       <div class="grow min-w-0">
-        <div class="text-sm text-white truncate font-medium">{m().displayName || m().id}</div>
-        <div class="flex items-center gap-1.5 text-[10px] text-[rgba(var(--text-base-rgb),0.55)] font-mono mt-1 flex-wrap">
+        <div class="text-sm text-[rgb(var(--text-base-rgb))] truncate font-medium">
+          {m().displayName || m().id}
+        </div>
+        <div class="flex items-center gap-1.5 text-[10px] text-[rgba(var(--text-base-rgb),0.65)] font-mono mt-1 flex-wrap">
           <Show when={m().releaseDate}>
             <span>{t('model.released', { date: formatReleaseDate(m().releaseDate) })}</span>
           </Show>
@@ -103,14 +105,14 @@ const ModelRow: Component<{
         </div>
         <Show when={props.showPricing !== false && m().pricing}>
           <div class="text-[10px] text-[rgba(var(--text-base-rgb),0.65)] mt-1.5 font-mono">
-            <span class="text-[rgba(var(--text-base-rgb),0.55)]">{t('model.price.input')}</span> $
+            <span class="text-[rgba(var(--text-base-rgb),0.65)]">{t('model.price.input')}</span> $
             {m().pricing!.input}/M
-            <span class="text-[rgba(var(--text-base-rgb),0.4)] mx-1.5">·</span>
-            <span class="text-[rgba(var(--text-base-rgb),0.55)]">{t('model.price.output')}</span> $
+            <span class="text-[rgba(var(--text-base-rgb),0.5)] mx-1.5">·</span>
+            <span class="text-[rgba(var(--text-base-rgb),0.65)]">{t('model.price.output')}</span> $
             {m().pricing!.output}/M
             <Show when={m().pricing!.cacheRead != null}>
-              <span class="text-[rgba(var(--text-base-rgb),0.4)] mx-1.5">·</span>
-              <span class="text-[rgba(var(--text-base-rgb),0.55)]">
+              <span class="text-[rgba(var(--text-base-rgb),0.5)] mx-1.5">·</span>
+              <span class="text-[rgba(var(--text-base-rgb),0.65)]">
                 {t('model.price.cacheRead')}
               </span>{' '}
               ${m().pricing!.cacheRead}/M
@@ -118,7 +120,7 @@ const ModelRow: Component<{
           </div>
         </Show>
       </div>
-      {/* 阶段4（设置样板收敛）: the glow switch is the shared component (was a hand-copied inline variant) */}
+      {/* The glow switch is the shared component (was a hand-copied inline variant; settings boilerplate convergence) */}
       <Switch
         variant="glow"
         checked={props.enabled}

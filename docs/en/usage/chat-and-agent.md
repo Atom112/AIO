@@ -152,7 +152,7 @@ The main Agent has two delegation methods:
 
 Batch delegation produces only one approval in non-auto modes. The current effective concurrency limit is 5; tasks exceeding this limit queue up. The backend type reserves `maxConcurrentSubagents`, but the settings page and disk configuration do not yet support persistent modification.
 
-In "Settings -> Subagent Model", you can:
+In "Settings -> Subagent Settings", you can:
 
 - Set cloud model overrides for built-in or custom roles;
 - Create, modify, and delete custom roles;

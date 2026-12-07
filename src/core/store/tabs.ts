@@ -44,6 +44,30 @@ const loadTabs = (): RecentTopicTab[] => {
 
 export const [recentTopicTabs, setRecentTopicTabs] = createSignal<RecentTopicTab[]>(loadTabs());
 
+/**
+ * Display order of the scrollable strip as stable tab keys (topics, subagent
+ * views, diffs — see ChatTabs' key helpers). Tab state stays in its own domain
+ * signals; this list only decides positions, so a diff or subagent tab can be
+ * dragged past a conversation tab. Closed-tab keys are pruned on reconcile; a
+ * key missing from here is appended in canonical order by the strip.
+ */
+const TAB_ORDER_STORAGE_KEY = 'aio-tab-strip-order';
+
+const loadTabOrder = (): string[] => {
+  try {
+    const raw = localStorage.getItem(TAB_ORDER_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((key): key is string => typeof key === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+};
+
+export const [tabStripOrder, setTabStripOrder] = createSignal<string[]>(loadTabOrder());
+
 /** The settings tab exists in the strip (it is not a route: it overlays the chat content). */
 export const [settingsTabOpen, setSettingsTabOpen] = createSignal(false);
 /** The settings tab is the visible view (a conversation tab can be selected without closing it). */
@@ -155,6 +179,16 @@ createEffect(() => {
   }
 });
 
+// Drag positions survive restarts for tabs that themselves survive (topics,
+// subagent views); keys of session-only tabs are pruned on the next reconcile.
+createEffect(() => {
+  try {
+    localStorage.setItem(TAB_ORDER_STORAGE_KEY, JSON.stringify(tabStripOrder()));
+  } catch {
+    /* restricted storage: keep working session-only */
+  }
+});
+
 /**
  * Record a conversation in the tab strip. Existing tabs keep their position —
  * clicking a tab must never reorder the strip (VSCode behavior). New tabs are
@@ -166,18 +200,6 @@ export const recordRecentTopic = (tab: RecentTopicTab): void => {
       return prev;
     }
     return [...prev, tab].slice(-MAX_RECENT_TABS);
-  });
-};
-
-/** Move a tab to a new position (drag & drop reorder). */
-export const moveRecentTopicTab = (from: number, to: number): void => {
-  setRecentTopicTabs((prev) => {
-    if (from === to || from < 0 || from >= prev.length) return prev;
-    const next = [...prev];
-    const [moved] = next.splice(from, 1);
-    const target = Math.max(0, Math.min(to, next.length));
-    next.splice(target, 0, moved);
-    return next;
   });
 };
 

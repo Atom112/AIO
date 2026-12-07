@@ -1460,11 +1460,21 @@ input[type='number']::-webkit-inner-spin-button {
   z-index: 1000;
   pointer-events: none;
   opacity: 0.85;
-  border: 1px solid var(--tabs-border);
+  /* Outline, not border: the ghost is cloned at the source tab's border-box
+     width, and a 1px border would steal 2px from the flex content and make the
+     label (e.g. "设置") wrap into a vertical column. */
+  outline: 1px solid var(--tabs-border);
+  outline-offset: -1px;
   border-radius: 8px;
   background: var(--tabs-solid);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
   will-change: transform;
+}
+
+/* The ghost keeps the source tab's exact width; never let its label re-flow
+   into a narrower column (Chinese settings labels have no truncation). */
+.chat-tab-drag-ghost > span {
+  white-space: nowrap;
 }
 
 /* The source tab only reveals its close button on hover; the floating copy

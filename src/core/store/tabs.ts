@@ -45,11 +45,11 @@ const loadTabs = (): RecentTopicTab[] => {
 export const [recentTopicTabs, setRecentTopicTabs] = createSignal<RecentTopicTab[]>(loadTabs());
 
 /**
- * Display order of the scrollable strip as stable tab keys (topics, subagent
- * views, diffs — see ChatTabs' key helpers). Tab state stays in its own domain
- * signals; this list only decides positions, so a diff or subagent tab can be
- * dragged past a conversation tab. Closed-tab keys are pruned on reconcile; a
- * key missing from here is appended in canonical order by the strip.
+ * Display order of the whole tab strip as stable tab keys (topics, subagent
+ * views, diffs, settings pages — see ChatTabs' key helpers). Tab state stays in
+ * its own domain signals; this list only decides positions, so any tab can be
+ * dragged past any other kind. Closed-tab keys are pruned on reconcile; a key
+ * missing from here is appended in canonical order by the strip.
  */
 const TAB_ORDER_STORAGE_KEY = 'aio-tab-strip-order';
 

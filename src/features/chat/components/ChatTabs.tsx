@@ -1,9 +1,8 @@
 /**
  * @file ChatTabs.tsx
- * @description VSCode-style tabs at the top-left of the chat main area: recently
- * opened topics, subagent views and file diffs share one scrollable strip and
- * reorder freely by drag & drop; the settings tabs stay pinned after the strip.
- * Clicking a tab never reorders the strip; the active tab
+ * @description VSCode-style tabs at the top-left of the chat main area: topics,
+ * subagent views, file diffs and settings pages share one scrollable strip and
+ * reorder freely by drag & drop. Clicking a tab never reorders the strip; the active tab
  * shares the page background and merges into the content through concave fillets
  * (index.css).
  */
@@ -85,24 +84,30 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // ---- Tab keys: one stable key per scrollable strip tab ----
+  // ---- Tab keys: one stable key per strip tab ----
   const topicKey = (tab: RecentTopicTab) => `topic:${tab.assistantId}/${tab.topicId}`;
+  const SETTINGS_KEY = 'settings';
+  const PROJECT_SETTINGS_KEY = 'project-settings';
+  const TOOL_SETTINGS_KEY = 'tool-settings';
 
-  /** Open scroller tabs in canonical order (topics, subagent views, diffs). */
+  /** Open tabs in canonical order (topics, subagent views, diffs, settings pages). */
   const openTabKeys = (): string[] => {
     const keys: string[] = [];
     for (const tab of recentTopicTabs()) keys.push(topicKey(tab));
     for (const tab of subagentViewTabs())
       keys.push(`subagent:${tab.assistantId}/${tab.topicId}/${tab.subagentId}`);
     for (const tab of diffTabs()) keys.push(`diff:${tab.id}`);
+    if (settingsTabOpen()) keys.push(SETTINGS_KEY);
+    if (projectSettingsTab()) keys.push(PROJECT_SETTINGS_KEY);
+    if (toolSettingsTab()) keys.push(TOOL_SETTINGS_KEY);
+    for (const tab of providerSettingsTabs()) keys.push(`provider:${tab.providerId}`);
     return keys;
   };
 
   /**
    * Display order: persisted keys that are still open, then any newly opened tab
-   * appended in canonical order. The order is kind-agnostic, so a diff or
-   * subagent tab can be dragged between conversation tabs. The pinned settings
-   * tabs live outside this scroller and keep their fixed trailing position.
+   * appended in canonical order. The order is kind-agnostic, so every tab kind —
+   * including settings pages — can be dragged anywhere in the strip.
    */
   const orderedKeys = createMemo(() => {
     const open = openTabKeys();
@@ -306,10 +311,6 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     });
   });
 
-  // Topics, subagents and diff tabs share the scroller and can all precede the
-  // settings tabs in the strip; the seam merge below must count every kind.
-  const hasConversationTabs = () =>
-    recentTopicTabs().length > 0 || subagentViewTabs().length > 0 || diffTabs().length > 0;
   const isTopicActive = (tab: RecentTopicTab) =>
     !settingsTabActive() &&
     !projectSettingsTabActive() &&
@@ -577,19 +578,102 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     title: string;
     label: string;
     icon?: JSX.Element;
-    /** Sizing classes shared by the scroller tabs (topics, subagent views, diffs). */
+    /** Sizing classes: conversation tabs are narrow, settings pages wider. */
     widthClass: string;
     truncate: boolean;
     activate: () => void;
     close: (e: MouseEvent) => void;
   }
 
+  const settingsGear = () => (
+    <Icon src="/icons/app-logo/settings-gear.svg" class="w-3.5 h-3.5 shrink-0" />
+  );
+
   /**
-   * Resolve one ordered key to everything its tab needs. Topics, subagent views
-   * and diff tabs feed the same wrapper, which is what lets drag & drop reorder
-   * across those kinds. Settings tabs stay pinned after the scroller.
+   * Resolve one ordered key to everything its tab needs. Every tab kind — topic,
+   * subagent view, diff and the settings pages — feeds the same wrapper, which
+   * is what lets drag & drop reorder across all of them.
    */
   const tabRenderInfo = (key: string): TabRenderInfo | null => {
+    if (key === SETTINGS_KEY) {
+      return {
+        active: isSettingsActive(),
+        title: t('nav.settings'),
+        label: t('nav.settings'),
+        icon: settingsGear(),
+        widthClass: 'pl-3.5',
+        truncate: false,
+        activate: () => {
+          setSettingsTabOpen(true);
+          setSettingsTabActive(true);
+          setProjectSettingsTabActive(false);
+          setToolSettingsTabActive(false);
+          setActiveProviderSettingsTabId(null);
+        },
+        close: closeSettingsTab,
+      };
+    }
+    if (key === PROJECT_SETTINGS_KEY) {
+      if (!projectSettingsTab()) return null;
+      const info = projectSettingsInfo();
+      const label = info ? `${info.name}-${t('project.settings')}` : t('project.settings');
+      return {
+        active: isProjectSettingsActive(),
+        title: label,
+        label,
+        icon: settingsGear(),
+        widthClass: 'max-w-[260px] pl-3.5',
+        truncate: true,
+        activate: () => {
+          setSettingsTabActive(false);
+          setProjectSettingsTabActive(true);
+          setToolSettingsTabActive(false);
+          setActiveProviderSettingsTabId(null);
+        },
+        close: closeProjectSettingsTabTab,
+      };
+    }
+    if (key === TOOL_SETTINGS_KEY) {
+      if (!toolSettingsTab()) return null;
+      const info = toolSettingsInfo();
+      const label = info ? `${info.name}-${t('nav.settings')}` : t('nav.settings');
+      return {
+        active: isToolSettingsActive(),
+        title: label,
+        label,
+        icon: settingsGear(),
+        widthClass: 'max-w-[260px] pl-3.5',
+        truncate: true,
+        activate: () => {
+          setSettingsTabActive(false);
+          setProjectSettingsTabActive(false);
+          setToolSettingsTabActive(true);
+          setActiveProviderSettingsTabId(null);
+        },
+        close: closeToolSettingsTabTab,
+      };
+    }
+    if (key.startsWith('provider:')) {
+      const providerId = key.slice('provider:'.length);
+      const index = providerSettingsTabs().findIndex((tab) => tab.providerId === providerId);
+      if (index < 0) return null;
+      const label = `${providerSettingsLabel(providerId)}-${t('nav.settings')}`;
+      return {
+        active: activeProviderSettingsTabId() === providerId,
+        title: label,
+        label,
+        icon: settingsGear(),
+        widthClass: 'max-w-[260px] pl-3.5',
+        truncate: true,
+        activate: () => {
+          setSettingsTabActive(false);
+          setProjectSettingsTabActive(false);
+          setToolSettingsTabActive(false);
+          openProviderSettingsTab(providerId);
+        },
+        close: (e) => closeProviderTab(e, providerId, index),
+      };
+    }
     if (key.startsWith('topic:')) {
       const tab = recentTopicTabs().find((item) => topicKey(item) === key);
       if (!tab) return null;
@@ -695,6 +779,17 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     if (el === observedActive) return;
     activeResize?.disconnect();
     observedActive = el;
+    // Settings pages now live inside the scrollport: when one becomes active
+    // while scrolled out (opened from the sidebar), bring it into view once.
+    // Manual scrolling is unaffected — this only runs on an active-tab switch.
+    const scroller = el?.closest('.tab-strip-scroll');
+    if (el && scroller) {
+      const strip = scroller.getBoundingClientRect();
+      const tab = el.getBoundingClientRect();
+      if (tab.left < strip.left - 0.5 || tab.right > strip.right + 0.5) {
+        el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    }
     activeResizeFresh = false;
     if (el && typeof ResizeObserver !== 'undefined') {
       activeResizeFresh = true;
@@ -879,181 +974,6 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
           )}
         </Show>
       </div>
-
-      {/* Settings tab: opened from the sidebar; closable like a conversation tab. */}
-      <Show when={settingsTabOpen()}>
-        <div
-          class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] pl-3.5 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
-            hasConversationTabs() ? '-ml-2' : ''
-          } ${
-            isSettingsActive()
-              ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
-              : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
-          }`}
-          title={t('nav.settings')}
-          onClick={() => {
-            setSettingsTabOpen(true);
-            setSettingsTabActive(true);
-            setProjectSettingsTabActive(false);
-            setToolSettingsTabActive(false);
-            setActiveProviderSettingsTabId(null);
-          }}
-        >
-          <Icon src="/icons/app-logo/settings-gear.svg" class="w-3.5 h-3.5 shrink-0" />
-          <span>{t('nav.settings')}</span>
-          <button
-            type="button"
-            class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
-              isSettingsActive()
-                ? 'opacity-70 hover:opacity-100'
-                : 'opacity-0 group-hover:opacity-100'
-            }`}
-            title={t('common.close')}
-            aria-label={t('common.close')}
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={closeSettingsTab}
-          >
-            <Icon name="x" size={11} />
-          </button>
-        </div>
-      </Show>
-
-      {/* Project settings tab: one tab at a time, opened from a project's menu. */}
-      <Show when={projectSettingsTab()}>
-        <div
-          class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] max-w-[260px] pl-3.5 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
-            hasConversationTabs() && !settingsTabOpen() ? '-ml-2' : ''
-          } ${
-            isProjectSettingsActive()
-              ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
-              : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
-          }`}
-          title={
-            projectSettingsInfo()
-              ? `${projectSettingsInfo()!.name}-${t('project.settings')}`
-              : t('project.settings')
-          }
-          onClick={() => {
-            setSettingsTabActive(false);
-            setProjectSettingsTabActive(true);
-            setToolSettingsTabActive(false);
-            setActiveProviderSettingsTabId(null);
-          }}
-        >
-          <Icon src="/icons/app-logo/settings-gear.svg" class="w-3.5 h-3.5 shrink-0" />
-          <span class="truncate">
-            {projectSettingsInfo()
-              ? `${projectSettingsInfo()!.name}-${t('project.settings')}`
-              : t('project.settings')}
-          </span>
-          <button
-            type="button"
-            class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
-              isProjectSettingsActive()
-                ? 'opacity-70 hover:opacity-100'
-                : 'opacity-0 group-hover:opacity-100'
-            }`}
-            title={t('common.close')}
-            aria-label={t('common.close')}
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={closeProjectSettingsTabTab}
-          >
-            <Icon name="x" size={11} />
-          </button>
-        </div>
-      </Show>
-
-      {/* CLI-tool settings tab: one tool at a time, opened from the Harness sidebar. */}
-      <Show when={toolSettingsTab()}>
-        <div
-          class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] max-w-[260px] pl-3.5 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
-            hasConversationTabs() && !settingsTabOpen() && !projectSettingsTab() ? '-ml-2' : ''
-          } ${
-            isToolSettingsActive()
-              ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
-              : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
-          }`}
-          title={
-            toolSettingsInfo()
-              ? `${toolSettingsInfo()!.name}-${t('nav.settings')}`
-              : t('nav.settings')
-          }
-          onClick={() => {
-            setSettingsTabActive(false);
-            setProjectSettingsTabActive(false);
-            setToolSettingsTabActive(true);
-            setActiveProviderSettingsTabId(null);
-          }}
-        >
-          <Icon src="/icons/app-logo/settings-gear.svg" class="w-3.5 h-3.5 shrink-0" />
-          <span class="truncate">
-            {toolSettingsInfo()
-              ? `${toolSettingsInfo()!.name}-${t('nav.settings')}`
-              : t('nav.settings')}
-          </span>
-          <button
-            type="button"
-            class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
-              isToolSettingsActive()
-                ? 'opacity-70 hover:opacity-100'
-                : 'opacity-0 group-hover:opacity-100'
-            }`}
-            title={t('common.close')}
-            aria-label={t('common.close')}
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={closeToolSettingsTabTab}
-          >
-            <Icon name="x" size={11} />
-          </button>
-        </div>
-      </Show>
-
-      {/* Provider settings tabs: one per provider, opened from the provider list. */}
-      <For each={providerSettingsTabs()}>
-        {(tab, index) => (
-          <div
-            class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] max-w-[260px] pl-3.5 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
-              index() === 0 &&
-              hasConversationTabs() &&
-              !settingsTabOpen() &&
-              !projectSettingsTab() &&
-              !toolSettingsTab()
-                ? '-ml-2'
-                : ''
-            } ${
-              activeProviderSettingsTabId() === tab.providerId
-                ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
-                : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
-            }`}
-            title={`${providerSettingsLabel(tab.providerId)}-${t('nav.settings')}`}
-            onClick={() => {
-              setSettingsTabActive(false);
-              setProjectSettingsTabActive(false);
-              setToolSettingsTabActive(false);
-              openProviderSettingsTab(tab.providerId);
-            }}
-          >
-            <Icon src="/icons/app-logo/settings-gear.svg" class="w-3.5 h-3.5 shrink-0" />
-            <span class="truncate">
-              {providerSettingsLabel(tab.providerId)}-{t('nav.settings')}
-            </span>
-            <button
-              type="button"
-              class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
-                activeProviderSettingsTabId() === tab.providerId
-                  ? 'opacity-70 hover:opacity-100'
-                  : 'opacity-0 group-hover:opacity-100'
-              }`}
-              title={t('common.close')}
-              aria-label={t('common.close')}
-              onMouseDown={(e) => e.stopPropagation()}
-              onClick={(e) => closeProviderTab(e, tab.providerId, index())}
-            >
-              <Icon name="x" size={11} />
-            </button>
-          </div>
-        )}
-      </For>
     </div>
   );
 };

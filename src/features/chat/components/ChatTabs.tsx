@@ -134,10 +134,17 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     }
   });
 
-  // ---- drag & drop reorder (HTML5 DnD; topics, subagent views and diffs) ----
+  // ---- Pointer-based reorder ----
+  // Native HTML5 DnD cannot be used here: Tauri registers its own window drop
+  // target for OS file drops, so in-page drags show the forbidden cursor and
+  // never drop. Pointer events bypass that layer entirely.
   const [dragKey, setDragKey] = createSignal<string | null>(null);
   const [dropKey, setDropKey] = createSignal<string | null>(null);
   const [dropBefore, setDropBefore] = createSignal(true);
+
+  /** Left-button press that may still become a drag; below the threshold it stays a click. */
+  let pressed: { key: string; x: number; y: number; moved: boolean } | null = null;
+  const DRAG_THRESHOLD_PX = 4;
 
   const resetDrag = () => {
     setDragKey(null);
@@ -375,29 +382,71 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     if (next) void openTopicTab(next);
   };
 
-  const onTabDragStart = (e: DragEvent, key: string) => {
-    setDragKey(key);
-    if (e.dataTransfer) {
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', key);
+  const onTabPointerDown = (e: PointerEvent, key: string) => {
+    if (e.button !== 0) return;
+    // The close button owns its own click; never start a tab drag from it.
+    if ((e.target as HTMLElement).closest('button')) return;
+    pressed = { key, x: e.clientX, y: e.clientY, moved: false };
+  };
+
+  /** Hovered tab and side (left/right half) under the pointer become the drop slot. */
+  const updateDropTarget = (x: number, y: number) => {
+    const tab = document.elementFromPoint(x, y)?.closest<HTMLElement>('.chat-tab');
+    const key = tab?.dataset.tabKey;
+    if (!tab || !key) {
+      setDropKey(null);
+      return;
     }
-  };
-
-  const onTabDragOver = (e: DragEvent, key: string) => {
-    if (dragKey() === null) return;
-    e.preventDefault();
-    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const rect = tab.getBoundingClientRect();
     setDropKey(key);
-    setDropBefore(e.clientX < rect.left + rect.width / 2);
+    setDropBefore(x < rect.left + rect.width / 2);
   };
 
-  const onTabDrop = (e: DragEvent, key: string) => {
+  const onWindowPointerMove = (e: PointerEvent) => {
+    const press = pressed;
+    if (!press) return;
+    if ((e.buttons & 1) === 0) {
+      pressed = null;
+      resetDrag();
+      document.body.style.cursor = '';
+      return;
+    }
+    if (!press.moved) {
+      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < DRAG_THRESHOLD_PX) return;
+      press.moved = true;
+      setDragKey(press.key);
+      document.body.style.cursor = 'grabbing';
+    }
     e.preventDefault();
-    const fromKey = dragKey();
-    if (fromKey === null) return;
-    moveTab(fromKey, key, dropBefore());
+    updateDropTarget(e.clientX, e.clientY);
+  };
+
+  const onWindowPointerUp = () => {
+    const press = pressed;
+    if (!press) return;
+    pressed = null;
+    document.body.style.cursor = '';
+    if (!press.moved) return;
+    const from = dragKey();
+    const onto = dropKey();
+    const before = dropBefore();
     resetDrag();
+    if (from && onto) moveTab(from, onto, before);
+    // The click that follows pointerup belongs to the drag, not to the tab:
+    // swallow it in the capture phase before it can activate or close anything.
+    const swallow = (event: MouseEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      window.removeEventListener('click', swallow, true);
+    };
+    window.addEventListener('click', swallow, true);
+    window.setTimeout(() => window.removeEventListener('click', swallow, true), 0);
+  };
+
+  const onWindowPointerCancel = () => {
+    pressed = null;
+    resetDrag();
+    document.body.style.cursor = '';
   };
 
   const closeProjectSettingsTabTab = (e: MouseEvent) => {
@@ -650,6 +699,20 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     scheduleIndicator();
   });
 
+  // Drag tracking lives on the window: the pointer leaves the pressed tab as
+  // soon as the drag starts, and a release outside any tab must still end clean.
+  onMount(() => {
+    window.addEventListener('pointermove', onWindowPointerMove, { passive: false });
+    window.addEventListener('pointerup', onWindowPointerUp);
+    window.addEventListener('pointercancel', onWindowPointerCancel);
+    onCleanup(() => {
+      window.removeEventListener('pointermove', onWindowPointerMove);
+      window.removeEventListener('pointerup', onWindowPointerUp);
+      window.removeEventListener('pointercancel', onWindowPointerCancel);
+      document.body.style.cursor = '';
+    });
+  });
+
   onMount(() => {
     const onViewportChange = () => scheduleIndicator(true);
     window.addEventListener('resize', onViewportChange);
@@ -709,15 +772,9 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
                       : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
                   } ${dragKey() === key ? 'opacity-60' : ''}`}
                   title={info().title}
-                  draggable={true}
-                  onClick={() => {
-                    if (dragKey() !== null) return;
-                    info().activate();
-                  }}
-                  onDragStart={(e) => onTabDragStart(e, key)}
-                  onDragOver={(e) => onTabDragOver(e, key)}
-                  onDrop={(e) => onTabDrop(e, key)}
-                  onDragEnd={resetDrag}
+                  data-tab-key={key}
+                  onPointerDown={(e) => onTabPointerDown(e, key)}
+                  onClick={() => info().activate()}
                 >
                   <Show when={dropKey() === key && dropBefore()}>
                     <span class="absolute left-0 top-1 bottom-1 w-[2px] rounded bg-pri" />

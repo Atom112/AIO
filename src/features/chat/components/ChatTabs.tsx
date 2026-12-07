@@ -146,9 +146,43 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
   let pressed: { key: string; x: number; y: number; moved: boolean } | null = null;
   const DRAG_THRESHOLD_PX = 4;
 
+  /** Semi-transparent copy of the tab that follows the pointer while dragging. */
+  let dragGhost: HTMLElement | null = null;
+
+  const removeDragGhost = () => {
+    dragGhost?.remove();
+    dragGhost = null;
+  };
+
+  const placeDragGhost = (x: number, y: number) => {
+    if (!dragGhost) return;
+    dragGhost.style.transform = `translate3d(${x - dragGhost.offsetWidth / 2}px, ${y + 12}px, 0)`;
+  };
+
+  /** Clone the pressed tab into a floating copy (VSCode-style drag affordance). */
+  const createDragGhost = (key: string) => {
+    const source = scrollerRef
+      ? [...scrollerRef.querySelectorAll<HTMLElement>('.chat-tab')].find(
+          (tab) => tab.dataset.tabKey === key,
+        )
+      : undefined;
+    if (!source) return;
+    const rect = source.getBoundingClientRect();
+    const ghost = source.cloneNode(true) as HTMLElement;
+    ghost.removeAttribute('data-tab-key');
+    ghost.classList.remove('chat-tab-active', 'chat-tab-hover', 'opacity-60');
+    ghost.classList.add('chat-tab-drag-ghost');
+    ghost.style.width = `${rect.width}px`;
+    ghost.style.height = `${rect.height}px`;
+    document.body.appendChild(ghost);
+    dragGhost = ghost;
+  };
+
   const resetDrag = () => {
     setDragKey(null);
     setDropSlot(null);
+    removeDragGhost();
+    document.body.style.cursor = '';
   };
 
   /**
@@ -439,16 +473,17 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     if ((e.buttons & 1) === 0) {
       pressed = null;
       resetDrag();
-      document.body.style.cursor = '';
       return;
     }
     if (!press.moved) {
       if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < DRAG_THRESHOLD_PX) return;
       press.moved = true;
       setDragKey(press.key);
+      createDragGhost(press.key);
       document.body.style.cursor = 'grabbing';
     }
     e.preventDefault();
+    placeDragGhost(e.clientX, e.clientY);
     updateDropTarget(e.clientX, e.clientY);
   };
 
@@ -456,8 +491,10 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     const press = pressed;
     if (!press) return;
     pressed = null;
-    document.body.style.cursor = '';
-    if (!press.moved) return;
+    if (!press.moved) {
+      resetDrag();
+      return;
+    }
     const from = dragKey();
     const slot = dropSlot();
     resetDrag();
@@ -476,7 +513,6 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
   const onWindowPointerCancel = () => {
     pressed = null;
     resetDrag();
-    document.body.style.cursor = '';
   };
 
   const closeProjectSettingsTabTab = (e: MouseEvent) => {
@@ -739,6 +775,7 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
       window.removeEventListener('pointermove', onWindowPointerMove);
       window.removeEventListener('pointerup', onWindowPointerUp);
       window.removeEventListener('pointercancel', onWindowPointerCancel);
+      removeDragGhost();
       document.body.style.cursor = '';
     });
   });

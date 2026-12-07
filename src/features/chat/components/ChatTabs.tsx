@@ -139,8 +139,8 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
   // target for OS file drops, so in-page drags show the forbidden cursor and
   // never drop. Pointer events bypass that layer entirely.
   const [dragKey, setDragKey] = createSignal<string | null>(null);
-  const [dropKey, setDropKey] = createSignal<string | null>(null);
-  const [dropBefore, setDropBefore] = createSignal(true);
+  /** Single insertion slot (VSCode rule): boundary index over the non-dragged tabs, plus its indicator x. */
+  const [dropSlot, setDropSlot] = createSignal<{ boundary: number; left: number } | null>(null);
 
   /** Left-button press that may still become a drag; below the threshold it stays a click. */
   let pressed: { key: string; x: number; y: number; moved: boolean } | null = null;
@@ -148,24 +148,18 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
 
   const resetDrag = () => {
     setDragKey(null);
-    setDropKey(null);
-    setDropBefore(true);
+    setDropSlot(null);
   };
 
   /**
-   * Commit a drag: move the dragged key to the hovered tab's slot (before or
-   * after its midpoint). No-op when a tab is dropped onto itself.
+   * Insert the dragged tab at a boundary computed over the other tabs: exactly
+   * one slot per gap, so the same gap is never selectable from both neighbours.
    */
-  const moveTab = (fromKey: string, ontoKey: string, before: boolean) => {
-    const keys = [...orderedKeys()];
-    const from = keys.indexOf(fromKey);
-    const target = keys.indexOf(ontoKey);
-    if (from < 0 || target < 0) return;
-    let to = target + (before ? 0 : 1);
-    if (from < to) to -= 1;
-    if (from === to) return;
-    keys.splice(from, 1);
-    keys.splice(to, 0, fromKey);
+  const insertTabAt = (fromKey: string, boundary: number) => {
+    const current = orderedKeys();
+    const keys = current.filter((key) => key !== fromKey);
+    keys.splice(Math.max(0, Math.min(boundary, keys.length)), 0, fromKey);
+    if (keys.every((key, i) => key === current[i])) return;
     setTabStripOrder(keys);
   };
 
@@ -389,17 +383,54 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     pressed = { key, x: e.clientX, y: e.clientY, moved: false };
   };
 
-  /** Hovered tab and side (left/right half) under the pointer become the drop slot. */
+  /**
+   * VSCode rule: the insertion point is the first non-dragged tab whose centre
+   * is right of the pointer, so every gap has exactly one slot and one line.
+   * Hovering either neighbour of a gap lands on the same boundary.
+   */
   const updateDropTarget = (x: number, y: number) => {
-    const tab = document.elementFromPoint(x, y)?.closest<HTMLElement>('.chat-tab');
-    const key = tab?.dataset.tabKey;
-    if (!tab || !key) {
-      setDropKey(null);
+    const active = dragKey();
+    const scroller = scrollerRef;
+    if (!active || !scroller) {
+      setDropSlot(null);
       return;
     }
-    const rect = tab.getBoundingClientRect();
-    setDropKey(key);
-    setDropBefore(x < rect.left + rect.width / 2);
+    const strip = scroller.getBoundingClientRect();
+    if (y < strip.top - 8 || y > strip.bottom + 8) {
+      setDropSlot(null);
+      return;
+    }
+    const others = [...scroller.querySelectorAll<HTMLElement>('.chat-tab[data-tab-key]')].filter(
+      (tab) => tab.dataset.tabKey !== active,
+    );
+    if (others.length === 0) {
+      setDropSlot(null);
+      return;
+    }
+    let boundary = others.length;
+    for (let i = 0; i < others.length; i++) {
+      const rect = others[i].getBoundingClientRect();
+      if (x < rect.left + rect.width / 2) {
+        boundary = i;
+        break;
+      }
+    }
+    // Dropping back into its own slot changes nothing: show no target line.
+    if (orderedKeys().indexOf(active) === boundary) {
+      setDropSlot(null);
+      return;
+    }
+    const left =
+      boundary === 0
+        ? others[0].offsetLeft - 3
+        : boundary >= others.length
+          ? others[others.length - 1].offsetLeft + others[others.length - 1].offsetWidth + 1
+          : (others[boundary - 1].offsetLeft +
+              others[boundary - 1].offsetWidth +
+              others[boundary].offsetLeft) /
+              2 -
+            1;
+    setDropSlot({ boundary, left });
   };
 
   const onWindowPointerMove = (e: PointerEvent) => {
@@ -428,10 +459,9 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     document.body.style.cursor = '';
     if (!press.moved) return;
     const from = dragKey();
-    const onto = dropKey();
-    const before = dropBefore();
+    const slot = dropSlot();
     resetDrag();
-    if (from && onto) moveTab(from, onto, before);
+    if (from && slot) insertTabAt(from, slot.boundary);
     // The click that follows pointerup belongs to the drag, not to the tab:
     // swallow it in the capture phase before it can activate or close anything.
     const swallow = (event: MouseEvent) => {
@@ -759,7 +789,7 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
           fillet meet the page's 10px top-left corner. */}
       <div
         ref={scrollerRef}
-        class="tab-strip-scroll flex items-end gap-1 pl-4 pr-2 min-w-0 overflow-x-auto"
+        class="tab-strip-scroll relative flex items-end gap-1 pl-4 pr-2 min-w-0 overflow-x-auto"
       >
         <For each={orderedKeys()}>
           {(key) => (
@@ -776,12 +806,6 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
                   onPointerDown={(e) => onTabPointerDown(e, key)}
                   onClick={() => info().activate()}
                 >
-                  <Show when={dropKey() === key && dropBefore()}>
-                    <span class="absolute left-0 top-1 bottom-1 w-[2px] rounded bg-pri" />
-                  </Show>
-                  <Show when={dropKey() === key && !dropBefore()}>
-                    <span class="absolute right-0 top-1 bottom-1 w-[2px] rounded bg-pri" />
-                  </Show>
                   {info().icon}
                   <span class={info().truncate ? 'truncate flex-1' : undefined}>
                     {info().label}
@@ -808,6 +832,15 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
             </Show>
           )}
         </For>
+        {/* One indicator for the one insertion boundary; never two edges of a gap. */}
+        <Show when={dropSlot()}>
+          {(slot) => (
+            <span
+              class="pointer-events-none absolute top-1 bottom-1 z-10 w-[2px] rounded bg-pri"
+              style={{ left: `${slot().left}px` }}
+            />
+          )}
+        </Show>
       </div>
 
       {/* Settings tab: opened from the sidebar; closable like a conversation tab. */}

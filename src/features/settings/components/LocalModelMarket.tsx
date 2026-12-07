@@ -1004,10 +1004,31 @@ const LocalModelMarket: Component = () => {
 
   return (
     <div class="flex flex-col p-6 gap-4" style={{ color: 'rgba(var(--text-base-rgb),0.88)' }}>
-      <div class="animate-row-in flex items-center justify-end gap-4 flex-wrap">
+      {/* Hardware recommendation banner and refresh share one row; the banner takes the
+          remaining width and wraps onto its own line only on narrow viewports. */}
+      <div class="animate-row-in flex items-center gap-3 flex-wrap">
+        <Show when={hardware()}>
+          <div
+            class="flex items-center gap-2 px-3 py-2 rounded-lg border grow min-w-[240px]"
+            style={{
+              background: 'rgba(var(--primary-rgb),0.08)',
+              'border-color': 'rgba(var(--primary-rgb),0.25)',
+            }}
+          >
+            <Icon name="cpu" size={14} class="text-pri shrink-0" />
+            <span class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.75)' }}>
+              {t('provider.localModelMarket.hwBanner', {
+                params: String(hardware()!.recommendedParamsB),
+                cpu: hardware()!.cpuBrand,
+                gpu: hardware()!.gpuName ?? t('provider.localModelMarket.noDiscreteGpu'),
+                ram: formatSize(hardware()!.totalRamBytes),
+              })}
+            </span>
+          </div>
+        </Show>
         <button
           type="button"
-          class={btnSecondarySm}
+          class={btnSecondarySm + ' shrink-0 ml-auto'}
           disabled={loading()}
           onClick={() => void refreshAll()}
         >
@@ -1017,27 +1038,6 @@ const LocalModelMarket: Component = () => {
           {loading() ? t('provider.localModelMarket.refreshing') : t('common.refresh')}
         </button>
       </div>
-
-      {/* Hardware recommendation banner */}
-      <Show when={hardware()}>
-        <div
-          class="flex items-center gap-2 px-3 py-2 rounded-lg border animate-row-in shrink-0"
-          style={{
-            background: 'rgba(var(--primary-rgb),0.08)',
-            'border-color': 'rgba(var(--primary-rgb),0.25)',
-          }}
-        >
-          <Icon name="cpu" size={14} class="text-pri shrink-0" />
-          <span class="text-[11px]" style={{ color: 'rgba(var(--text-base-rgb),0.75)' }}>
-            {t('provider.localModelMarket.hwBanner', {
-              params: String(hardware()!.recommendedParamsB),
-              cpu: hardware()!.cpuBrand,
-              gpu: hardware()!.gpuName ?? t('provider.localModelMarket.noDiscreteGpu'),
-              ram: formatSize(hardware()!.totalRamBytes),
-            })}
-          </span>
-        </div>
-      </Show>
 
       {/* Config card: engine multi-select (one download serves all selected engines),
           download source, optional HF token — embedding-page card style. The stored token

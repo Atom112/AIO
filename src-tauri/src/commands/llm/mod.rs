@@ -656,6 +656,27 @@ pub(crate) async fn execute_builtin_tool(
         ));
     }
 
+    // Browser tools are main-agent only, matching computer_*: `writer_id` is
+    // "main-agent" for the main loop and a subagent label otherwise. Fail closed
+    // before the permission check so a subagent cannot reach the browser at all.
+    if crate::utils::browser::is_browser_tool(tool_name) && writer_id != "main-agent" {
+        return Err(ierr!(
+            "浏览器工具仅对主代理开放，子代理不可使用",
+            "Browser tools are available only to the main agent; subagents cannot use them"
+        ));
+    }
+    // Browser arguments are validated and completed here (URL policy, ranges,
+    // refs, tabs, session presence) — before the permission check and the
+    // approval prompt, so a rejected URL never shows a confirmation dialog.
+    let prepared_arguments;
+    let arguments = if crate::utils::browser::is_browser_tool(tool_name) {
+        prepared_arguments =
+            crate::utils::browser::prepare_arguments(app, project_id, tool_name, arguments)?;
+        &prepared_arguments
+    } else {
+        arguments
+    };
+
     // Permission check (matches execute_tool_call; server_id keeps crate::core::ids::BUILTIN_FS_SERVER_ID for compatibility with existing rules).
     // Read-only (Off) mode goes through the same rule engine: its builtin arm allows reads
     // and denies everything else (fail-closed), so no structural bypass here.
@@ -772,6 +793,13 @@ pub(crate) async fn execute_builtin_tool(
                     crate::utils::computer::describe_action(arguments),
                     tool_name
                 );
+            }
+            // Browser tools: the same "what is about to happen" rule. The reason is
+            // built from state captured before the prompt (no awaiting here); typed
+            // text and selected values are deliberately not echoed.
+            if crate::utils::browser::is_browser_tool(tool_name) {
+                reason =
+                    crate::utils::browser::describe_approval(app, project_id, tool_name, arguments);
             }
             // Guest attribution goes in front of the finished reason, so the host always
             // sees whose prompt caused this call.
@@ -1128,21 +1156,14 @@ pub(crate) async fn execute_builtin_tool(
         // actions never touch the directory or the keyring.
         // Directory/keyring access is blocking I/O (keyring included) — resolve on
         // the blocking pool.
-        let needs_vision = tool_name == tool_names::COMPUTER_SNAPSHOT
-            && arguments["screenshot"].as_bool().unwrap_or(false);
-        let route = if needs_vision {
-            let app_c = app.clone();
-            let ctx_c = vision_ctx.cloned();
-            tokio::task::spawn_blocking(move || {
-                ctx_c.and_then(|ctx| vision::resolve_computer_vision_route(&app_c, &ctx))
-            })
-            .await
-            .ok()
-            .flatten()
-        } else {
-            None
-        };
+        let route = resolve_vision_route(app, tool_name, arguments, vision_ctx).await;
         crate::utils::computer::execute(app, tool_name, arguments, token, route.as_ref()).await
+    } else if crate::utils::browser::is_browser_tool(tool_name) {
+        // Browser actions are not idempotent: never retried, never file-locked, and
+        // the session mutex serializes them (see utils::browser).
+        let route = resolve_vision_route(app, tool_name, arguments, vision_ctx).await;
+        crate::utils::browser::execute(app, project_id, tool_name, arguments, token, route.as_ref())
+            .await
     } else if tool_name.starts_with("git_") {
         let tool_name_c = tool_name.to_string();
         let arguments_c = arguments.clone();
@@ -1176,6 +1197,38 @@ pub(crate) async fn execute_builtin_tool(
             tool_name
         )))
     }
+}
+
+/// Resolve the vision route for a screenshot-producing tool call.
+///
+/// Only `computer_snapshot` with `screenshot=true` and `browser_screenshot` with
+/// `describe != false` need it; everything else returns `None` so the keyring and
+/// the config directory are never touched. Directory/keyring access is blocking
+/// I/O, so resolution runs on the blocking pool.
+async fn resolve_vision_route(
+    app: &AppHandle,
+    tool_name: &str,
+    arguments: &serde_json::Value,
+    vision_ctx: Option<&vision::ComputerVisionCtx>,
+) -> Option<crate::utils::computer::VisionRoute> {
+    let needs_vision = if tool_name == tool_names::COMPUTER_SNAPSHOT {
+        arguments["screenshot"].as_bool().unwrap_or(false)
+    } else if tool_name == tool_names::BROWSER_SCREENSHOT {
+        arguments["describe"].as_bool().unwrap_or(true)
+    } else {
+        false
+    };
+    if !needs_vision {
+        return None;
+    }
+    let app_c = app.clone();
+    let ctx_c = vision_ctx.cloned();
+    tokio::task::spawn_blocking(move || {
+        ctx_c.and_then(|ctx| vision::resolve_computer_vision_route(&app_c, &ctx))
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 /// Helper: check if a directory is a git repo

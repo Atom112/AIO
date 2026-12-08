@@ -491,6 +491,20 @@ pub(crate) fn build_main_tool_set(
             orch_tools.push(spec);
         }
 
+        // Browser control (isolated CDP process): main agent only, same reason as
+        // computer control — one session per project, serialized. The script tool
+        // is the Danger-only escape hatch, so the spec set differs per mode.
+        let browser_cfg = crate::core::browser::load_config(app);
+        if browser_cfg.enabled {
+            for spec in crate::utils::browser::get_tool_specs(*agent_mode == AgentMode::Danger) {
+                orch_map.insert(
+                    spec.function.name.clone(),
+                    crate::core::ids::BUILTIN_SERVER_ID.into(),
+                );
+                orch_tools.push(spec);
+            }
+        }
+
         (orch_tools, orch_map)
     } else if web_search_enabled {
         // inject web tools only (web search in chat mode)

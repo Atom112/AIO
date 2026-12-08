@@ -344,6 +344,49 @@ pub fn default_rules_for_mode(mode: &AgentMode) -> Vec<PermissionRule> {
                 &[AgentMode::Normal],
                 PermissionAction::Ask,
             ),
+            // Browser control: snapshots/reads/screenshots are read-only and allowed;
+            // session start and page actions confirm per call (the browser is outside
+            // the project sandbox and a page action is irreversible). Script execution
+            // is refused outright here — it exists only in the full-permission tier.
+            r(
+                "builtin-normal-allow-browser-snapshot",
+                tool_names::BROWSER_SNAPSHOT,
+                &[AgentMode::Normal],
+                PermissionAction::Allow,
+            ),
+            r(
+                "builtin-normal-allow-browser-read",
+                tool_names::BROWSER_READ,
+                &[AgentMode::Normal],
+                PermissionAction::Allow,
+            ),
+            r(
+                "builtin-normal-allow-browser-screenshot",
+                tool_names::BROWSER_SCREENSHOT,
+                &[AgentMode::Normal],
+                PermissionAction::Allow,
+            ),
+            r(
+                "builtin-normal-ask-browser-session",
+                tool_names::BROWSER_SESSION,
+                &[AgentMode::Normal],
+                PermissionAction::Ask,
+            ),
+            r(
+                "builtin-normal-ask-browser-action",
+                tool_names::BROWSER_ACTION,
+                &[AgentMode::Normal],
+                PermissionAction::Ask,
+            ),
+            rf(
+                "builtin-normal-deny-browser-script",
+                tool_names::BROWSER_SCRIPT,
+                &[AgentMode::Normal],
+                PermissionAction::Deny,
+                None,
+                None,
+                100,
+            ),
             // Write operations: allowed without confirmation (workspace-edit — the
             // sandbox still confines paths to the project root).
             r(
@@ -548,6 +591,58 @@ pub fn default_rules_for_mode(mode: &AgentMode) -> Vec<PermissionRule> {
                 &[AgentMode::Auto, AgentMode::Danger],
                 PermissionAction::Allow,
             ),
+            // Browser control: the full-autonomy contract covers it as well (the tier
+            // was entered with an explicit risk confirmation). Script execution is
+            // the one exception: Auto denies it (arbitrary page code is a strictly
+            // larger capability than ref-based actions) and only Danger allows it.
+            r(
+                "builtin-auto-allow-browser",
+                tool_names::BROWSER_SESSION,
+                &[AgentMode::Auto, AgentMode::Danger],
+                PermissionAction::Allow,
+            ),
+            r(
+                "builtin-auto-allow-browser-snapshot",
+                tool_names::BROWSER_SNAPSHOT,
+                &[AgentMode::Auto, AgentMode::Danger],
+                PermissionAction::Allow,
+            ),
+            r(
+                "builtin-auto-allow-browser-action",
+                tool_names::BROWSER_ACTION,
+                &[AgentMode::Auto, AgentMode::Danger],
+                PermissionAction::Allow,
+            ),
+            r(
+                "builtin-auto-allow-browser-read",
+                tool_names::BROWSER_READ,
+                &[AgentMode::Auto, AgentMode::Danger],
+                PermissionAction::Allow,
+            ),
+            r(
+                "builtin-auto-allow-browser-screenshot",
+                tool_names::BROWSER_SCREENSHOT,
+                &[AgentMode::Auto, AgentMode::Danger],
+                PermissionAction::Allow,
+            ),
+            rf(
+                "builtin-auto-deny-browser-script",
+                tool_names::BROWSER_SCRIPT,
+                &[AgentMode::Auto],
+                PermissionAction::Deny,
+                None,
+                None,
+                100,
+            ),
+            rf(
+                "builtin-danger-allow-browser-script",
+                tool_names::BROWSER_SCRIPT,
+                &[AgentMode::Danger],
+                PermissionAction::Allow,
+                None,
+                None,
+                100,
+            ),
             // Other MCP tools: auto-allowed.
             rf(
                 "builtin-auto-allow-other-tools",
@@ -715,6 +810,28 @@ pub fn default_rules_for_mode(mode: &AgentMode) -> Vec<PermissionRule> {
             rf(
                 "builtin-plan-deny-execute-command",
                 tool_names::EXECUTE_COMMAND,
+                &[AgentMode::Plan],
+                PermissionAction::Deny,
+                None,
+                None,
+                100,
+            ),
+            // Plugin execution has side effects, conflicting with Plan mode's research-only goal -> explicitly denied.
+            rf(
+                "builtin-plan-deny-execute-command",
+                tool_names::EXECUTE_COMMAND,
+                &[AgentMode::Plan],
+                PermissionAction::Deny,
+                None,
+                None,
+                100,
+            ),
+            // Browser control is defense-in-depth: the tools are not injected in Plan
+            // mode, and a stale call must still be refused rather than fall through to
+            // the catch-all Ask rule.
+            rf(
+                "builtin-plan-deny-browser",
+                "browser_*",
                 &[AgentMode::Plan],
                 PermissionAction::Deny,
                 None,

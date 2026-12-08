@@ -183,6 +183,7 @@ pub fn run() {
         .manage(core::state::AgentTaskBoard::new())
         .manage(core::state::PendingAgentQuestions::new())
         .manage(utils::computer::ComputerSnapshot::default())
+        .manage(utils::browser::BrowserManager::new())
         .manage(MemoryStoreManager::new())
         .manage(HarnessManager::new())
         .manage(commands::cloud::CloudState::new())
@@ -201,6 +202,11 @@ pub fn run() {
             commands::config::load_activated_models,
             commands::config::save_fetched_models,
             commands::config::load_fetched_models,
+            commands::browser::load_browser_config,
+            commands::browser::save_browser_config,
+            commands::browser::detect_browser,
+            commands::browser::test_browser,
+            commands::browser::reset_browser_profiles,
             commands::attachment::store_chat_attachment,
             commands::attachment::discard_chat_attachment,
             commands::fonts::list_installed_fonts,
@@ -554,6 +560,11 @@ pub fn run() {
                 // two-phase stop without awaiting — the window is going away.
                 let harness_mgr = window.state::<HarnessManager>();
                 harness_mgr.shutdown_all();
+                // Kill every browser session's process tree. Synchronous by design:
+                // the window is being destroyed, so nothing may be awaited here.
+                window
+                    .state::<utils::browser::BrowserManager>()
+                    .shutdown_all();
             }
         })
         .run(tauri::generate_context!())

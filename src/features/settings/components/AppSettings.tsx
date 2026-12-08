@@ -1,5 +1,6 @@
 import { Component, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { openSafeUrl } from '../../../core/utils/safeUrl';
+import BrowserSettings from './BrowserSettings';
 import FeedbackSection from './FeedbackSection';
 import {
   loadAppConfig,
@@ -749,6 +750,8 @@ const AppSettings: Component = () => {
           </Show>
         </div>
       </div>
+
+      <BrowserSettings />
 
       {/* Shortcut settings panel */}
       <div class={CARD_CLASS} style={{ 'animation-delay': '60ms' }}>

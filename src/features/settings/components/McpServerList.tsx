@@ -449,12 +449,8 @@ const McpServerList: Component = () => {
                 const installed = () => installedSourceIds().has(server.name);
                 return (
                   <div
-                    class="flex flex-col gap-3 rounded-xl p-4 animate-row-in"
-                    style={{
-                      background: 'rgba(var(--text-base-rgb),0.035)',
-                      border: '1px solid var(--border-dim)',
-                      'animation-delay': `${(index() + 2) * 30}ms`,
-                    }}
+                    class="settings-card flex flex-col gap-3 p-4 animate-row-in"
+                    style={{ 'animation-delay': `${(index() + 2) * 30}ms` }}
                   >
                     <div class="flex items-start justify-between gap-3">
                       <div class="min-w-0">

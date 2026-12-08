@@ -389,10 +389,7 @@ const EmbeddingModelSettings: Component = () => {
       </Show>
 
       {/* Install directory */}
-      <div
-        class="bg-[rgba(var(--overlay-rgb),0.03)] rounded-xl border border-[var(--border-dim)] p-4 animate-row-in"
-        style={{ 'animation-delay': '30ms' }}
-      >
+      <div class="settings-card p-4 animate-row-in" style={{ 'animation-delay': '30ms' }}>
         <SectionHeader
           icon="folder"
           title={t('settings.embeddingModels.dirTitle')}
@@ -429,10 +426,7 @@ const EmbeddingModelSettings: Component = () => {
       </div>
 
       {/* Embedding model list */}
-      <div
-        class="bg-[rgba(var(--overlay-rgb),0.03)] rounded-xl border border-[var(--border-dim)] p-4 animate-row-in"
-        style={{ 'animation-delay': '60ms' }}
-      >
+      <div class="settings-card p-4 animate-row-in" style={{ 'animation-delay': '60ms' }}>
         <SectionHeader
           icon="embedding"
           title={t('settings.embeddingModels.listTitle')}
@@ -444,10 +438,7 @@ const EmbeddingModelSettings: Component = () => {
       </div>
 
       {/* Rerank model list */}
-      <div
-        class="bg-[rgba(var(--overlay-rgb),0.03)] rounded-xl border border-[var(--border-dim)] p-4 animate-row-in"
-        style={{ 'animation-delay': '90ms' }}
-      >
+      <div class="settings-card p-4 animate-row-in" style={{ 'animation-delay': '90ms' }}>
         <SectionHeader
           icon="arrow-down-up"
           title={t('settings.embeddingModels.rerankTitle')}

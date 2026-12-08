@@ -80,13 +80,7 @@ const HarnessConfigFileEditor: Component<HarnessConfigFileEditorProps> = (props)
   const formatBadge = () => props.slot.format.toUpperCase();
 
   return (
-    <div
-      class="rounded-xl p-4"
-      style={{
-        background: 'rgba(var(--text-base-rgb),0.03)',
-        border: '1px solid var(--border-dim)',
-      }}
-    >
+    <div class="settings-card p-4">
       {/* Card header: label + format badge + path + state */}
       <div class="flex items-center gap-2 mb-1 flex-wrap">
         <span class="text-sm font-medium text-[rgba(var(--text-base-rgb),0.85)]">

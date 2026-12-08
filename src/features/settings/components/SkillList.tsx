@@ -517,12 +517,8 @@ const SkillList: Component = () => {
                 const weekly = () => skill.weeklyInstalls[skill.weeklyInstalls.length - 1] ?? 0;
                 return (
                   <div
-                    class="animate-row-in flex flex-col gap-3 rounded-xl p-4"
-                    style={{
-                      'animation-delay': `${Math.min((index() + 3) * 10, 500)}ms`,
-                      background: 'rgba(var(--text-base-rgb),0.035)',
-                      border: '1px solid var(--border-dim)',
-                    }}
+                    class="settings-card animate-row-in flex flex-col gap-3 p-4"
+                    style={{ 'animation-delay': `${Math.min((index() + 3) * 10, 500)}ms` }}
                   >
                     <div class="flex items-start gap-3">
                       <div class="flex-1 min-w-0">

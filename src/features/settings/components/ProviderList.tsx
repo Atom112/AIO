@@ -77,7 +77,7 @@ const CatalogStats: Component = () => {
 
   return (
     <div
-      class="glass-card mb-4 flex items-center justify-end animate-row-in"
+      class="settings-card mb-4 p-4 flex items-center justify-end animate-row-in"
       style={{ 'animation-delay': '30ms' }}
     >
       <div class="flex items-center gap-3">

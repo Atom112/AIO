@@ -749,7 +749,7 @@ body {
 }
 
 /* ══════════════════════════════════════════════
-   @layer components (contains only .code-body)
+   @layer components (shared surfaces + code body)
    ══════════════════════════════════════════════ */
 
 @layer components {
@@ -761,6 +761,17 @@ body {
   }
   .active-glow-sm {
     background: rgba(var(--primary-rgb), 0.14);
+  }
+
+  /* Settings page panels (Providers, MCP, Skills, Usage, Models, Team, App and
+     the Harness tool config pages). One surface for every card so panels on the
+     same page and across pages render the same shade in every palette. No
+     backdrop blur: the pane behind is a flat tint, and per-card blur radii plus
+     compositing rounding are what made identical cards drift apart. */
+  .settings-card {
+    background: rgba(var(--overlay-rgb), 0.04);
+    border: 1px solid var(--acrylic-border);
+    border-radius: var(--acrylic-radius);
   }
 
   /* ── Code blocks: per-scheme syntax themes ──

@@ -1042,7 +1042,7 @@ const LocalModelMarket: Component = () => {
       {/* Config card: engine multi-select (one download serves all selected engines),
           download source, optional HF token — embedding-page card style. The stored token
           is never cleared when its row hides; switching back restores it. */}
-      <div class="bg-[rgba(var(--overlay-rgb),0.03)] rounded-xl border border-[var(--border-dim)] p-4 shrink-0 animate-row-in">
+      <div class="settings-card p-4 shrink-0 animate-row-in">
         <div class="flex items-center gap-3 flex-wrap">
           <span
             class="text-[11px] w-[80px] shrink-0"
@@ -1135,7 +1135,7 @@ const LocalModelMarket: Component = () => {
       </div>
 
       {/* Download directory: embedding-page install-dir card style */}
-      <div class="bg-[rgba(var(--overlay-rgb),0.03)] rounded-xl border border-[var(--border-dim)] p-4 shrink-0 animate-row-in">
+      <div class="settings-card p-4 shrink-0 animate-row-in">
         <div class="flex items-center justify-between gap-3 mb-2">
           <div class="text-sm text-[rgb(var(--text-base-rgb))] font-medium">
             {t('provider.localModelMarket.dirLabel')}

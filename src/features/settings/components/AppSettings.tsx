@@ -1,13 +1,4 @@
-import {
-  type JSX,
-  Component,
-  createMemo,
-  createSignal,
-  For,
-  onCleanup,
-  onMount,
-  Show,
-} from 'solid-js';
+import { Component, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { openSafeUrl } from '../../../core/utils/safeUrl';
 import FeedbackSection from './FeedbackSection';
 import {
@@ -72,19 +63,11 @@ import { locale, setLocale, t, type Locale } from '../../../core/i18n';
  */
 
 /**
- * Shared settings card surface. Every card must use the same tint and blur:
+ * Shared settings card surface (see `.settings-card`). Every card must use it:
  * the status card used to carry its own 3.5% tint with a 16px blur while the
  * rest used 4% + acrylic blur, so it rendered a different shade next to them.
  */
-const CARD_CLASS = 'p-6 animate-row-in';
-
-const cardStyle = (delay?: string): JSX.CSSProperties => ({
-  background: 'rgba(var(--overlay-rgb), 0.04)',
-  'backdrop-filter': 'blur(var(--acrylic-blur))',
-  border: '1px solid var(--acrylic-border)',
-  'border-radius': 'var(--acrylic-radius)',
-  ...(delay ? { 'animation-delay': delay } : {}),
-});
+const CARD_CLASS = 'settings-card p-6 animate-row-in';
 
 /**
  * App settings page component
@@ -391,7 +374,7 @@ const AppSettings: Component = () => {
 
   return (
     <div class="flex flex-col gap-[15px] box-border">
-      <div class={CARD_CLASS} style={cardStyle()}>
+      <div class={CARD_CLASS}>
         <div class="flex justify-between items-center mb-5">
           <h3 class="m-0 text-base text-[rgb(var(--text-base-rgb))]">{t('app.status.title')}</h3>
           <div class="flex items-center gap-2">
@@ -603,7 +586,7 @@ const AppSettings: Component = () => {
       </div>
 
       {/* Appearance: light/dark mode and one curated palette. */}
-      <div class={CARD_CLASS} style={cardStyle('45ms')}>
+      <div class={CARD_CLASS} style={{ 'animation-delay': '45ms' }}>
         <div class="flex justify-between items-center mb-5">
           <h3 class="m-0 text-base text-[rgb(var(--text-base-rgb))]">
             {t('app.appearance.title')}
@@ -709,7 +692,7 @@ const AppSettings: Component = () => {
       </div>
 
       {/* App font */}
-      <div class={CARD_CLASS} style={cardStyle('50ms')}>
+      <div class={CARD_CLASS} style={{ 'animation-delay': '50ms' }}>
         <div class="flex justify-between items-center mb-5">
           <h3 class="m-0 text-base text-[rgb(var(--text-base-rgb))]">{t('app.font.title')}</h3>
           <button
@@ -768,7 +751,7 @@ const AppSettings: Component = () => {
       </div>
 
       {/* Shortcut settings panel */}
-      <div class={CARD_CLASS} style={cardStyle('60ms')}>
+      <div class={CARD_CLASS} style={{ 'animation-delay': '60ms' }}>
         <div class="flex justify-between items-center mb-5">
           <div>
             <h3 class="m-0 text-base text-[rgb(var(--text-base-rgb))]">

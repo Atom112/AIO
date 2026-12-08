@@ -99,13 +99,7 @@ const FeedbackSection: Component = () => {
   };
 
   return (
-    <div
-      class="rounded-xl p-5 mt-4"
-      style={{
-        background: 'rgba(var(--text-base-rgb),0.03)',
-        border: '1px solid var(--border-dim)',
-      }}
-    >
+    <div class="settings-card p-5 mt-4">
       {/* Title */}
       <div class="flex items-center gap-2 mb-3">
         <Icon name="chat" size={16} class="text-[rgba(var(--text-base-rgb),0.6)]" />

@@ -120,14 +120,7 @@ export const CloudAccountCard: Component = () => {
   };
 
   return (
-    <div
-      class="rounded-xl p-6 animate-row-in"
-      style={{
-        background: 'rgba(var(--text-base-rgb), 0.035)',
-        'backdrop-filter': 'blur(16px)',
-        border: '1px solid var(--acrylic-border)',
-      }}
-    >
+    <div class="settings-card p-6 animate-row-in">
       <div class="flex justify-between items-center mb-5">
         <h3 class="m-0 text-base text-[rgb(var(--text-base-rgb))]">{t('settings.cloud.title')}</h3>
         <span class="text-xs text-[rgba(var(--text-base-rgb),0.55)] font-medium">

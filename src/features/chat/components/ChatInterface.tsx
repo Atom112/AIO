@@ -563,11 +563,14 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
         </div>
       </Show>
 
+      {/* scrollbar-gutter:stable reserves the 6px scrollbar lane from first paint, so the
+          message column does not jump left when a turn grows past the fold and the
+          scrollbar appears (same treatment as SubagentConversationView / HarnessMessageList). */}
       <div
         ref={scrollContainerRef}
         onScroll={handleScroll}
         onWheel={handleWheel}
-        class="flex-grow overflow-y-auto pb-[15px] z-[1]"
+        class="flex-grow overflow-y-auto pb-[15px] z-[1] [scrollbar-gutter:stable]"
       >
         <div ref={streamContentRef} class="flex flex-col min-h-full">
           <Show when={!props.activeTopic || (props.activeTopic?.history?.length ?? 0) === 0}>

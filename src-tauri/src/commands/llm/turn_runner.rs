@@ -1189,24 +1189,11 @@ impl AgentTurnRunner {
                             "reason": reason,
                         }),
                     );
-                    let note = "\n\n[工作交接] 本次任务未完成，已生成交接文档（含已完成内容与涉及文件，可据此继续）。";
-                    accumulated_content.push_str(note);
-                    let _ = window.emit(
-                        ev::LLM_CHUNK,
-                        StreamPayload {
-                            assistant_id: assistant_id_c.clone(),
-                            topic_id: topic_id_c.clone(),
-                            content: note.into(),
-                            done: false,
-                            error: None,
-                            input_tokens: None,
-                            output_tokens: None,
-                            context_tokens: None,
-                            cached_input_tokens: None,
-                            ttft_ms: None,
-                            images: None,
-                        },
-                    );
+                    // The doc is consume-once (read and deleted by the next turn), so a
+                    // transcript note announcing it would outlive the file and mislead the
+                    // user ("handoff doc generated" with no doc left to open) — the visible
+                    // transcript therefore only carries the real error, while the structured
+                    // record stays in the LLM_HANDOFF timeline step.
                     tracing::info!("[handoff] 未完成任务已生成交接文档: {}", path);
                 }
                 Err(err) => tracing::warn!("[handoff] 生成交接文档失败: {}", err),

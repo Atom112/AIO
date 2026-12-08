@@ -873,8 +873,26 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                                       setBranchOpen(false);
                                     } catch (e) {
                                       console.error('[git] switch branch failed:', e);
-                                      setBranchToast(t('chat.branchSwitchFailed'));
-                                      setTimeout(() => setBranchToast(null), 3000);
+                                      // Surface git's own diagnostic (dirty worktree, unknown
+                                      // branch, git missing from PATH). The backend already
+                                      // localized it via ierr!, so echo it verbatim — the old
+                                      // generic "check for uncommitted changes" line blamed that
+                                      // cause for every failure. Fall back to the generic line
+                                      // only when the rejection carried no text.
+                                      const detail = (
+                                        e instanceof Error ? e.message : String(e ?? '')
+                                      ).trim();
+                                      setBranchToast(
+                                        detail
+                                          ? t('chat.branchSwitchFailedDetail', {
+                                              error:
+                                                detail.length > 600
+                                                  ? detail.slice(0, 600) + '…'
+                                                  : detail,
+                                            })
+                                          : t('chat.branchSwitchFailed'),
+                                      );
+                                      setTimeout(() => setBranchToast(null), detail ? 8000 : 3000);
                                     }
                                   }}
                                 >
@@ -1208,7 +1226,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
       <Show when={branchToast()}>
         <Portal>
           <div
-            class="fixed bottom-5 left-5 z-[9999] max-w-[25vw] rounded-xl px-[18px] py-[10px] text-[rgb(var(--text-base-rgb))] text-[13px] font-medium shadow-[0_8px_32px_rgba(0,0,0,0.45)] select-none cursor-pointer"
+            class="fixed bottom-5 left-5 z-[9999] max-w-[36vw] max-h-[40vh] overflow-y-auto rounded-xl px-[18px] py-[10px] text-[rgb(var(--text-base-rgb))] text-[13px] font-medium shadow-[0_8px_32px_rgba(0,0,0,0.45)] select-none cursor-pointer whitespace-pre-wrap break-words"
             style={{
               color: 'var(--color-danger)',
               background: 'var(--popup-bg)',

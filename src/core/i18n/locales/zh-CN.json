@@ -161,6 +161,7 @@
   "chat.breadcrumbLabel": "对话层级",
   "chat.branchMessage": "从此处分支",
   "chat.branchSwitchFailed": "切换分支失败，请检查是否有未提交的更改。",
+  "chat.branchSwitchFailedDetail": "切换分支失败：{{error}}",
   "chat.branchTopic": "分支话题",
   "chat.expandBranches": "展开子话题",
   "chat.collapseBranches": "收起子话题",

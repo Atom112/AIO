@@ -161,6 +161,7 @@
   "chat.breadcrumbLabel": "Conversation hierarchy",
   "chat.branchMessage": "Branch from here",
   "chat.branchSwitchFailed": "Could not switch branches. Check for uncommitted changes.",
+  "chat.branchSwitchFailedDetail": "Could not switch branches: {{error}}",
   "chat.branchTopic": "Branched topic",
   "chat.expandBranches": "Expand branches",
   "chat.collapseBranches": "Collapse branches",

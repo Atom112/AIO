@@ -635,60 +635,62 @@ const AppSettings: Component = () => {
                 {(palette) => {
                   const isSelected = () => selectedPalette(paletteMode()).id === palette.id;
                   return (
-                    <button
-                      type="button"
-                      class="group flex items-center gap-3 py-2.5 border-b border-[var(--border-dim)] last:border-b-0 cursor-pointer text-left transition-colors"
-                      classList={{
-                        'hover:bg-[var(--hover-bg)]': !isSelected(),
-                        'bg-[rgba(var(--primary-rgb),0.08)]': isSelected(),
-                      }}
-                      aria-pressed={isSelected()}
-                      onClick={() => choosePalette(paletteMode(), palette.id)}
-                    >
-                      <span class="flex items-center gap-1.5 shrink-0">
-                        <span
-                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
-                          style={{ background: palette.background }}
-                        />
-                        <span
-                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
-                          style={{ background: palette.surface }}
-                        />
-                        <span
-                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
-                          style={{ background: palette.border }}
-                        />
-                        <span
-                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
-                          style={{ background: palette.text }}
-                        />
-                        <span
-                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
-                          style={{ background: palette.primary }}
-                        />
-                        <span
-                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
-                          style={{ background: palette.hover }}
-                        />
-                        <span
-                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
-                          style={{ background: palette.active }}
-                        />
-                      </span>
-                      <span
-                        class="flex-1 min-w-0 truncate text-[13px] transition-colors duration-150"
-                        style={{
-                          color: isSelected()
-                            ? 'rgb(var(--primary-rgb))'
-                            : 'rgba(var(--text-base-rgb), 0.8)',
+                    <div class="border-b border-[var(--border-dim)] last:border-b-0">
+                      <button
+                        type="button"
+                        class="group w-full flex items-center gap-3 px-3 py-2.5 rounded-md cursor-pointer text-left transition-colors"
+                        classList={{
+                          'hover:bg-[var(--hover-bg)]': !isSelected(),
+                          'bg-[rgba(var(--primary-rgb),0.08)]': isSelected(),
                         }}
+                        aria-pressed={isSelected()}
+                        onClick={() => choosePalette(paletteMode(), palette.id)}
                       >
-                        {palette.name}
-                      </span>
-                      <Show when={isSelected()}>
-                        <Icon name="check" size={14} class="text-pri shrink-0" />
-                      </Show>
-                    </button>
+                        <span class="flex items-center gap-1.5 shrink-0">
+                          <span
+                            class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                            style={{ background: palette.background }}
+                          />
+                          <span
+                            class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                            style={{ background: palette.surface }}
+                          />
+                          <span
+                            class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                            style={{ background: palette.border }}
+                          />
+                          <span
+                            class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                            style={{ background: palette.text }}
+                          />
+                          <span
+                            class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                            style={{ background: palette.primary }}
+                          />
+                          <span
+                            class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                            style={{ background: palette.hover }}
+                          />
+                          <span
+                            class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                            style={{ background: palette.active }}
+                          />
+                        </span>
+                        <span
+                          class="flex-1 min-w-0 truncate text-[13px] transition-colors duration-150"
+                          style={{
+                            color: isSelected()
+                              ? 'rgb(var(--primary-rgb))'
+                              : 'rgba(var(--text-base-rgb), 0.8)',
+                          }}
+                        >
+                          {palette.name}
+                        </span>
+                        <Show when={isSelected()}>
+                          <Icon name="check" size={14} class="text-pri shrink-0" />
+                        </Show>
+                      </button>
+                    </div>
                   );
                 }}
               </For>

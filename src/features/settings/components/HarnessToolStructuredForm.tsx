@@ -116,13 +116,7 @@ const HarnessToolStructuredForm: Component<HarnessToolStructuredFormProps> = (pr
 
   return (
     <Show when={keys().length > 0}>
-      <div
-        class="rounded-xl p-2"
-        style={{
-          background: 'rgba(var(--text-base-rgb),0.03)',
-          border: '1px solid var(--border-dim)',
-        }}
-      >
+      <div class="settings-card p-2">
         {/* Filter box for large catalogs (omp's full listing). */}
         <Show when={keys().length > 20}>
           <div class="px-3 pb-1 pt-2">

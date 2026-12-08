@@ -1,5 +1,6 @@
 import { Component, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { openSafeUrl } from '../../../core/utils/safeUrl';
+import BrowserSettings from './BrowserSettings';
 import FeedbackSection from './FeedbackSection';
 import {
   loadAppConfig,
@@ -61,6 +62,13 @@ import { locale, setLocale, t, type Locale } from '../../../core/i18n';
  * Structured result returned by the backend check_app_update (mirrors src-tauri/src/commands/update.rs)
  * The `kind` field acts as the tag; the frontend shows a different hint per kind
  */
+
+/**
+ * Shared settings card surface (see `.settings-card`). Every card must use it:
+ * the status card used to carry its own 3.5% tint with a 16px blur while the
+ * rest used 4% + acrylic blur, so it rendered a different shade next to them.
+ */
+const CARD_CLASS = 'settings-card p-6 animate-row-in';
 
 /**
  * App settings page component
@@ -367,14 +375,7 @@ const AppSettings: Component = () => {
 
   return (
     <div class="flex flex-col gap-[15px] box-border">
-      <div
-        class="rounded-xl p-6 animate-row-in"
-        style={{
-          background: 'rgba(var(--text-base-rgb), 0.035)',
-          'backdrop-filter': 'blur(16px)',
-          border: '1px solid var(--acrylic-border)',
-        }}
-      >
+      <div class={CARD_CLASS}>
         <div class="flex justify-between items-center mb-5">
           <h3 class="m-0 text-base text-[rgb(var(--text-base-rgb))]">{t('app.status.title')}</h3>
           <div class="flex items-center gap-2">
@@ -586,15 +587,7 @@ const AppSettings: Component = () => {
       </div>
 
       {/* Appearance: light/dark mode and one curated palette. */}
-      <div
-        class="bg-[rgba(var(--overlay-rgb),0.04)] rounded-xl p-6 animate-row-in"
-        style={{
-          'backdrop-filter': 'blur(var(--acrylic-blur))',
-          border: '1px solid var(--acrylic-border)',
-          'border-radius': 'var(--acrylic-radius)',
-          'animation-delay': '45ms',
-        }}
-      >
+      <div class={CARD_CLASS} style={{ 'animation-delay': '45ms' }}>
         <div class="flex justify-between items-center mb-5">
           <h3 class="m-0 text-base text-[rgb(var(--text-base-rgb))]">
             {t('app.appearance.title')}
@@ -635,60 +628,62 @@ const AppSettings: Component = () => {
                 {(palette) => {
                   const isSelected = () => selectedPalette(paletteMode()).id === palette.id;
                   return (
-                    <button
-                      type="button"
-                      class="group flex items-center gap-3 py-2.5 border-b border-[var(--border-dim)] last:border-b-0 cursor-pointer text-left transition-colors"
-                      classList={{
-                        'hover:bg-[var(--hover-bg)]': !isSelected(),
-                        'bg-[rgba(var(--primary-rgb),0.08)]': isSelected(),
-                      }}
-                      aria-pressed={isSelected()}
-                      onClick={() => choosePalette(paletteMode(), palette.id)}
-                    >
-                      <span class="flex items-center gap-1.5 shrink-0">
-                        <span
-                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
-                          style={{ background: palette.background }}
-                        />
-                        <span
-                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
-                          style={{ background: palette.surface }}
-                        />
-                        <span
-                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
-                          style={{ background: palette.border }}
-                        />
-                        <span
-                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
-                          style={{ background: palette.text }}
-                        />
-                        <span
-                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
-                          style={{ background: palette.primary }}
-                        />
-                        <span
-                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
-                          style={{ background: palette.hover }}
-                        />
-                        <span
-                          class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
-                          style={{ background: palette.active }}
-                        />
-                      </span>
-                      <span
-                        class="flex-1 min-w-0 truncate text-[13px] transition-colors duration-150"
-                        style={{
-                          color: isSelected()
-                            ? 'rgb(var(--primary-rgb))'
-                            : 'rgba(var(--text-base-rgb), 0.8)',
+                    <div class="border-b border-[var(--border-dim)] last:border-b-0">
+                      <button
+                        type="button"
+                        class="group w-full flex items-center gap-3 px-3 py-2.5 rounded-md cursor-pointer text-left transition-colors"
+                        classList={{
+                          'hover:bg-[var(--hover-bg)]': !isSelected(),
+                          'bg-[rgba(var(--primary-rgb),0.08)]': isSelected(),
                         }}
+                        aria-pressed={isSelected()}
+                        onClick={() => choosePalette(paletteMode(), palette.id)}
                       >
-                        {palette.name}
-                      </span>
-                      <Show when={isSelected()}>
-                        <Icon name="check" size={14} class="text-pri shrink-0" />
-                      </Show>
-                    </button>
+                        <span class="flex items-center gap-1.5 shrink-0">
+                          <span
+                            class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                            style={{ background: palette.background }}
+                          />
+                          <span
+                            class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                            style={{ background: palette.surface }}
+                          />
+                          <span
+                            class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                            style={{ background: palette.border }}
+                          />
+                          <span
+                            class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                            style={{ background: palette.text }}
+                          />
+                          <span
+                            class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                            style={{ background: palette.primary }}
+                          />
+                          <span
+                            class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                            style={{ background: palette.hover }}
+                          />
+                          <span
+                            class="w-4 h-4 rounded-full border border-[var(--border-dim)]"
+                            style={{ background: palette.active }}
+                          />
+                        </span>
+                        <span
+                          class="flex-1 min-w-0 truncate text-[13px] transition-colors duration-150"
+                          style={{
+                            color: isSelected()
+                              ? 'rgb(var(--primary-rgb))'
+                              : 'rgba(var(--text-base-rgb), 0.8)',
+                          }}
+                        >
+                          {palette.name}
+                        </span>
+                        <Show when={isSelected()}>
+                          <Icon name="check" size={14} class="text-pri shrink-0" />
+                        </Show>
+                      </button>
+                    </div>
                   );
                 }}
               </For>
@@ -698,15 +693,7 @@ const AppSettings: Component = () => {
       </div>
 
       {/* App font */}
-      <div
-        class="bg-[rgba(var(--overlay-rgb),0.04)] rounded-xl p-6 animate-row-in"
-        style={{
-          'backdrop-filter': 'blur(var(--acrylic-blur))',
-          border: '1px solid var(--acrylic-border)',
-          'border-radius': 'var(--acrylic-radius)',
-          'animation-delay': '50ms',
-        }}
-      >
+      <div class={CARD_CLASS} style={{ 'animation-delay': '50ms' }}>
         <div class="flex justify-between items-center mb-5">
           <h3 class="m-0 text-base text-[rgb(var(--text-base-rgb))]">{t('app.font.title')}</h3>
           <button
@@ -764,16 +751,10 @@ const AppSettings: Component = () => {
         </div>
       </div>
 
+      <BrowserSettings />
+
       {/* Shortcut settings panel */}
-      <div
-        class="bg-[rgba(var(--overlay-rgb),0.04)] rounded-xl p-6 animate-row-in"
-        style={{
-          'backdrop-filter': 'blur(var(--acrylic-blur))',
-          border: '1px solid var(--acrylic-border)',
-          'border-radius': 'var(--acrylic-radius)',
-          'animation-delay': '60ms',
-        }}
-      >
+      <div class={CARD_CLASS} style={{ 'animation-delay': '60ms' }}>
         <div class="flex justify-between items-center mb-5">
           <div>
             <h3 class="m-0 text-base text-[rgb(var(--text-base-rgb))]">

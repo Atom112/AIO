@@ -1260,6 +1260,38 @@ fn derive_allow_rule(
                 rule.path_pattern = Some(path.to_string());
             }
         }
+        tool_names::BROWSER_ACTION => {
+            // The unit of trust is the origin, not the tool: approving a click on
+            // example.com must not auto-approve example.org later. `prepare_arguments`
+            // injects `url` (the navigation target, or the current page URL with its
+            // query stripped for non-navigation actions), so the derived rule is
+            // always `<origin>/**`. No url means no safe scope → no rule.
+            let url = ctx.arguments.get("url").and_then(|v| v.as_str())?;
+            let Ok(parsed) = url::Url::parse(url) else {
+                return None;
+            };
+            if !matches!(parsed.scheme(), "http" | "https") {
+                return None;
+            }
+            rule.path_pattern = Some(format!("{}/**", parsed.origin().ascii_serialization()));
+        }
+        tool_names::BROWSER_SESSION => {
+            // Scoped to this project's exact profile directory, never to every
+            // project's browser.
+            let path = ctx.arguments.get("path").and_then(|v| v.as_str())?;
+            if path.is_empty() {
+                return None;
+            }
+            rule.path_pattern = Some(path.to_string());
+        }
+        // Only readable/derived state; no safe narrowing exists.
+        tool_names::BROWSER_SNAPSHOT
+        | tool_names::BROWSER_READ
+        | tool_names::BROWSER_SCREENSHOT => {
+            return None;
+        }
+        // Arbitrary page code never gets an "always allow" rule.
+        tool_names::BROWSER_SCRIPT => return None,
         _ => {
             // MCP tools: scope to the same server (when not a builtin server)
             if ctx.server_id != crate::core::ids::BUILTIN_SERVER_ID
@@ -1387,4 +1419,100 @@ pub async fn get_mcp_prompt(
 #[tauri::command]
 pub async fn list_mcp_transports(mgr: State<'_, McpServerManager>) -> Result<Vec<String>, String> {
     Ok(mgr.list().into_iter().map(|s| s.to_string()).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ctx(tool: &str, arguments: Value) -> crate::plugins::mcp::ApprovalContext {
+        crate::plugins::mcp::ApprovalContext {
+            server_id: crate::core::ids::BUILTIN_SERVER_ID.into(),
+            tool_name: tool.into(),
+            arguments,
+            project_path: None,
+        }
+    }
+
+    #[test]
+    fn browser_action_derives_origin_scope() {
+        let rule = derive_allow_rule(
+            &ctx(
+                tool_names::BROWSER_ACTION,
+                serde_json::json!({"action": "click", "ref": "@e1", "url": "https://example.com/page?q=1"}),
+            ),
+            false,
+        )
+        .expect("origin-scoped rule");
+        assert_eq!(rule.path_pattern.as_deref(), Some("https://example.com/**"));
+        assert_eq!(rule.tool_pattern, tool_names::BROWSER_ACTION);
+        // The derived scope allows the same origin and nothing that merely looks like it.
+        let mode = crate::core::models::AgentMode::Normal;
+        let server = crate::core::ids::BUILTIN_FS_SERVER_ID;
+        let same_origin = serde_json::json!({"action": "click", "ref": "@e1", "url": "https://example.com/other"});
+        assert_eq!(
+            crate::core::permission::check_permission(
+                tool_names::BROWSER_ACTION,
+                server,
+                &same_origin,
+                &mode,
+                std::slice::from_ref(&rule),
+            ),
+            crate::core::permission::PermissionAction::Allow
+        );
+        let suffix_attack = serde_json::json!({"action": "click", "ref": "@e1", "url": "https://example.com.evil.test/other"});
+        assert_eq!(
+            crate::core::permission::check_permission(
+                tool_names::BROWSER_ACTION,
+                server,
+                &suffix_attack,
+                &mode,
+                std::slice::from_ref(&rule),
+            ),
+            crate::core::permission::PermissionAction::Ask
+        );
+    }
+
+    #[test]
+    fn browser_action_without_url_derives_nothing() {
+        assert!(derive_allow_rule(
+            &ctx(
+                tool_names::BROWSER_ACTION,
+                serde_json::json!({"action": "back"})
+            ),
+            false
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn browser_session_derives_exact_profile_path() {
+        let rule = derive_allow_rule(
+            &ctx(
+                tool_names::BROWSER_SESSION,
+                serde_json::json!({"action": "open", "path": "/data/browser/profiles/p_x"}),
+            ),
+            false,
+        )
+        .expect("profile-scoped rule");
+        assert_eq!(
+            rule.path_pattern.as_deref(),
+            Some("/data/browser/profiles/p_x")
+        );
+    }
+
+    #[test]
+    fn read_only_and_script_browser_tools_derive_nothing() {
+        for tool in [
+            tool_names::BROWSER_SCRIPT,
+            tool_names::BROWSER_SNAPSHOT,
+            tool_names::BROWSER_READ,
+            tool_names::BROWSER_SCREENSHOT,
+        ] {
+            assert!(
+                derive_allow_rule(&ctx(tool, serde_json::json!({"code": "1"})), false).is_none(),
+                "{tool} must not derive an always-allow rule"
+            );
+        }
+    }
 }

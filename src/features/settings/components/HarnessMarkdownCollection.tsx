@@ -93,13 +93,7 @@ const HarnessMarkdownCollection: Component<HarnessMarkdownCollectionProps> = (pr
   };
 
   return (
-    <div
-      class="rounded-xl p-4"
-      style={{
-        background: 'rgba(var(--text-base-rgb),0.03)',
-        border: '1px solid var(--border-dim)',
-      }}
-    >
+    <div class="settings-card p-4">
       <div class="text-xs font-semibold text-[rgba(var(--text-base-rgb),0.7)] mb-2">
         {props.label}
       </div>

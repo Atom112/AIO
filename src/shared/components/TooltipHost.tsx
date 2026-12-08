@@ -167,6 +167,16 @@ const TooltipHost: Component = () => {
       const el = tipEl;
       const anchor = trigger;
       if (!el || !anchor || !anchor.isConnected) return;
+      // Short titles must stay on one line: the shrink-to-fit box can land
+      // exactly on the text width, and sub-pixel glyph rounding then pushes the
+      // last character onto a second line ("最大化" -> "最大\n化"). Measure the
+      // unwrapped width once; only titles that would exceed the max width wrap.
+      const maxWidth = parseFloat(getComputedStyle(el).maxWidth) || 340;
+      el.style.whiteSpace = 'nowrap';
+      el.style.maxWidth = 'none';
+      const unwrappedWidth = el.offsetWidth;
+      el.style.maxWidth = '';
+      if (unwrappedWidth > maxWidth || content()!.includes('\n')) el.style.whiteSpace = '';
       const rect = anchor.getBoundingClientRect();
       const width = el.offsetWidth;
       const height = el.offsetHeight;

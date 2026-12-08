@@ -352,7 +352,7 @@ const SubagentModelSettings: Component = () => {
           const ps = getSubagentProfileStyle(profile.id);
           return (
             <div
-              class="bg-[rgba(var(--overlay-rgb),0.03)] rounded-xl border border-[var(--border-dim)] overflow-hidden animate-row-in"
+              class="settings-card overflow-hidden animate-row-in"
               style={{ 'animation-delay': `${(index() + 1) * 30}ms` }}
             >
               {/* Profile header */}
@@ -555,7 +555,7 @@ const SubagentModelSettings: Component = () => {
             </button>
           }
         >
-          <div class="bg-[rgba(var(--surface-bg),0.35)] rounded-xl border border-[var(--border-dim)] overflow-hidden p-4 space-y-3">
+          <div class="settings-card overflow-hidden p-4 space-y-3">
             <h3 class="text-sm text-[rgb(var(--text-base-rgb))] font-semibold m-0">
               {t('subagent.createTitle')}
             </h3>

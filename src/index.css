@@ -749,7 +749,7 @@ body {
 }
 
 /* ══════════════════════════════════════════════
-   @layer components (contains only .code-body)
+   @layer components (shared surfaces + code body)
    ══════════════════════════════════════════════ */
 
 @layer components {
@@ -761,6 +761,17 @@ body {
   }
   .active-glow-sm {
     background: rgba(var(--primary-rgb), 0.14);
+  }
+
+  /* Settings page panels (Providers, MCP, Skills, Usage, Models, Team, App and
+     the Harness tool config pages). One surface for every card so panels on the
+     same page and across pages render the same shade in every palette. No
+     backdrop blur: the pane behind is a flat tint, and per-card blur radii plus
+     compositing rounding are what made identical cards drift apart. */
+  .settings-card {
+    background: rgba(var(--overlay-rgb), 0.04);
+    border: 1px solid var(--acrylic-border);
+    border-radius: var(--acrylic-radius);
   }
 
   /* ── Code blocks: per-scheme syntax themes ──
@@ -1449,6 +1460,38 @@ input[type='number']::-webkit-inner-spin-button {
 /* Tab switches animate the shared indicator's left/width; text colour fades. */
 .chat-tab {
   transition: color 160ms ease;
+}
+
+/* Floating copy of the tab under the pointer while reordering. The in-strip tab
+   stays dimmed, so the pair reads as "this tab is the one moving". */
+.chat-tab-drag-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 1000;
+  pointer-events: none;
+  opacity: 0.85;
+  /* Outline, not border: the ghost is cloned at the source tab's border-box
+     width, and a 1px border would steal 2px from the flex content and make the
+     label (e.g. "设置") wrap into a vertical column. */
+  outline: 1px solid var(--tabs-border);
+  outline-offset: -1px;
+  border-radius: 8px;
+  background: var(--tabs-solid);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  will-change: transform;
+}
+
+/* The ghost keeps the source tab's exact width; never let its label re-flow
+   into a narrower column (Chinese settings labels have no truncation). */
+.chat-tab-drag-ghost > span {
+  white-space: nowrap;
+}
+
+/* The source tab only reveals its close button on hover; the floating copy
+   should show the full tab face, close icon included, like VSCode's drag ghost. */
+.chat-tab-drag-ghost button {
+  opacity: 0.7;
 }
 
 /* Keep labels, close buttons and icons above the sliding indicator; the tab's

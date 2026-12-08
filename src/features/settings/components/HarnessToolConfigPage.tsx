@@ -135,13 +135,7 @@ const HarnessToolConfigPage: Component<HarnessToolConfigPageProps> = (props) => 
 
         {/* ===== Overview ===== */}
         <Section title={t('harness.conf.overview')}>
-          <div
-            class="rounded-xl p-4 text-xs"
-            style={{
-              background: 'rgba(var(--text-base-rgb),0.03)',
-              border: '1px solid var(--border-dim)',
-            }}
-          >
+          <div class="settings-card p-4 text-xs">
             <div class="text-[rgba(var(--text-base-rgb),0.6)] mb-2">
               {t('harness.conf.configFiles')}
             </div>
@@ -216,13 +210,7 @@ const HarnessToolConfigPage: Component<HarnessToolConfigPageProps> = (props) => 
 
         {/* ===== Credentials ===== */}
         <Section title={t('harness.conf.credentials')}>
-          <div
-            class="rounded-xl p-4"
-            style={{
-              background: 'rgba(var(--text-base-rgb),0.03)',
-              border: '1px solid var(--border-dim)',
-            }}
-          >
+          <div class="settings-card p-4">
             <HarnessToolCredentials toolId={toolId()} toolName={tool()?.name ?? toolId()} />
           </div>
         </Section>

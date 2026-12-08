@@ -160,14 +160,7 @@ const UsageSettings: Component = () => {
               </div>
 
               {/* Heatmap - fixed 365 days, independent of the time range */}
-              <div
-                class="rounded-xl p-5 animate-row-in"
-                style={{
-                  background: 'rgba(var(--overlay-rgb), 0.05)',
-                  border: '1px solid var(--border-dim)',
-                  'animation-delay': '90ms',
-                }}
-              >
+              <div class="settings-card p-5 animate-row-in" style={{ 'animation-delay': '90ms' }}>
                 <div
                   class="text-xs font-bold uppercase tracking-wider mb-3"
                   style={{ color: 'rgba(var(--text-base-rgb),0.42)' }}
@@ -185,13 +178,7 @@ const UsageSettings: Component = () => {
               <Show when={byModel().length > 0}>
                 {/* fade-only entrance: this section mounts on heatmap click; rowIn's
                     translateY would transiently overflow the scroll area and flash a scrollbar */}
-                <div
-                  class="rounded-xl p-5 animate-fade-only"
-                  style={{
-                    background: 'rgba(var(--overlay-rgb), 0.05)',
-                    border: '1px solid var(--border-dim)',
-                  }}
-                >
+                <div class="settings-card p-5 animate-fade-only">
                   <Show
                     when={selectedDate()}
                     fallback={

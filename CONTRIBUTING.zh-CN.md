@@ -33,6 +33,8 @@
 
 长期分支只有两条：**`dev`（集成分支）** 与 **`master`（仅含已发布内容）**。所有改动经 PR 进入 `dev`。
 
+**流向是单向的：`dev-<类型>-<主题>` → `dev` → `master`。** 不要直接向 `dev` 或 `master` 提交，并保持 `dev` 是 `master` 的超集（`git rev-list --count origin/dev..master` 必须为 `0`）；一旦 `master` 领先，就开一个 `master` → `dev` 的同步 PR。
+
 - **功能分支**：从最新 `dev` 切出，命名 `dev-<类型>-<主题>`，如 `dev-feat-memory-panel`、`dev-fix-settings-jank`。不建议 `dev/<name>`——Git 不允许在 `dev` 分支存在时创建 `dev/` 命名空间。
 - **单一职责**：一个分支只做一件事（一个特性 / 一个修复），保持可独立评审、可干净回退。
 - **保持新鲜**：开发期间定期把 `dev` 合入功能分支（merge 即可，无需 rebase 已推送的分支）。

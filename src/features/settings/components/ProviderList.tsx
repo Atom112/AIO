@@ -3,9 +3,8 @@
  * Route: /settings/ (nested-route default page)
  *
  * Layout:
- * 1. Top: local model management block (migrated from ProviderSettings.tsx, logic unchanged)
- * 2. Middle: catalog metadata stats (provider/model/version)
- * 3. Bottom: provider list (catalog + custom), each row opens its detail page
+ * 1. Top: search toolbar with catalog sync button and update time
+ * 2. Bottom: provider list (catalog + custom), each row opens its detail page
  *
  * Data flow:
  * - Provider list: catalog.providers + custom entries from providerConfigs
@@ -19,7 +18,6 @@ import Switch from '../../../shared/components/Switch';
 // Shared toast state + bubble (settings boilerplate convergence)
 import { ToastBubble, useToast } from '../../../shared/components/Toast';
 import {
-  btnBadge,
   btnDangerOutline,
   btnPrimaryOutline,
   btnSecondary,
@@ -47,9 +45,9 @@ import { getProviderLogo } from '../../../core/utils/modelLogo';
 import type { ProviderConfig, ProviderMeta } from '../../../core/utils/models';
 import { formatNumber, reportError, t } from '../../../core/i18n';
 
-// ============== Catalog stats + sync ==============
+// ============== Catalog sync controls ==============
 
-const CatalogStats: Component = () => {
+const CatalogSync: Component = () => {
   const [updating, setUpdating] = createSignal(false);
   const [result, setResult] = createSignal<{ ok: boolean; msg: string } | null>(null);
 
@@ -76,33 +74,28 @@ const CatalogStats: Component = () => {
   };
 
   return (
-    <div
-      class="settings-card mb-4 p-4 flex items-center justify-end animate-row-in"
-      style={{ 'animation-delay': '30ms' }}
-    >
-      <div class="flex items-center gap-3">
-        <Show when={result()}>
-          <span
-            class="text-[10px]"
-            classList={{
-              'text-green-300': result()!.ok,
-              'text-red-300': !result()!.ok,
-            }}
-          >
-            {result()!.msg}
-          </span>
-        </Show>
-        <span class="text-[10px] text-[rgba(var(--text-base-rgb),0.4)]">
-          {t('provider.updatedAt', { time: formatRelativeTime(modelsCatalogGeneratedAt()) })}
+    <>
+      <Show when={result()}>
+        <span
+          class="text-[10px] shrink-0"
+          classList={{
+            'text-green-300': result()!.ok,
+            'text-red-300': !result()!.ok,
+          }}
+        >
+          {result()!.msg}
         </span>
-        <button type="button" class={btnBadge} onClick={handleSync} disabled={updating()}>
-          <Show when={updating()} fallback={<Icon name="refresh" size={11} />}>
-            <Icon name="spinner" size={11} class="animate-spin" />
-          </Show>
-          {updating() ? t('provider.syncing') : t('provider.sync')}
-        </button>
-      </div>
-    </div>
+      </Show>
+      <button type="button" class={btnSecondarySm} onClick={handleSync} disabled={updating()}>
+        <Show when={updating()} fallback={<Icon name="refresh" size={11} />}>
+          <Icon name="spinner" size={11} class="animate-spin" />
+        </Show>
+        {updating() ? t('provider.syncing') : t('provider.sync')}
+      </button>
+      <span class="text-[10px] shrink-0 whitespace-nowrap text-[rgba(var(--text-base-rgb),0.4)]">
+        {t('provider.updatedAt', { time: formatRelativeTime(modelsCatalogGeneratedAt()) })}
+      </span>
+    </>
   );
 };
 
@@ -279,9 +272,7 @@ const ProviderList: Component<ProviderListProps> = (props) => {
 
   return (
     <div class="pr-1">
-      <CatalogStats />
-
-      {/* Search */}
+      {/* Search + catalog sync toolbar */}
       <div
         class="mb-3 flex items-center gap-2.5 animate-row-in"
         style={{ 'animation-delay': '60ms' }}
@@ -303,6 +294,7 @@ const ProviderList: Component<ProviderListProps> = (props) => {
         <button type="button" class={btnSecondarySm} onClick={() => setShowAddCustom(true)}>
           {t('provider.addCustom')}
         </button>
+        <CatalogSync />
       </div>
 
       {/* Custom provider modal */}

@@ -273,3 +273,198 @@ pub async fn ask_btw_question(
     );
     Ok(())
 }
+
+/// Which DSML envelope is currently being suppressed.
+#[derive(Clone, Copy)]
+enum DsmlBlock {
+    ToolCalls,
+    Invoke,
+}
+
+/// Fullwidth (U+FF5C) and ASCII spellings of the DeepSeek DSML markers.
+///
+/// Reference: `docs/toolconv/deepseek.md` in oh-my-pi — newer DeepSeek models emit
+/// `<｜​DSML｜tool_calls>` / `<｜​DSML｜invoke …>` envelopes, and OpenAI-compatible
+/// gateways may leak them into `content` instead of structured `tool_calls`.
+const DSML_TOOL_CALLS_OPEN: [&str; 2] = ["<\u{FF5C}DSML\u{FF5C}tool_calls>", "<|DSML|tool_calls>"];
+const DSML_TOOL_CALLS_CLOSE: [&str; 2] =
+    ["</\u{FF5C}DSML\u{FF5C}tool_calls>", "</|DSML|tool_calls>"];
+const DSML_INVOKE_OPEN: [&str; 2] = ["<\u{FF5C}DSML\u{FF5C}invoke ", "<|DSML|invoke "];
+const DSML_INVOKE_CLOSE: [&str; 2] = ["</\u{FF5C}DSML\u{FF5C}invoke>", "</|DSML|invoke>"];
+const DSML_OPENERS: [(&str, DsmlBlock); 4] = [
+    (DSML_TOOL_CALLS_OPEN[0], DsmlBlock::ToolCalls),
+    (DSML_TOOL_CALLS_OPEN[1], DsmlBlock::ToolCalls),
+    (DSML_INVOKE_OPEN[0], DsmlBlock::Invoke),
+    (DSML_INVOKE_OPEN[1], DsmlBlock::Invoke),
+];
+/// Safety valve for an unclosed envelope: beyond this the buffer is dropped rather
+/// than growing without bound (the SSE line buffer already caps the wire itself).
+const DSML_BLOCK_LIMIT: usize = 256 * 1024;
+
+fn close_markers(block: DsmlBlock) -> &'static [&'static str] {
+    match block {
+        DsmlBlock::ToolCalls => &DSML_TOOL_CALLS_CLOSE,
+        DsmlBlock::Invoke => &DSML_INVOKE_CLOSE,
+    }
+}
+
+fn find_first(haystack: &str, markers: &[&str]) -> Option<(usize, usize)> {
+    markers
+        .iter()
+        .filter_map(|marker| haystack.find(marker).map(|idx| (idx, marker.len())))
+        .min_by_key(|(idx, _)| *idx)
+}
+
+fn find_open(haystack: &str) -> Option<(usize, &'static str, DsmlBlock)> {
+    let mut best: Option<(usize, &'static str, DsmlBlock)> = None;
+    for (marker, block) in DSML_OPENERS {
+        if let Some(idx) = haystack.find(marker) {
+            if best.is_none_or(|(found, _, _)| idx < found) {
+                best = Some((idx, marker, block));
+            }
+        }
+    }
+    best
+}
+
+/// Length of the longest suffix that is a strict prefix of an opener: it must be
+/// held back until the next chunk proves whether the marker completes.
+fn partial_opener_len(buf: &str) -> usize {
+    DSML_OPENERS.iter().fold(0, |best, (marker, _)| {
+        let max = marker.len().min(buf.len());
+        (1..=max)
+            .rev()
+            .find(|&n| marker.is_char_boundary(n) && buf.ends_with(&marker[..n]))
+            .map_or(best, |n| best.max(n))
+    })
+}
+
+/// Streaming filter for DSML envelopes that leak into visible text.
+///
+/// Kept as a stream filter because content reaches the overlay token by token;
+/// an end-of-stream removal would already have rendered the markup.
+#[derive(Default)]
+struct DsmlFilter {
+    pending: String,
+    block: Option<DsmlBlock>,
+}
+
+impl DsmlFilter {
+    /// Feeds one content delta and returns the visible text it completes.
+    fn push(&mut self, chunk: &str) -> String {
+        self.pending.push_str(chunk);
+        let mut out = String::new();
+        loop {
+            if let Some(block) = self.block {
+                let Some((idx, len)) = find_first(&self.pending, close_markers(block)) else {
+                    if self.pending.len() > DSML_BLOCK_LIMIT {
+                        self.pending.clear();
+                        self.block = None;
+                    }
+                    break;
+                };
+                self.pending.drain(..idx + len);
+                self.block = None;
+                continue;
+            }
+            let Some((idx, marker, block)) = find_open(&self.pending) else {
+                let split = self.pending.len() - partial_opener_len(&self.pending);
+                out.push_str(&self.pending[..split]);
+                self.pending.drain(..split);
+                break;
+            };
+            out.push_str(&self.pending[..idx]);
+            self.pending.drain(..idx + marker.len());
+            self.block = Some(block);
+        }
+        out
+    }
+
+    /// Flushes at end of stream: an unfinished envelope is dropped, a pending
+    /// partial marker is not prose, everything else is returned.
+    fn finish(&mut self) -> String {
+        if self.block.is_some() {
+            self.pending.clear();
+            self.block = None;
+            return String::new();
+        }
+        if self.pending.len() == partial_opener_len(&self.pending) {
+            self.pending.clear();
+            return String::new();
+        }
+        std::mem::take(&mut self.pending)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FULLWIDTH_BLOCK: &str = "<\u{FF5C}DSML\u{FF5C}tool_calls>\n\
+<\u{FF5C}DSML\u{FF5C}invoke name=\"execute_command\">\n\
+<\u{FF5C}DSML\u{FF5C}parameter name=\"command\" string=\"true\">git status</\u{FF5C}DSML\u{FF5C}parameter>\n\
+</\u{FF5C}DSML\u{FF5C}invoke>\n\
+</\u{FF5C}DSML\u{FF5C}tool_calls>";
+
+    #[test]
+    fn strips_fullwidth_envelope_and_keeps_surrounding_text() {
+        let mut filter = DsmlFilter::default();
+        let visible = filter.push("答案：");
+        assert_eq!(visible, "答案：");
+        let visible = filter.push(FULLWIDTH_BLOCK);
+        assert_eq!(visible, "");
+        let visible = filter.push("完成。");
+        assert_eq!(visible, "完成。");
+        assert_eq!(filter.finish(), "");
+    }
+
+    #[test]
+    fn strips_ascii_envelope_and_standalone_invoke() {
+        let mut filter = DsmlFilter::default();
+        let out = filter.push(
+            "a <|DSML|tool_calls><|DSML|invoke name=\"t\"><|DSML|parameter name=\"x\">1</|DSML|parameter></|DSML|invoke></|DSML|tool_calls> b",
+        );
+        assert_eq!(out, "a  b");
+
+        let mut filter = DsmlFilter::default();
+        let out = filter
+            .push("x <\u{FF5C}DSML\u{FF5C}invoke name=\"t\">y</\u{FF5C}DSML\u{FF5C}invoke> z");
+        assert_eq!(out, "x  z");
+    }
+
+    /// The envelope can be split at any char boundary; the reassembled visible
+    /// text must match the whole-input result (streaming contract).
+    #[test]
+    fn strips_envelope_across_every_char_boundary() {
+        let input = format!("前置{FULLWIDTH_BLOCK}后置");
+        let expected = "前置后置";
+        for split in 0..=input.len() {
+            if !input.is_char_boundary(split) {
+                continue;
+            }
+            let mut filter = DsmlFilter::default();
+            let mut out = filter.push(&input[..split]);
+            out.push_str(&filter.push(&input[split..]));
+            out.push_str(&filter.finish());
+            assert_eq!(out, expected, "split at byte {split}");
+        }
+    }
+
+    #[test]
+    fn holds_partial_opener_until_next_chunk() {
+        let mut filter = DsmlFilter::default();
+        assert_eq!(filter.push("hello<"), "hello");
+        assert_eq!(
+            filter.push("|DSML|tool_calls>gone</|DSML|tool_calls>!"),
+            "!"
+        );
+        assert_eq!(filter.finish(), "");
+    }
+
+    #[test]
+    fn ordinary_text_is_unchanged() {
+        let mut filter = DsmlFilter::default();
+        assert_eq!(filter.push("a < b & c"), "a < b & c");
+        assert_eq!(filter.finish(), "");
+    }
+}

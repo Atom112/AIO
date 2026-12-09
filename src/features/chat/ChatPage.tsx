@@ -387,6 +387,13 @@ const ChatPage: Component = () => {
     selectedModel,
     currentAssistant,
     activeTopic,
+    projectInfo: () => {
+      const project = currentProject();
+      return project ? { path: project.path, name: project.name } : null;
+    },
+    projectId: currentProjectId,
+    webSearchEnabled,
+    isChatMode,
   });
 
   const { handleFileUpload } = useAttachments({

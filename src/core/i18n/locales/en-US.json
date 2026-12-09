@@ -169,6 +169,7 @@
   "chat.btw.close": "Close",
   "chat.btw.empty": "(empty)",
   "chat.btw.label": "BTW",
+  "chat.btw.noAnswer": "The model returned no text (it attempted a tool call, which /btw does not execute).",
   "chat.btw.thinking": "AI is thinking...",
   "chat.clearConfirm": "Clear the current conversation history? This cannot be undone.",
   "chat.closePanel": "Close panel",

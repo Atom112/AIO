@@ -3,22 +3,46 @@
 //! These commands answer quick contextual questions without modifying the main conversation.
 
 use crate::core::events as ev;
+use crate::core::models::AgentMode;
+use crate::core::state::DbState;
 use crate::ierr;
 use futures_util::StreamExt;
 use serde_json::json;
-use tauri::{Emitter, Window};
+use tauri::{AppHandle, Emitter, Window};
 
-/// `/btw` side-question command: answers a short question from the current conversation context (no tools, streaming, leaves conversation history untouched).
+/// `/btw` side-question command: answers a short question from the current conversation context (no tool execution, streaming, leaves conversation history untouched).
 ///
-/// Takes a message list built by the frontend (conversation history + the btw question),
+/// Takes a message list built by the frontend (same system/history stack as the main turn + the btw question),
 /// calls the LLM over SSE streaming, and pushes each chunk to the target frontend overlay via the `btw-chunk` event.
+///
+/// # Parameters
+/// - `assistant_id`: the assistant whose persisted agent mode selects the attached tool catalog
+/// - `project_id`: active project (tool catalog + project-root resolution)
+/// - `web_search_enabled`: whether the main turn would carry web tools
+/// - `skills`: enabled skills (their `read_skill` tool is attached when non-empty)
+///
+/// `tools` is sent with `tool_choice: "none"` on purpose: providers that emit native
+/// DSML tool-call tokens only parse them when a tool catalog is present, so a catalog-less
+/// request leaks raw `<｜DSML｜tool_calls>` markup into visible text. Declaring the catalog
+/// keeps the model on the protocol channel; `none` plus the frontend's no-tools reminder
+/// keeps this turn tool-free, and any structured call is discarded by the parser below.
 #[tauri::command]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "Tauri IPC: the flat signature is the command surface"
+)]
 pub async fn ask_btw_question(
+    app: AppHandle,
     window: Window,
+    db_state: tauri::State<'_, DbState>,
     api_url: String,
     api_key: String,
     model: String,
     overlay_id: String,
+    assistant_id: String,
+    project_id: Option<String>,
+    web_search_enabled: bool,
+    skills: Vec<crate::core::models::SkillConfig>,
     messages_json: String,
 ) -> Result<(), String> {
     let mut messages: Vec<serde_json::Value> = serde_json::from_str(&messages_json)
@@ -47,9 +71,44 @@ pub async fn ask_btw_question(
         &crate::utils::url_validation::HttpUrlOptions::local_engine(),
     )?;
 
+    // Attach the main turn's tool catalog (without executing anything). See the
+    // command doc: providers only parse DSML tool-call tokens when tools are declared.
+    // The mode comes from the persisted assistant record, matching run_agent_turn
+    // (MCP-13: the frontend-supplied mode is not authoritative).
+    let agent_mode = {
+        let conn = db_state.0.lock();
+        crate::commands::config::load_assistant_agent_mode(&conn, &assistant_id)
+            .unwrap_or(AgentMode::Off)
+    };
+    let memory_enabled = crate::core::config::load_app_config(&app)
+        .map(|cfg| cfg.memory_enabled)
+        .unwrap_or(false);
+    let tool_set = super::tool_dispatch::build_main_tool_set(
+        &app,
+        &agent_mode,
+        web_search_enabled,
+        project_id.as_deref(),
+        &skills,
+        memory_enabled,
+        None,
+    );
+
     // SEC-7: pinned resolution (key-bearing request; local/LAN allowed, metadata refused)
     let client = super::client::streaming_http_client_pinned(&api_url).await?;
-    let body = json!({ "model": model, "messages": messages, "stream": true });
+    let mut body = json!({ "model": model, "messages": messages, "stream": true });
+    if !tool_set.tools.is_empty() {
+        body["tools"] = json!(tool_set.tools);
+        // No tool execution this turn. The provider still parses native tool-call
+        // tokens instead of leaking them into `content`; structured calls are ignored.
+        body["tool_choice"] = json!("none");
+        // DeepSeek V4 Thinking rejects `tool_choice`; a side question does not need
+        // thinking anyway, so the provider's None arm disables it (no-op elsewhere).
+        if let Some(obj) = body.as_object_mut() {
+            crate::plugins::provider::ProviderManager::new()
+                .for_url(&api_url)
+                .adjust_chat_body(obj, None);
+        }
+    }
 
     let (res, is_anthropic) = match tokio::time::timeout(
         std::time::Duration::from_secs(60),
@@ -99,6 +158,17 @@ pub async fn ask_btw_question(
     // BTW answers garbled) and had no runaway-line cap.
     const BTW_LINE_BUFFER_LIMIT: usize = 4 * 1024 * 1024;
     let mut line_buffer = super::sse_lines::SseLineBuffer::new(BTW_LINE_BUFFER_LIMIT);
+    // Backstop for gateways that still leak DSML tool-call markup into `content`
+    // despite the attached catalog (see the command doc).
+    let mut dsml_filter = DsmlFilter::default();
+    let emit_content = |text: &str| {
+        if !text.is_empty() {
+            let _ = window.emit(
+                ev::BTW_CHUNK,
+                json!({ "overlay_id": overlay_id, "content": text, "done": false }),
+            );
+        }
+    };
 
     loop {
         let next = tokio::select! {
@@ -141,6 +211,8 @@ pub async fn ask_btw_question(
                 continue;
             }
             if line == "data: [DONE]" {
+                let tail = dsml_filter.finish();
+                emit_content(&tail);
                 let _ = window.emit(
                     ev::BTW_CHUNK,
                     json!({ "overlay_id": overlay_id, "content": "", "done": true }),
@@ -165,11 +237,11 @@ pub async fn ask_btw_question(
                         // (single implementation shared with handle_anthropic_stream_event, avoiding drift)
                         use crate::plugins::provider::anthropic as anth;
                         if let Some(content) = anth::anthropic_sse_text_delta(&val) {
-                            let _ = window.emit(
-                                ev::BTW_CHUNK,
-                                json!({ "overlay_id": overlay_id, "content": content, "done": false }),
-                            );
+                            let visible = dsml_filter.push(content);
+                            emit_content(&visible);
                         } else if anth::anthropic_sse_is_message_stop(&val) {
+                            let tail = dsml_filter.finish();
+                            emit_content(&tail);
                             let _ = window.emit(
                                 ev::BTW_CHUNK,
                                 json!({ "overlay_id": overlay_id, "content": "", "done": true }),
@@ -177,10 +249,8 @@ pub async fn ask_btw_question(
                             return Ok(());
                         }
                     } else if let Some(content) = val["choices"][0]["delta"]["content"].as_str() {
-                        let _ = window.emit(
-                            ev::BTW_CHUNK,
-                            json!({ "overlay_id": overlay_id, "content": content, "done": false }),
-                        );
+                        let visible = dsml_filter.push(content);
+                        emit_content(&visible);
                     }
                 } else {
                     // PROV-1 companion (parity with the main loop): malformed SSE
@@ -195,6 +265,8 @@ pub async fn ask_btw_question(
     }
 
     // Stream ended without [DONE] — emit terminal event
+    let tail = dsml_filter.finish();
+    emit_content(&tail);
     let _ = window.emit(
         ev::BTW_CHUNK,
         json!({ "overlay_id": overlay_id, "content": "", "done": true }),

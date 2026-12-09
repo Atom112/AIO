@@ -94,9 +94,21 @@ export const visionAnalyzeImages = (
 export const generateTopicTitle = (creds: LlmCredentials, messagesJson: string) =>
   invoke<string>('generate_topic_title', { ...creds, messagesJson });
 
+/** Context the BTW request needs to mirror the main turn's tool catalog without executing tools. */
+export interface BtwQuestionContext {
+  assistantId: string;
+  projectId: string | null;
+  webSearchEnabled: boolean;
+  skills: SkillConfig[];
+}
+
 /** BTW side-question (streaming; reported back to the given overlay via the btw-chunk event). */
-export const askBtwQuestion = (creds: LlmCredentials, overlayId: string, messagesJson: string) =>
-  invoke<void>('ask_btw_question', { ...creds, overlayId, messagesJson });
+export const askBtwQuestion = (
+  creds: LlmCredentials,
+  overlayId: string,
+  messagesJson: string,
+  context: BtwQuestionContext,
+) => invoke<void>('ask_btw_question', { ...creds, overlayId, messagesJson, ...context });
 
 /** Generate an image (progress reported via llm-chunk events). */
 export const generateImage = (

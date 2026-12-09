@@ -2,6 +2,7 @@
 //!
 //! These commands answer quick contextual questions without modifying the main conversation.
 
+use super::btw_history::BtwStatus;
 use crate::core::events as ev;
 use crate::core::models::AgentMode;
 use crate::core::state::DbState;
@@ -16,6 +17,9 @@ use tauri::{AppHandle, Emitter, Window};
 /// calls the LLM over SSE streaming, and pushes each chunk to the target frontend overlay via the `btw-chunk` event.
 ///
 /// # Parameters
+/// - `overlay_id`: frontend overlay id; doubles as the persisted record id
+/// - `topic_id`: owning topic (history is listed/deleted per topic)
+/// - `question`: the typed side question, persisted verbatim
 /// - `assistant_id`: the assistant whose persisted agent mode selects the attached tool catalog
 /// - `project_id`: active project (tool catalog + project-root resolution)
 /// - `web_search_enabled`: whether the main turn would carry web tools
@@ -39,6 +43,8 @@ pub async fn ask_btw_question(
     api_key: String,
     model: String,
     overlay_id: String,
+    topic_id: String,
+    question: String,
     assistant_id: String,
     project_id: Option<String>,
     web_search_enabled: bool,
@@ -92,6 +98,27 @@ pub async fn ask_btw_question(
         &crate::utils::url_validation::HttpUrlOptions::local_engine(),
     )?;
 
+    // Persist the side turn before any network work: failures are history too.
+    // The overlay id is the record id, so the panel and the live overlay agree.
+    // A draft topic has no row yet -> FK failure; the answer still streams, just
+    // without a history entry until the topic is materialized.
+    {
+        let conn = db_state.0.lock();
+        if let Err(e) = super::btw_history::start_turn(
+            &conn,
+            &overlay_id,
+            &assistant_id,
+            &topic_id,
+            &question,
+            &model,
+        ) {
+            tracing::warn!("[btw] 写入侧问记录失败（继续回答）: {e}");
+        }
+    }
+    // Visible text accumulated for progress checkpoints and the final row.
+    let mut answer = String::new();
+    let mut last_checkpoint = std::time::Instant::now();
+
     // Attach the main turn's tool catalog (without executing anything). See the
     // command doc: providers only parse DSML tool-call tokens when tools are declared.
     // The mode comes from the persisted assistant record, matching run_agent_turn
@@ -115,7 +142,19 @@ pub async fn ask_btw_question(
     );
 
     // SEC-7: pinned resolution (key-bearing request; local/LAN allowed, metadata refused)
-    let client = super::client::streaming_http_client_pinned(&api_url).await?;
+    let client = match super::client::streaming_http_client_pinned(&api_url).await {
+        Ok(client) => client,
+        Err(e) => {
+            finish_record(
+                db_state.inner(),
+                &overlay_id,
+                &answer,
+                BtwStatus::Error,
+                Some(&e),
+            );
+            return Err(e);
+        }
+    };
     let mut body = json!({ "model": model, "messages": messages, "stream": true });
     if !tool_set.tools.is_empty() {
         body["tools"] = json!(tool_set.tools);
@@ -139,14 +178,29 @@ pub async fn ask_btw_question(
     {
         Ok(Ok(resp)) => resp,
         Ok(Err(e)) => {
+            let msg = e.to_string();
+            finish_record(
+                db_state.inner(),
+                &overlay_id,
+                &answer,
+                BtwStatus::Error,
+                Some(&msg),
+            );
             let _ = window.emit(
                 ev::BTW_CHUNK,
-                json!({ "overlay_id": overlay_id, "content": "", "done": true, "error": e.to_string() }),
+                json!({ "overlay_id": overlay_id, "content": "", "done": true, "error": msg }),
             );
-            return Err(e.to_string());
+            return Err(msg);
         }
         Err(_) => {
             let err = ierr!("BTW 请求超时（60s）", "BTW request timed out (60s)");
+            finish_record(
+                db_state.inner(),
+                &overlay_id,
+                &answer,
+                BtwStatus::Error,
+                Some(&err),
+            );
             let _ = window.emit(
                 ev::BTW_CHUNK,
                 json!({ "overlay_id": overlay_id, "content": "", "done": true, "error": err.clone() }),
@@ -163,9 +217,17 @@ pub async fn ask_btw_question(
         } else {
             &body_text
         };
+        let error_text = format!("LLM API {}: {}", status, truncated);
+        finish_record(
+            db_state.inner(),
+            &overlay_id,
+            &answer,
+            BtwStatus::Error,
+            Some(&error_text),
+        );
         let _ = window.emit(
             ev::BTW_CHUNK,
-            json!({ "overlay_id": overlay_id, "content": "", "done": true, "error": format!("LLM API {}: {}", status, truncated) }),
+            json!({ "overlay_id": overlay_id, "content": "", "done": true, "error": error_text }),
         );
         return Err(format!("LLM API {}", status));
     }
@@ -197,6 +259,13 @@ pub async fn ask_btw_question(
                     "BTW 流超时：120 秒未收到数据",
                     "BTW stream timed out: no data for 120s"
                 );
+                finish_record(
+                    db_state.inner(),
+                    &overlay_id,
+                    &answer,
+                    BtwStatus::Error,
+                    Some(&err),
+                );
                 let _ = window.emit(
                     ev::BTW_CHUNK,
                     json!({ "overlay_id": overlay_id, "content": "", "done": true, "error": err.clone() }),
@@ -208,16 +277,31 @@ pub async fn ask_btw_question(
         let chunk = match next {
             Some(Ok(c)) => c,
             Some(Err(e)) => {
+                let msg = e.to_string();
+                finish_record(
+                    db_state.inner(),
+                    &overlay_id,
+                    &answer,
+                    BtwStatus::Error,
+                    Some(&msg),
+                );
                 let _ = window.emit(
                     ev::BTW_CHUNK,
-                    json!({ "overlay_id": overlay_id, "content": "", "done": true, "error": e.to_string() }),
+                    json!({ "overlay_id": overlay_id, "content": "", "done": true, "error": msg }),
                 );
-                return Err(e.to_string());
+                return Err(msg);
             }
             None => break,
         };
 
         if let Err(e) = line_buffer.push(&chunk) {
+            finish_record(
+                db_state.inner(),
+                &overlay_id,
+                &answer,
+                BtwStatus::Error,
+                Some(&e),
+            );
             let _ = window.emit(
                 ev::BTW_CHUNK,
                 json!({ "overlay_id": overlay_id, "content": "", "done": true, "error": e }),
@@ -231,6 +315,16 @@ pub async fn ask_btw_question(
             }
             if line == "data: [DONE]" {
                 let tail = dsml_filter.finish();
+                if !tail.is_empty() {
+                    answer.push_str(&tail);
+                }
+                finish_record(
+                    db_state.inner(),
+                    &overlay_id,
+                    &answer,
+                    BtwStatus::Complete,
+                    None,
+                );
                 emit_content(&tail);
                 let _ = window.emit(
                     ev::BTW_CHUNK,
@@ -244,12 +338,20 @@ pub async fn ask_btw_question(
                         let msg = err
                             .get("message")
                             .and_then(|m| m.as_str())
-                            .unwrap_or("API Error");
+                            .unwrap_or("API Error")
+                            .to_string();
+                        finish_record(
+                            db_state.inner(),
+                            &overlay_id,
+                            &answer,
+                            BtwStatus::Error,
+                            Some(&msg),
+                        );
                         let _ = window.emit(
                             ev::BTW_CHUNK,
                             json!({ "overlay_id": overlay_id, "content": "", "done": true, "error": msg }),
                         );
-                        return Err(msg.to_string());
+                        return Err(msg);
                     }
                     if is_anthropic {
                         // Anthropic stream parsing reuses the provider plugin's shared helpers
@@ -257,9 +359,26 @@ pub async fn ask_btw_question(
                         use crate::plugins::provider::anthropic as anth;
                         if let Some(content) = anth::anthropic_sse_text_delta(&val) {
                             let visible = dsml_filter.push(content);
-                            emit_content(&visible);
+                            if !visible.is_empty() {
+                                answer.push_str(&visible);
+                                if last_checkpoint.elapsed() >= std::time::Duration::from_secs(2) {
+                                    last_checkpoint = std::time::Instant::now();
+                                    checkpoint_record(db_state.inner(), &overlay_id, &answer);
+                                }
+                                emit_content(&visible);
+                            }
                         } else if anth::anthropic_sse_is_message_stop(&val) {
                             let tail = dsml_filter.finish();
+                            if !tail.is_empty() {
+                                answer.push_str(&tail);
+                            }
+                            finish_record(
+                                db_state.inner(),
+                                &overlay_id,
+                                &answer,
+                                BtwStatus::Complete,
+                                None,
+                            );
                             emit_content(&tail);
                             let _ = window.emit(
                                 ev::BTW_CHUNK,
@@ -269,7 +388,14 @@ pub async fn ask_btw_question(
                         }
                     } else if let Some(content) = val["choices"][0]["delta"]["content"].as_str() {
                         let visible = dsml_filter.push(content);
-                        emit_content(&visible);
+                        if !visible.is_empty() {
+                            answer.push_str(&visible);
+                            if last_checkpoint.elapsed() >= std::time::Duration::from_secs(2) {
+                                last_checkpoint = std::time::Instant::now();
+                                checkpoint_record(db_state.inner(), &overlay_id, &answer);
+                            }
+                            emit_content(&visible);
+                        }
                     }
                 } else {
                     // PROV-1 companion (parity with the main loop): malformed SSE
@@ -285,12 +411,36 @@ pub async fn ask_btw_question(
 
     // Stream ended without [DONE] — emit terminal event
     let tail = dsml_filter.finish();
+    if !tail.is_empty() {
+        answer.push_str(&tail);
+    }
+    finish_record(
+        db_state.inner(),
+        &overlay_id,
+        &answer,
+        BtwStatus::Complete,
+        None,
+    );
     emit_content(&tail);
     let _ = window.emit(
         ev::BTW_CHUNK,
         json!({ "overlay_id": overlay_id, "content": "", "done": true }),
     );
     Ok(())
+}
+
+fn checkpoint_record(db: &DbState, id: &str, answer: &str) {
+    let conn = db.0.lock();
+    if let Err(e) = super::btw_history::update_answer(&conn, id, answer) {
+        tracing::warn!("[btw] 保存侧问进度失败: {e}");
+    }
+}
+
+fn finish_record(db: &DbState, id: &str, answer: &str, status: BtwStatus, error: Option<&str>) {
+    let conn = db.0.lock();
+    if let Err(e) = super::btw_history::finish_turn(&conn, id, answer, status, error) {
+        tracing::warn!("[btw] 保存侧问记录失败: {e}");
+    }
 }
 
 /// Which DSML envelope is currently being suppressed.

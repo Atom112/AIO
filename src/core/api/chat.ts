@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type { AgentMode, Assistant, Message, Topic } from '../store/types';
 import type { ProfileModelOverrideBackend, CustomSubagentProfile } from '../store/profiles';
 import type { SkillConfig } from '../types/skill';
+import type { BtwMessage } from '../types/btw';
 
 /** LLM connection credentials (apiUrl/apiKey/model). */
 export interface LlmCredentials {
@@ -97,6 +98,10 @@ export const generateTopicTitle = (creds: LlmCredentials, messagesJson: string) 
 /** Context the BTW request needs to mirror the main turn's tool catalog without executing tools. */
 export interface BtwQuestionContext {
   assistantId: string;
+  /** Owning topic: the turn is persisted into that topic's BTW history. */
+  topicId: string;
+  /** The typed side question, stored verbatim in the history panel. */
+  question: string;
   projectId: string | null;
   webSearchEnabled: boolean;
   skills: SkillConfig[];
@@ -109,6 +114,17 @@ export const askBtwQuestion = (
   messagesJson: string,
   context: BtwQuestionContext,
 ) => invoke<void>('ask_btw_question', { ...creds, overlayId, messagesJson, ...context });
+
+/** List one topic's persisted /btw side-question history (newest first). */
+export const listBtwMessages = (topicId: string) =>
+  invoke<BtwMessage[]>('list_btw_messages', { topicId });
+
+/** Delete one persisted /btw turn. */
+export const deleteBtwMessage = (id: string) => invoke<void>('delete_btw_message', { id });
+
+/** Delete every persisted /btw turn of one topic. */
+export const clearBtwMessages = (topicId: string) =>
+  invoke<void>('clear_btw_messages', { topicId });
 
 /** Generate an image (progress reported via llm-chunk events). */
 export const generateImage = (

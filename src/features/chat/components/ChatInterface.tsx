@@ -70,6 +70,7 @@ import BackgroundTaskMenu from './BackgroundTaskMenu';
 import PendingFileChips from './PendingFileChips';
 import DiagnosticsToggle from './DiagnosticsToggle';
 import BtwResponseBox from './BtwResponseBox';
+import BtwHistoryModal from './BtwHistoryModal';
 import {
   btnGhost,
   btnIcon,
@@ -207,6 +208,8 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
   // Git branch dropdown state
   const [branchOpen, setBranchOpen] = createSignal(false);
   const [branchToast, setBranchToast] = createSignal<string | null>(null);
+  // /btw history panel (persisted side questions of the active topic)
+  const [btwHistoryOpen, setBtwHistoryOpen] = createSignal(false);
   // Subagent pull-up menu state
   // Message DOM element map (id → HTMLElement), used for exit animations
   const messageEls = new Map<string, HTMLElement>();
@@ -519,6 +522,22 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
             <TopicBreadcrumb topic={props.activeTopic} class="flex-1" />
             <div class="flex items-center shrink-0">
               <CollabRoomStrip topic={() => props.activeTopic} />
+              <Show when={props.activeTopic}>
+                <button
+                  class="group inline-flex items-center justify-center bg-transparent rounded-lg cursor-pointer w-7 h-7 mr-1 hover:w-[64px] transition-all duration-200 hover:px-2 hover:bg-[rgba(var(--text-base-rgb),0.06)]"
+                  style={{
+                    border: '1px solid var(--border-dim)',
+                    color: 'rgba(var(--text-base-rgb),0.55)',
+                  }}
+                  onClick={() => setBtwHistoryOpen(true)}
+                  title={t('chat.btwHistory.open')}
+                >
+                  <Icon name="clock" class="w-[14px] h-[14px] shrink-0" />
+                  <span class="overflow-hidden whitespace-nowrap text-[11px] max-w-0 opacity-0 transition-all duration-200 group-hover:max-w-[80px] group-hover:opacity-100 group-hover:ml-1">
+                    {t('chat.btw.label')}
+                  </span>
+                </button>
+              </Show>
               <Show when={props.canShare && props.activeTopic}>
                 <button
                   class="group inline-flex items-center justify-center bg-transparent rounded-lg cursor-pointer w-7 h-7 hover:w-[64px] transition-all duration-200 hover:px-2 hover:bg-[rgba(var(--text-base-rgb),0.06)]"
@@ -1146,6 +1165,12 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
           </div>
         </div>
       </div>
+
+      <BtwHistoryModal
+        open={btwHistoryOpen()}
+        topicId={props.activeTopic?.id ?? null}
+        onClose={() => setBtwHistoryOpen(false)}
+      />
 
       <Show when={props.isDragging}>
         <div

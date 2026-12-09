@@ -124,6 +124,8 @@ Do NOT ask follow-up questions.`;
 
       await askBtwQuestionCmd(llmCreds(currentMdl), overlayId, JSON.stringify(messagesForAI), {
         assistantId: asstObj.id,
+        topicId: topicObj.id,
+        question,
         projectId: deps.projectId(),
         webSearchEnabled: deps.webSearchEnabled(),
         skills: deps.isChatMode() ? [] : resolveAssistantSkills(asstObj),

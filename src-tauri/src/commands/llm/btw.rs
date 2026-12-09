@@ -65,6 +65,27 @@ pub async fn ask_btw_question(
         }
     }
 
+    let provider = crate::plugins::provider::ProviderManager::new().for_url(&api_url);
+    // DeepSeek tool-call contract: when the request carries tools, assistant
+    // messages must replay their reasoning as `reasoning_content` (the main path
+    // does the same in message_metadata_for_api). `buildApiMessages` emits it as
+    // `reasoning`, which the OpenAI-compatible wire format ignores.
+    if provider.roundtrip_reasoning_content(&model) {
+        for msg in &mut messages {
+            if msg.get("role").and_then(|v| v.as_str()) != Some("assistant") {
+                continue;
+            }
+            let Some(obj) = msg.as_object_mut() else {
+                continue;
+            };
+            if let Some(reasoning) = obj.remove("reasoning") {
+                if reasoning.as_str().is_some_and(|r| !r.is_empty()) {
+                    obj.insert("reasoning_content".to_string(), reasoning);
+                }
+            }
+        }
+    }
+
     // SSRF protection
     crate::utils::url_validation::validate_http_url(
         &api_url,
@@ -104,9 +125,7 @@ pub async fn ask_btw_question(
         // DeepSeek V4 Thinking rejects `tool_choice`; a side question does not need
         // thinking anyway, so the provider's None arm disables it (no-op elsewhere).
         if let Some(obj) = body.as_object_mut() {
-            crate::plugins::provider::ProviderManager::new()
-                .for_url(&api_url)
-                .adjust_chat_body(obj, None);
+            provider.adjust_chat_body(obj, None);
         }
     }
 

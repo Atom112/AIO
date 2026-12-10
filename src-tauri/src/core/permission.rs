@@ -1155,7 +1155,11 @@ pub fn load_permissions(project_path: Option<&str>) -> PermissionsFile {
 /// (`updatedAt`) are excluded so a re-save does not revoke host confirmation;
 /// any change to the rules themselves produces a different fingerprint.
 pub fn rules_fingerprint(rules: &[PermissionRule]) -> String {
-    let canonical = serde_json::to_string(rules).unwrap_or_default();
+    // PermissionRule is a plain derived Serialize (String/bool/i32/Vec fields);
+    // serde cannot fail here. If a non-string-keyed map is ever introduced,
+    // this becomes a real error path - revisit then.
+    let canonical =
+        serde_json::to_string(rules).expect("serde cannot fail: plain derived Serialize");
     let mut hasher = Sha256::new();
     hasher.update(canonical.as_bytes());
     let digest = hasher.finalize();
@@ -2359,8 +2363,7 @@ mod tests {
         let _ = test_set_trust_store_dir(
             std::env::temp_dir().join(format!("aio-perm-trust-store-{}", std::process::id())),
         );
-        let dir =
-            std::env::temp_dir().join(format!("aio-perm-corrupt-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("aio-perm-corrupt-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join(".aio")).expect("创建临时项目目录失败");
         std::fs::write(dir.join(".aio").join("permissions.json"), "{not json")

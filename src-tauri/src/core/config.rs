@@ -433,13 +433,18 @@ fn load_app_config_uncached(app: &AppHandle, path: &std::path::Path) -> Result<A
                     ..AppConfigDisk::default()
                 };
                 if key_migrated {
-                    if let Err(e) = crate::core::fs_util::atomic_write(
-                        path,
-                        serde_json::to_string_pretty(&disk)
-                            .unwrap_or_default()
-                            .as_bytes(),
-                    ) {
-                        tracing::error!("迁移写回 config.json 失败: {e}");
+                    // Same best-effort posture as the write failure below: the
+                    // migration result is returned in-memory; a failed disk
+                    // write-back only logs (the plaintext key is already gone).
+                    match serde_json::to_string_pretty(&disk) {
+                        Ok(json) => {
+                            if let Err(e) =
+                                crate::core::fs_util::atomic_write(path, json.as_bytes())
+                            {
+                                tracing::error!("迁移写回 config.json 失败: {e}");
+                            }
+                        }
+                        Err(e) => tracing::error!("序列化迁移 config.json 失败: {e}"),
                     }
                 }
                 // Field mapping is centralized in AppConfigDisk::into_config (auto_retry_* reads back from here)

@@ -49,7 +49,11 @@ struct TrustFile {
 /// decide "what runs / where it connects" (the whole transport); display and
 /// assembly fields like id / autoStart / enabledTools stay out.
 pub fn config_fingerprint(cfg: &McpServerConfig) -> String {
-    let canonical = serde_json::to_string(&cfg.transport).unwrap_or_default();
+    // McpTransport is a plain derived Serialize (String/Vec/BTreeMap fields);
+    // serde cannot fail here. If a non-string-keyed map is ever introduced,
+    // this becomes a real error path - revisit then.
+    let canonical =
+        serde_json::to_string(&cfg.transport).expect("serde cannot fail: plain derived Serialize");
     let mut hasher = Sha256::new();
     hasher.update(canonical.as_bytes());
     let digest = hasher.finalize();

@@ -656,8 +656,7 @@ pub async fn memory_update_embedding(
             Err(e) => serde_json::json!({ "project": root, "status": "error", "error": e }),
         },
     );
-    let (done, failed) = reindex_result?;
-    let _ = (done, failed);
+    reindex_result?;
     memory_get_status(app, project_id)
 }
 

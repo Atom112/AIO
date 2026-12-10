@@ -286,6 +286,8 @@ export interface ActivatedModel {
   api_key: string; // API key required to access the model
   model_id: string; // Model unique identifier, e.g. 'gpt-4o', 'llama3'
   owned_by: string; // Model provider or vendor name
+  /** Owning provider config id (cloud models from providerConfigs); absent for legacy local-model entries — those classify via URL heuristics. */
+  provider_id?: string;
   local_path?: string; // Absolute filesystem path of the local model; valid only for local models
   engine_type?: string; // Local inference engine type identifier, e.g. "llama_cpp", "vllm"
 }

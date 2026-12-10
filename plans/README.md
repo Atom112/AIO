@@ -25,7 +25,7 @@ redundant — each covers a distinct trust boundary; do not re-audit.
 | ---- | -------------------------------------------------------------------------- | -------- | ------ | -------------------------- | ------ |
 | 027  | Quarantine corrupt permissions.json before approval writes overwrite it     | P1       | S      | 012/013 if in flight       | DONE   |
 | 028  | Fail loudly when the knowledge.json migration drops facts                   | P1       | S      | —                          | DONE   |
-| 029  | Wire provider_id through allAvailableModels; delete dead heuristic branches | P1       | S      | —                          | TODO   |
+| 029  | Wire provider_id through allAvailableModels; delete dead heuristic branches | P1       | S      | —                          | DONE   |
 | 030  | Remove `as any` casts over the core Assistant/Message store types           | P1       | S      | —                          | TODO   |
 | 031  | Surface user-action failures (MemoryPanel, approvals, message delete)       | P1       | S–M    | 030 (MessageBubble)        | TODO   |
 | 032  | Rust cleanup: infallible-serde fallbacks, dead Options, dead discard        | P2       | S      | 027 (permission.rs hunk)  | TODO   |

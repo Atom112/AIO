@@ -439,7 +439,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
   // behavior differs slightly (this version lacks .trim() and the deepseek.ai check).
   // Confirm the difference is intentional before merging. See also detectProviderByUrl in core/utils/models.ts.
   const getProviderIdFor = (model: ActivatedModel): string => {
-    if ((model as any).provider_id) return (model as any).provider_id;
+    if (model.provider_id) return model.provider_id;
 
     const getHostname = (rawUrl: string): string => {
       try {

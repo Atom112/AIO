@@ -552,10 +552,11 @@ export const allAvailableModels = (): ActivatedModel[] => {
         owned_by: m.providerName,
         api_url: m.apiUrl,
         api_key: m.apiKey,
+        provider_id: m.provider,
         ...(m.engine_type
           ? { engine_type: m.engine_type, ...(m.local_path ? { local_path: m.local_path } : {}) }
           : {}),
-      }) as ActivatedModel & { provider_id: string },
+      }) as ActivatedModel,
   );
   // Legacy local models: keep only those not overlapping providerConfigs (backward compat)
   const providerModelIds = new Set(cloud.map((m) => m.model_id + '@' + m.api_url));

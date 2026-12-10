@@ -196,7 +196,9 @@ function startPendingPoll(threadId: string): void {
 /** Clears every room signal (sign-out, no room, topic without collaboration). */
 export function resetCollabState(): void {
   stopPendingPoll();
-  void cloudCollabStopEvents().catch(() => undefined); /* teardown is idempotent best-effort; failures here have no user surface */
+  void cloudCollabStopEvents().catch(
+    () => undefined,
+  ); /* teardown is idempotent best-effort; failures here have no user surface */
   setCollabRoom(null);
   setCollabParticipants([]);
   setCollabPendingRequests([]);
@@ -416,7 +418,9 @@ function handleFrame(frame: CollabFrameEvent): void {
         setCollabGuestTurn('idle');
         setCollabHostBusy(false);
         setCollabGuestApproval(null);
-        void cloudCollabStopEvents().catch(() => undefined); /* teardown is idempotent best-effort */
+        void cloudCollabStopEvents().catch(
+          () => undefined,
+        ); /* teardown is idempotent best-effort */
       }
       if (trackedTopicId) void refreshCollabRoom(trackedTopicId);
       void refreshCollabActive();

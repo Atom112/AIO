@@ -533,7 +533,9 @@ async function resyncSnapshot(): Promise<void> {
 
 async function handleSignedOut(): Promise<void> {
   stopLoop();
-  await cloudStopEvents().catch(() => undefined); /* teardown is idempotent best-effort; failures here have no user surface */
+  await cloudStopEvents().catch(
+    () => undefined,
+  ); /* teardown is idempotent best-effort; failures here have no user surface */
   // No token, no room: stop the collab stream/heartbeat and drop room state.
   resetCollabState();
   setCloudStatus('signed_out');
@@ -771,14 +773,18 @@ function applyRunEvent(event: CloudRunEvent): void {
     case 'run.failed': {
       const message = typeof payload.error === 'string' ? payload.error : null;
       setCloudRun({ ...current, status: 'failed', error: message });
-      void cloudStopRunEvents().catch(() => undefined); /* teardown is idempotent best-effort; failures here have no user surface */
+      void cloudStopRunEvents().catch(
+        () => undefined,
+      ); /* teardown is idempotent best-effort; failures here have no user surface */
       return;
     }
     case 'run.canceled':
     case 'run.completed': {
       const status = event.type === 'run.canceled' ? 'canceled' : 'succeeded';
       setCloudRun({ ...current, status });
-      void cloudStopRunEvents().catch(() => undefined); /* teardown is idempotent best-effort; failures here have no user surface */
+      void cloudStopRunEvents().catch(
+        () => undefined,
+      ); /* teardown is idempotent best-effort; failures here have no user surface */
       if (status === 'succeeded' && current.text.trim().length > 0) {
         // The desktop stays the writer of its own conversation: the server streams text,
         // and the finished reply is appended locally so it also syncs to other devices.
@@ -823,8 +829,12 @@ export async function startCloudRun(input: {
 export async function cancelCloudRun(): Promise<void> {
   const current = cloudRun();
   if (!current) return;
-  await cloudCancelRun(current.runId).catch(() => undefined); /* teardown is idempotent best-effort; failures here have no user surface */
-  await cloudStopRunEvents().catch(() => undefined); /* teardown is idempotent best-effort; failures here have no user surface */
+  await cloudCancelRun(current.runId).catch(
+    () => undefined,
+  ); /* teardown is idempotent best-effort; failures here have no user surface */
+  await cloudStopRunEvents().catch(
+    () => undefined,
+  ); /* teardown is idempotent best-effort; failures here have no user surface */
   setCloudRun({ ...current, status: 'canceled' });
 }
 

@@ -171,7 +171,8 @@ const AppSettings: Component = () => {
       setAutoStart(cfg.autoStartEnabled);
       setCloseBehavior(cfg.closeBehavior === 'tray' ? 'tray' : 'exit');
       if (cfg.maxToolRounds !== undefined) setMaxToolRounds(cfg.maxToolRounds);
-      if (cfg.maxConcurrentSubagents !== undefined) setMaxConcurrentSubagents(cfg.maxConcurrentSubagents);
+      if (cfg.maxConcurrentSubagents !== undefined)
+        setMaxConcurrentSubagents(cfg.maxConcurrentSubagents);
     } catch (e) {
       console.warn('Failed to load app config:', e);
     }

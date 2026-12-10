@@ -200,10 +200,7 @@ export class StreamBatchState {
       timer: 0,
     };
     const keyFn = key;
-    fresh.timer = this.deps.setTimeout(
-      () => this.flushStreamBatch(keyFn),
-      FLUSH_MS,
-    );
+    fresh.timer = this.deps.setTimeout(() => this.flushStreamBatch(keyFn), FLUSH_MS);
     this.streamBatches.set(key, fresh);
   }
 
@@ -327,10 +324,7 @@ export class StreamBatchState {
     }
     const fresh: SubagentBatch = { kind, round, text: content, timer: 0 };
     const keyFn = key;
-    fresh.timer = this.deps.setTimeout(
-      () => this.flushSubagentBatch(keyFn),
-      FLUSH_MS,
-    );
+    fresh.timer = this.deps.setTimeout(() => this.flushSubagentBatch(keyFn), FLUSH_MS);
     this.subagentBatches.set(key, fresh);
   }
 }

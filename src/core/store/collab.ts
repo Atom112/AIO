@@ -132,7 +132,11 @@ export async function refreshCollabRoom(threadId: string | null): Promise<void> 
     if (participant?.status === 'pending') {
       startPendingPoll(threadId);
     } else if (participant?.status === 'approved') {
-      await cloudCollabStartEvents(room.id).catch(() => undefined);
+      // Guest without the frame stream has a broken feature; the banner error
+      // channel is the surface for exactly this.
+      await cloudCollabStartEvents(room.id).catch((e) => {
+        setCollabGuestError(errorText(e));
+      });
     }
   } catch (error) {
     setCollabStatus('error');
@@ -172,7 +176,9 @@ function startPendingPoll(threadId: string): void {
         }
         if (room.participant?.status === 'approved') {
           stopPendingPoll();
-          await cloudCollabStartEvents(room.id).catch(() => undefined);
+          await cloudCollabStartEvents(room.id).catch((e) => {
+            setCollabGuestError(errorText(e));
+          });
         } else if (
           room.participant?.status === 'denied' ||
           room.participant?.status === 'revoked'
@@ -190,7 +196,7 @@ function startPendingPoll(threadId: string): void {
 /** Clears every room signal (sign-out, no room, topic without collaboration). */
 export function resetCollabState(): void {
   stopPendingPoll();
-  void cloudCollabStopEvents().catch(() => undefined);
+  void cloudCollabStopEvents().catch(() => undefined); /* teardown is idempotent best-effort; failures here have no user surface */
   setCollabRoom(null);
   setCollabParticipants([]);
   setCollabPendingRequests([]);
@@ -371,7 +377,11 @@ export async function publishCollabTurn(
 ): Promise<void> {
   const target = roomId ?? collabRoom()?.id;
   if (!target) return;
-  await cloudCollabPublish(target, kind, payload).catch(() => undefined);
+  // The host's local turn is unaffected by a failed frame; the diagnostic is
+  // the only signal that guests' view stopped following.
+  await cloudCollabPublish(target, kind, payload).catch((e) => {
+    console.error('[collab] frame publish failed:', e);
+  });
 }
 
 /** Guest asks the host to abort the running turn. */
@@ -406,7 +416,7 @@ function handleFrame(frame: CollabFrameEvent): void {
         setCollabGuestTurn('idle');
         setCollabHostBusy(false);
         setCollabGuestApproval(null);
-        void cloudCollabStopEvents().catch(() => undefined);
+        void cloudCollabStopEvents().catch(() => undefined); /* teardown is idempotent best-effort */
       }
       if (trackedTopicId) void refreshCollabRoom(trackedTopicId);
       void refreshCollabActive();
@@ -476,7 +486,8 @@ function handleFrame(frame: CollabFrameEvent): void {
       setCollabGuestTurn(frame.type === 'turn.completed' ? 'idle' : 'failed');
       setCollabHostBusy(false);
       setCollabGuestTurnState(null);
-      // The committed transcript only arrives through the normal sync pull.
+      // The committed transcript only arrives through the normal sync pull; a failed
+      // pull surfaces via the sync-pending state on the next pass.
       void syncNow().catch(() => undefined);
       break;
     case 'approval.requested':

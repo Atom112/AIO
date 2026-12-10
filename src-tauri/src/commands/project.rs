@@ -346,10 +346,14 @@ pub fn list_projects(app: AppHandle) -> Result<Vec<Project>, String> {
                 continue;
             }
             project.name = folder;
-            let _ = conn.execute(
+            // Best-effort reconciliation (the loop re-runs on every list call
+            // and self-heals), but leave a trace for the next investigation.
+            if let Err(e) = conn.execute(
                 "UPDATE assistants SET name = ?1 WHERE project_id = ?2",
                 rusqlite::params![project.name, project.id],
-            );
+            ) {
+                tracing::warn!("[project] 名称回写失败 ({}): {e}", project.id);
+            }
             changed = true;
         }
     }
@@ -386,10 +390,13 @@ pub fn update_project(app: AppHandle, id: String, _name: String) -> Result<(), S
                 project.name = folder;
                 let state = app.state::<DbState>();
                 let conn = state.0.lock();
-                let _ = conn.execute(
+                // User-initiated one-shot command: a failed rename must fail
+                // loudly instead of presenting as "rename didn't work".
+                conn.execute(
                     "UPDATE assistants SET name = ?1 WHERE project_id = ?2",
                     rusqlite::params![project.name, project.id],
-                );
+                )
+                .map_err(|e| e.to_string())?;
             }
             project.updated_at = now_timestamp();
             file.updated_at = now_timestamp();

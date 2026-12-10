@@ -32,7 +32,7 @@ redundant — each covers a distinct trust boundary; do not re-audit.
 | 033  | Frontend cleanup: dead dialog branches, redundant validation, one-off casts | P2       | S      | 030 (component overlap)   | DONE   |
 | 034  | One error convention for load_app_config (named default+warn helper)       | P2       | M      | —                          | DONE   |
 | 035  | Consolidate localStorage guards + narrow cloudMerge boundary unions         | P3       | M      | 024 if it lands first      | DONE   |
-| 036  | Log best-effort cleanup failures; classify collab/cloud blanket catches     | P3       | M      | —                          | TODO   |
+| 036  | Log best-effort cleanup failures; classify collab/cloud blanket catches     | P3       | M      | —                          | DONE   |
 
 ### Round 2 (2026-12-08)
 

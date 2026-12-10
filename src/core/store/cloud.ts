@@ -157,11 +157,16 @@ export async function initCloud(): Promise<void> {
   void refreshCloudInvitations();
   startAnnouncementRefresh();
   if (session.workspaceId) {
-    await cloudStartEvents().catch(() => undefined);
+    // Sign-in succeeded; the poll loop retries the stream, so log-only (a
+    // banner here would toast-spam).
+    await cloudStartEvents().catch((e) => {
+      console.error('[cloud] event stream start failed:', e);
+    });
     startLoop();
   }
   // Collaboration frames arrive on their own event; the listener is process-wide and only
   // meaningful once signed in, so it is installed after the session is known good.
+  // Install failure falls back to on-demand: the next collab room refresh reinstalls.
   await installCollabListeners().catch(() => undefined);
   void refreshCollabActive();
 }
@@ -276,7 +281,10 @@ export async function bindCloudWorkspace(serverUrl: string, workspaceId: string)
   setCloudStatus('idle');
   void refreshCloudAnnouncements();
   void refreshCloudInvitations();
-  await cloudStartEvents().catch(() => undefined);
+  // Sign-in succeeded; the poll loop retries the stream, so log-only.
+  await cloudStartEvents().catch((e) => {
+    console.error('[cloud] event stream start failed:', e);
+  });
   startLoop();
   void tick();
 }
@@ -525,7 +533,7 @@ async function resyncSnapshot(): Promise<void> {
 
 async function handleSignedOut(): Promise<void> {
   stopLoop();
-  await cloudStopEvents().catch(() => undefined);
+  await cloudStopEvents().catch(() => undefined); /* teardown is idempotent best-effort; failures here have no user surface */
   // No token, no room: stop the collab stream/heartbeat and drop room state.
   resetCollabState();
   setCloudStatus('signed_out');
@@ -763,14 +771,14 @@ function applyRunEvent(event: CloudRunEvent): void {
     case 'run.failed': {
       const message = typeof payload.error === 'string' ? payload.error : null;
       setCloudRun({ ...current, status: 'failed', error: message });
-      void cloudStopRunEvents().catch(() => undefined);
+      void cloudStopRunEvents().catch(() => undefined); /* teardown is idempotent best-effort; failures here have no user surface */
       return;
     }
     case 'run.canceled':
     case 'run.completed': {
       const status = event.type === 'run.canceled' ? 'canceled' : 'succeeded';
       setCloudRun({ ...current, status });
-      void cloudStopRunEvents().catch(() => undefined);
+      void cloudStopRunEvents().catch(() => undefined); /* teardown is idempotent best-effort; failures here have no user surface */
       if (status === 'succeeded' && current.text.trim().length > 0) {
         // The desktop stays the writer of its own conversation: the server streams text,
         // and the finished reply is appended locally so it also syncs to other devices.
@@ -815,8 +823,8 @@ export async function startCloudRun(input: {
 export async function cancelCloudRun(): Promise<void> {
   const current = cloudRun();
   if (!current) return;
-  await cloudCancelRun(current.runId).catch(() => undefined);
-  await cloudStopRunEvents().catch(() => undefined);
+  await cloudCancelRun(current.runId).catch(() => undefined); /* teardown is idempotent best-effort; failures here have no user surface */
+  await cloudStopRunEvents().catch(() => undefined); /* teardown is idempotent best-effort; failures here have no user surface */
   setCloudRun({ ...current, status: 'canceled' });
 }
 

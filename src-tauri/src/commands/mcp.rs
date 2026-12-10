@@ -301,16 +301,25 @@ pub async fn remove_mcp_server(
     for cfg in &layer_configs {
         for (target, values) in transport_secret_bearers(&cfg.transport) {
             for (key, value) in values {
+                // Best-effort cleanup (same posture as the trust-marker warn below):
+                // the server removal must not fail because a keyring entry could not
+                // be deleted, but an orphaned secret must not vanish without a trace.
                 let legacy = secure_store::accounts::mcp_server_env(&id, key);
-                let _ = secure_store::delete(&app, &legacy);
+                if let Err(e) = secure_store::delete(&app, &legacy) {
+                    tracing::warn!("[mcp] 清理 keyring 密钥 {legacy} 失败: {e}");
+                }
                 // MCP-23: delete the standard account for EVERY key (the account may
                 // hold a stale secret from an earlier placeholder round even when the
                 // current value is plain — keyring delete of a missing entry is a no-op),
                 // plus every account name the value still names.
                 let account = format!("mcp-server-{}-{}-{}", id, target, key);
-                let _ = secure_store::delete(&app, &account);
+                if let Err(e) = secure_store::delete(&app, &account) {
+                    tracing::warn!("[mcp] 清理 keyring 密钥 {account} 失败: {e}");
+                }
                 for named in mcp::keyring_accounts_in(value) {
-                    let _ = secure_store::delete(&app, &named);
+                    if let Err(e) = secure_store::delete(&app, &named) {
+                        tracing::warn!("[mcp] 清理 keyring 密钥 {named} 失败: {e}");
+                    }
                 }
             }
         }

@@ -68,6 +68,8 @@ export type IconName =
   | 'review-search'
   | 'bug'
   | 'pen-line'
+  | 'edit'
+  | 'folder-plus'
   | 'flask-check'
   | 'compass'
   | 'rotate-ccw'
@@ -376,6 +378,17 @@ const PATHS: Record<IconName, () => JSX.Element> = {
     <>
       <path d="M12 20h9" />
       <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </>
+  ),
+  // approval bubble: file write (lucide "pencil")
+  edit: () => (
+    <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
+  ),
+  // approval bubble: directory create (lucide "folder-plus")
+  'folder-plus': () => (
+    <>
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
+      <path d="M12 10v6M9 13h6" />
     </>
   ),
   // tester: flask with a tick (lucide "flask-conical" + check)

@@ -29,7 +29,7 @@ redundant — each covers a distinct trust boundary; do not re-audit.
 | 030  | Remove `as any` casts over the core Assistant/Message store types           | P1       | S      | —                          | DONE   |
 | 031  | Surface user-action failures (MemoryPanel, approvals, message delete)       | P1       | S–M    | 030 (MessageBubble)        | DONE   |
 | 032  | Rust cleanup: infallible-serde fallbacks, dead Options, dead discard        | P2       | S      | 027 (permission.rs hunk)  | DONE   |
-| 033  | Frontend cleanup: dead dialog branches, redundant validation, one-off casts | P2       | S      | 030 (component overlap)   | TODO   |
+| 033  | Frontend cleanup: dead dialog branches, redundant validation, one-off casts | P2       | S      | 030 (component overlap)   | DONE   |
 | 034  | One error convention for load_app_config (named default+warn helper)       | P2       | M      | —                          | TODO   |
 | 035  | Consolidate localStorage guards + narrow cloudMerge boundary unions         | P3       | M      | 024 if it lands first      | TODO   |
 | 036  | Log best-effort cleanup failures; classify collab/cloud blanket catches     | P3       | M      | —                          | TODO   |

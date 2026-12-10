@@ -15,6 +15,7 @@ import {
   problemsPanelVisible,
   setProblemsPanelVisible,
   hasDiagnostics,
+  type DiagnosticSeverity,
 } from '../../../core/store/diagnostics';
 import { openProjectDirectory } from '../../../core/api/project';
 
@@ -31,7 +32,7 @@ const SEVERITY_CONFIG: Record<string, { icon: IconName; color: string; bgColor: 
 };
 
 /** Filter options */
-const FILTER_OPTIONS: { value: string; labelKey: TranslationKey }[] = [
+const FILTER_OPTIONS: { value: DiagnosticSeverity | 'all'; labelKey: TranslationKey }[] = [
   { value: 'all', labelKey: 'chat.problemAll' },
   { value: 'error', labelKey: 'common.error' },
   { value: 'warning', labelKey: 'chat.problemWarning' },
@@ -85,7 +86,7 @@ const ProblemsPanel: Component = () => {
                 {(opt) => (
                   <button
                     class={`${btnTabXs} ${activeFilter() === opt.value ? tabActive : tabInactive}`}
-                    onClick={() => setSeverityFilter(opt.value as any)}
+                    onClick={() => setSeverityFilter(opt.value)}
                   >
                     {t(opt.labelKey)}
                   </button>

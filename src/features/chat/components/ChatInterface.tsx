@@ -158,7 +158,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
     streamContentRef: () => streamContentRef,
     topicId: () => props.activeTopic?.id,
     isThinking: () => props.isThinking,
-    historyLength: () => props.activeTopic?.history?.length ?? 0,
+    historyLength: () => props.activeTopic?.history.length ?? 0,
   });
   // Filesystem tool readiness indicator.
   // Agent file tools run in-process (injected via file_tools::get_file_tool_specs in
@@ -290,14 +290,9 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
           multiple: false,
           filters: [{ name: t('common.allFiles'), extensions: ['*'] }],
         });
+        // multiple:false => OpenDialogReturn narrows to string | null
         if (selected) {
-          const path =
-            typeof selected === 'string'
-              ? selected
-              : 'path' in selected
-                ? (selected as any).path
-                : String(selected);
-          await props.handleFileUpload(path, 'file');
+          await props.handleFileUpload(selected, 'file');
         }
       } catch (e) {
         console.warn('[shortcut] file upload cancelled or failed:', e);
@@ -374,7 +369,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
   );
   /** Absolute index of the first rendered message (the tail window start) */
   const windowStart = createMemo(() =>
-    Math.max(0, (props.activeTopic?.history?.length ?? 0) - visibleCount()),
+    Math.max(0, (props.activeTopic?.history.length ?? 0) - visibleCount()),
   );
 
   // ---- M-12: append-direction window pinning. While the user is scrolled away
@@ -391,7 +386,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
     let pinnedGrowth = 0;
     createEffect(() => {
       const tid = props.activeTopic?.id;
-      const histLen = props.activeTopic?.history?.length ?? 0;
+      const histLen = props.activeTopic?.history.length ?? 0;
       const following = autoScroll();
       if (tid !== lastTopicId) {
         lastTopicId = tid;
@@ -436,7 +431,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
     // Pre-mark the about-to-reveal messages as animated: history bubbles must not
     // replay entrance animations when paged in (module-level set, topic-scoped clear)
     const start = Math.max(0, windowStart() - PAGE_SIZE);
-    for (const m of props.activeTopic?.history?.slice(start, windowStart()) ?? []) {
+    for (const m of props.activeTopic?.history.slice(start, windowStart()) ?? []) {
       if (m?.id) animatedMessageIds.add(m.id);
     }
     setVisibleCount((c) => c + PAGE_SIZE);
@@ -592,7 +587,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
         class="flex-grow overflow-y-auto pb-[15px] z-[1] [scrollbar-gutter:stable]"
       >
         <div ref={streamContentRef} class="flex flex-col min-h-full">
-          <Show when={!props.activeTopic || (props.activeTopic?.history?.length ?? 0) === 0}>
+          <Show when={!props.activeTopic || (props.activeTopic?.history.length ?? 0) === 0}>
             <div class="flex-1 flex items-center justify-center">
               <WelcomeScreen
                 onSuggestionClick={(text) => {

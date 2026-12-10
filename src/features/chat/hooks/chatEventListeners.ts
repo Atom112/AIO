@@ -82,7 +82,7 @@ export function registerChatStreamListeners(): Promise<UnlistenFn>[] {
     setDatas,
     now: () => Date.now(),
     setTimeout: (fn, ms) => window.setTimeout(fn, ms),
-    clearTimeout: (h) => window.clearTimeout(h as number),
+    clearTimeout: (h) => window.clearTimeout(h),
   });
   const streamKey = (assistantId: string, topicId: string) => `${assistantId}::${topicId}`;
 

@@ -26,8 +26,11 @@ function wireBatching(): void {
     getDatas: () => datas,
     setDatas: countingSet,
     now: () => fakeNow,
-    setTimeout: (fn, ms) => setTimeout(fn, ms),
-    clearTimeout: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+    // vi.useFakeTimers installs a setTimeout returning an opaque handle; the
+    // BatchingDeps contract is a numeric handle, and the fake never reaches a
+    // real clock, so a Number() cast is safe here.
+    setTimeout: (fn, ms) => Number(setTimeout(fn, ms)),
+    clearTimeout: (h) => clearTimeout(h),
   });
 }
 

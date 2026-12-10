@@ -6,7 +6,7 @@
  */
 import { Component, Show, createSignal } from 'solid-js';
 import { respondToolApproval } from '../../../core/api/mcp';
-import Icon from '../../../shared/components/Icon';
+import Icon, { type IconName } from '../../../shared/components/Icon';
 import { t } from '../../../core/i18n';
 import { btnDangerOutline, btnSuccessOutline } from '../../../shared/components/buttonStyles';
 import type { PendingApproval } from '../../../core/store/store';
@@ -104,7 +104,7 @@ const ToolApprovalBubble: Component<ToolApprovalBubbleProps> = (props) => {
   };
 
   // Choose an icon based on the tool name
-  const toolIcon = () => {
+  const toolIcon = (): IconName => {
     const name = props.approval.toolName;
     if (name === 'write_file') return 'edit';
     if (name === 'delete_file') return 'trash';
@@ -127,7 +127,7 @@ const ToolApprovalBubble: Component<ToolApprovalBubbleProps> = (props) => {
       style={{ animation: 'tool-approval-in 0.2s ease-out' }}
     >
       <div class="flex items-center gap-1.5 mb-1.5">
-        <Icon name={toolIcon() as any} size={15} class="text-[var(--color-pri)]/60 shrink-0" />
+        <Icon name={toolIcon()} size={15} class="text-[var(--color-pri)]/60 shrink-0" />
         <span class="text-[13px] font-semibold text-[rgba(var(--text-base-rgb),0.85)] font-mono">
           {props.approval.toolName}
         </span>

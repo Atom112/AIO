@@ -264,7 +264,8 @@ export const estimateMsgTokens = (m: Message): number => {
   const text = typeof m.content === 'string' ? m.content : (m.displayText ?? '');
   let cjk = 0;
   for (const ch of text) {
-    const c = ch.codePointAt(0) ?? 0;
+    // An iterated string character always has a code point.
+    const c = ch.codePointAt(0)!;
     if (c >= 0x2e80 || (c >= 0xac00 && c <= 0xd7af)) cjk += 1;
   }
   return cjk + Math.ceil((text.length - cjk) / 4) + 8;

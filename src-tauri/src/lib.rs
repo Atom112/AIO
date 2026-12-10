@@ -182,6 +182,7 @@ pub fn run() {
         ))
         .manage(core::state::AgentTaskBoard::new())
         .manage(core::state::PendingAgentQuestions::new())
+        .manage(core::state::PendingUserMessages::new())
         .manage(utils::computer::ComputerSnapshot::default())
         .manage(utils::browser::BrowserManager::new())
         .manage(MemoryStoreManager::new())
@@ -237,6 +238,7 @@ pub fn run() {
             commands::llm::btw_history::delete_btw_message,
             commands::llm::btw_history::clear_btw_messages,
             commands::llm::tasks::respond_agent_question,
+            commands::llm::tasks::queue_user_message,
             commands::llm::messages::delete_topic_message,
             commands::llm::titles::generate_topic_title,
             commands::llm::usage::get_usage_summary,

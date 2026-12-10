@@ -39,6 +39,7 @@ import {
   setPendingSearchJump,
   type GeneratedImageInfo,
 } from '../../../core/store/store';
+import type { QueuedUserMessage } from '../../../core/store/stream';
 import { open } from '@tauri-apps/plugin-dialog';
 import { pickSavePath } from '../../../core/api/dialog';
 import { copyStoredImage } from '../../../core/api/attachment';
@@ -68,6 +69,7 @@ import SubagentMenu from './SubagentMenu';
 import CloudRunBar from './CloudRunBar';
 import BackgroundTaskMenu from './BackgroundTaskMenu';
 import PendingFileChips from './PendingFileChips';
+import QueuedMessageChips from './QueuedMessageChips';
 import DiagnosticsToggle from './DiagnosticsToggle';
 import BtwResponseBox from './BtwResponseBox';
 import BtwHistoryModal from './BtwHistoryModal';
@@ -105,6 +107,10 @@ interface ChatInterfaceProps {
   pendingQuestions: PendingQuestion[];
   /** Callback after a question bubble resolves (answered / skipped / expired) */
   onResolveQuestion: (requestId: string) => void;
+  /** User messages queued for the running turn (injected at the next round boundary) */
+  queuedUserMessages: QueuedUserMessage[];
+  /** Remove one queued message chip (UI-level; an already-injected message stays delivered) */
+  onRemoveQueuedMessage: (id: string) => void;
   /** New-topic draft view: no persisted title yet, so only the project name may label it. */
   isDraft?: boolean;
   /** Whether to show the share button (plain chat mode only) */
@@ -751,6 +757,12 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
       <PendingFileChips
         pendingFiles={() => props.pendingFiles}
         setPendingFiles={props.setPendingFiles}
+      />
+
+      {/* User messages queued for the running turn (steering; extracted: QueuedMessageChips) */}
+      <QueuedMessageChips
+        messages={() => props.queuedUserMessages}
+        onRemove={props.onRemoveQueuedMessage}
       />
 
       <div class="bg-transparent flex flex-col relative w-full z-10">

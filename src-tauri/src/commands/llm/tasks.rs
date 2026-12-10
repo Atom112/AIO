@@ -18,7 +18,7 @@
 
 use crate::core::events as ev;
 use crate::core::models::{AgentTask, AgentTaskStatus, QuestionResponse, ToolSpec};
-use crate::core::state::{AgentTaskBoard, PendingAgentQuestions};
+use crate::core::state::{AgentTaskBoard, PendingAgentQuestions, PendingUserMessages};
 use crate::ierr;
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -595,6 +595,23 @@ pub async fn respond_agent_question(
     let response = QuestionResponse { skipped, answers };
     tx.send(response)
         .map_err(|_| ierr!("发送回答失败", "Failed to send the answer"))
+}
+
+/// Queue a user message for the running turn of (assistant_id, topic_id).
+/// The agent loop injects it as a role:"user" message before the next LLM call
+/// (round boundary), mirroring omp's steering queue.
+/// # Parameters
+/// - `assistant_id` / `topic_id`: the stream key of the running turn
+/// - `content`: the message text (display text; no attachments)
+/// Returns the queue length after the push (frontend chip count display).
+#[tauri::command]
+pub async fn queue_user_message(
+    pending: State<'_, PendingUserMessages>,
+    assistant_id: String,
+    topic_id: String,
+    content: String,
+) -> Result<usize, String> {
+    Ok(pending.push((assistant_id, topic_id), content))
 }
 
 #[cfg(test)]

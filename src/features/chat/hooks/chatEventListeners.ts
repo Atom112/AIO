@@ -28,9 +28,8 @@ import type {
   SubagentDonePayload,
   SubagentErrorPayload,
 } from '../../../core/api/streamPayloads';
-import { t } from '../../../core/i18n';
+import { t, locale as localeSignal } from '../../../core/i18n';
 import type { Setter } from 'solid-js';
-import { reasoningLevel } from '../../../core/store/store';
 import {
   datas,
   persistMessagesIncrementally,
@@ -44,16 +43,34 @@ import {
   setPendingQuestions,
   setIsThinking,
   setTypingIndex,
+  isChatMode,
+  currentProject,
+  currentProjectId,
+  customSubagentProfiles,
+  resolveAssistantSkills,
+  reasoningLevel,
+  webSearchEnabled,
   type AgentStep,
   type AgentTaskState,
+  type Assistant,
   type DatasState,
   type Message,
   type SubagentStep,
   type Topic,
   type ToolCallDisplay,
 } from '../../../core/store/store';
-import { checkAndRename, checkAndSummarize, estimateMsgTokens } from './chatTurnEffects';
-import { clearStreamKey } from '../../../core/api/chat';
+import { clearQueuedUserMessages, getQueuedUserMessages } from '../../../core/store/stream';
+import {
+  checkAndRename,
+  checkAndSummarize,
+  estimateMsgTokens,
+  getModelContextWindow,
+} from './chatTurnEffects';
+import { clearStreamKey, runAgentTurn, llmCreds } from '../../../core/api/chat';
+import { modelSupportsReasoningEffort } from '../../../core/utils/models';
+import { buildSystemMessages } from '../utils/sendMessagePrep';
+import { buildApiMessages, ensureToolMessagesComplete } from '../utils/apiMessages';
+import { resolveProfileOverrides } from '../utils/profileOverrides';
 import { TOOL_INTERRUPTED } from '../constants';
 import { StreamBatchState, applyToolResult } from './streamBatching';
 
@@ -63,6 +80,64 @@ import { StreamBatchState, applyToolResult } from './streamBatching';
  */
 /** Stream listeners installed-once flag (same pattern as chat.ts mcpListenersInstalled). */
 let streamListenersInstalled = false;
+
+/**
+ * Deliver messages queued while a turn ran but never injected (the turn ended
+ * before the next round boundary drained the queue). Assembles the standard API
+ * message list from the topic's current history — the queued bubbles are already
+ * persisted rows, so history naturally ends with them — and starts a fresh agent
+ * turn through runAgentTurn (agentMode 'off' + no project = the same tool-less
+ * shape as the chat-mode callLlmStream path).
+ */
+async function sendQueuedFollowUp(assistantId: string, topicId: string): Promise<void> {
+  const currentMdl = selectedModel();
+  const asst = datas.assistants.find((a: Assistant) => a.id === assistantId);
+  const topic = asst?.topics.find((tp: Topic) => tp.id === topicId);
+  if (!currentMdl || !asst || !topic) return;
+  const level = reasoningLevel();
+  const chatMode = isChatMode();
+  const pid = currentProjectId();
+  const project = currentProject();
+  let messages = [
+    ...buildSystemMessages({
+      currentAsst: asst,
+      currentTopic: topic,
+      reasoningLevel: level,
+      // Same condition as the main send path: the API parameter is authoritative
+      // on reasoning-capable models, the prompt nudge otherwise.
+      reasoningParamApplies: level !== 'off' && modelSupportsReasoningEffort(currentMdl.model_id),
+      webSearchEnabled: webSearchEnabled(),
+      // Follow-up skills: same rule as the main send path (chat mode sends none).
+      isChatMode: chatMode,
+      projectInfo: pid && project ? { path: project.path, name: project.name } : null,
+    }),
+    ...topic.history.slice(topic.contextTrimCount ?? 0).flatMap((m) => buildApiMessages(m)),
+  ];
+  // safety net: ensure every assistant(tool_calls) has matching role:tool messages
+  messages = ensureToolMessagesComplete(messages);
+  try {
+    await runAgentTurn({
+      ...llmCreds(currentMdl),
+      assistantId,
+      topicId,
+      messages,
+      mcpServerIds: asst.mcpServerIds ?? [],
+      agentMode: asst.agentMode || 'off',
+      projectId: pid ?? null,
+      webSearchEnabled: webSearchEnabled(),
+      profileModelOverrides: resolveProfileOverrides(),
+      customSubagentProfiles: customSubagentProfiles(),
+      locale: localeSignal(),
+      contextWindow: await getModelContextWindow(),
+      skills: chatMode ? [] : resolveAssistantSkills(asst),
+      reasoningLevel:
+        level !== 'off' && modelSupportsReasoningEffort(currentMdl.model_id) ? level : undefined,
+    });
+    setIsThinking(true);
+  } catch (err) {
+    alert(err);
+  }
+}
 
 export function registerChatStreamListeners(): Promise<UnlistenFn>[] {
   // F6: guard against double registration (HMR remount / error-boundary retry) —
@@ -305,6 +380,12 @@ export function registerChatStreamListeners(): Promise<UnlistenFn>[] {
           }
         }
         setTypingIndex(null);
+        // Queued-message cleanup: the turn ended. Whatever the loop failed to inject
+        // (turn ended with no further round — final answer, error, or stop) never
+        // reached the model; drop the UI chips. The transcript bubbles stay (they
+        // were persisted at enqueue time).
+        const undelivered = getQueuedUserMessages(assistant_id, topic_id);
+        clearQueuedUserMessages(assistant_id, topic_id);
         // Sequential: first try auto-rename (first exchange), then trigger history compaction
         setTimeout(async () => {
           await checkAndRename(assistant_id, topic_id);
@@ -319,6 +400,14 @@ export function registerChatStreamListeners(): Promise<UnlistenFn>[] {
             });
           } finally {
             endCompaction(topic_id);
+          }
+          // Undelivered queued messages (turn ended before the next round boundary
+          // drained the queue): deliver them as a fresh turn so they are not
+          // stranded — omp's followUp/resume semantics, including after a user
+          // stop (done without error). Runs after rename/compaction so the new
+          // turn assembles from the compacted store state.
+          if (undelivered.length > 0 && !error) {
+            await sendQueuedFollowUp(assistant_id, topic_id);
           }
         }, 500);
         return;

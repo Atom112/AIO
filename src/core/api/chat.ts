@@ -176,6 +176,13 @@ export function clearStreamKey(assistantId: string, topicId: string) {
   activeStreamKeys.delete(streamKeyOf(assistantId, topicId));
 }
 
+/** Whether a live stream is registered for the exact (assistantId, topicId) pair — the
+ *  queue gate: enqueue only for the running stream itself, so a global isThinking left
+ *  over from another topic's stream never strands the input in a queue nobody drains. */
+export function hasActiveStream(assistantId: string, topicId: string): boolean {
+  return activeStreamKeys.has(streamKeyOf(assistantId, topicId));
+}
+
 /** Stop the LLM streaming task actually in flight (keyed by stream ownership).
  *  Prefers the current view's stream when given; otherwise the most recent one. */
 export const stopActiveLlmStream = (currentAssistantId?: string, currentTopicId?: string) => {
@@ -273,3 +280,9 @@ export const respondAgentQuestion = (
   skipped: boolean,
   answers: QuestionAnswerPayload[],
 ) => invoke<void>('respond_agent_question', { requestId, skipped, answers });
+
+/** Queue a user message for the running turn of (assistantId, topicId); the backend
+ *  loop injects it before the next LLM call (omp steering mode). Returns the queue
+ *  length after the push. */
+export const queueUserMessage = (assistantId: string, topicId: string, content: string) =>
+  invoke<number>('queue_user_message', { assistantId, topicId, content });

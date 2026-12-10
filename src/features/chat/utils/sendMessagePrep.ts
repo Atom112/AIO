@@ -108,6 +108,68 @@ export interface OutgoingMessages {
   messagesForAI: Message[];
 }
 
+/** Explicit inputs of `buildSystemMessages` (the system stack of an outgoing turn). */
+export interface BuildSystemMessagesArgs {
+  currentAsst: Assistant;
+  currentTopic: Topic;
+  reasoningLevel: string;
+  /** See BuildOutgoingMessagesArgs.reasoningParamApplies. */
+  reasoningParamApplies?: boolean;
+  webSearchEnabled: boolean;
+  isChatMode: boolean;
+  /** Active project (agent system prompt); null in global mode / chat mode. */
+  projectInfo: { path: string; name: string } | null;
+}
+
+/**
+ * The system-message stack of one outgoing turn: assistant prompt + output style +
+ * skills + agent prompt + reasoning + web-search + summary. Extracted from
+ * buildOutgoingMessages so the queued-follow-up path (turn-done listener) reuses
+ * the exact same stack without rebuilding it.
+ */
+export function buildSystemMessages(args: BuildSystemMessagesArgs): Message[] {
+  const { currentAsst, currentTopic, reasoningLevel, webSearchEnabled, isChatMode, projectInfo } =
+    args;
+
+  const agentMode = currentAsst?.agentMode || 'off';
+  // Read-only (off) with a project selected is a real agent tier now — it gets the mode
+  // system prompt like the other tiers (its toolset is the read-only set); pure chat
+  // (off without a project) injects no agent prompt.
+  const agentPromptContent = projectInfo
+    ? buildAgentSystemPrompt(
+        agentMode as Parameters<typeof buildAgentSystemPrompt>[0],
+        projectInfo,
+        undefined,
+      )
+    : null;
+  const agentSystemPrompt = agentPromptContent
+    ? [{ role: 'system' as const, content: agentPromptContent }]
+    : [];
+
+  // Native reasoning-effort parameter applies -> the API controls thinking depth;
+  // otherwise the prompt nudge is the soft control for models without a param.
+  const reasoningPrompt = args.reasoningParamApplies ? null : getReasoningPrompt(reasoningLevel);
+
+  const messages: Message[] = [
+    { role: 'system', content: currentAsst.prompt },
+    // output style constraints (emoji avoidance etc., mirroring mainstream agent system-prompt style sections)
+    { role: 'system', content: t('chat.prompt.style') },
+    ...buildSkillMessages(currentAsst, isChatMode),
+    ...agentSystemPrompt,
+    ...(reasoningPrompt ? ([{ role: 'system', content: reasoningPrompt }] as const) : []),
+    ...(webSearchEnabled ? ([{ role: 'system', content: t('agent.prompt.web') }] as const) : []),
+    ...(currentTopic.summary
+      ? ([
+          {
+            role: 'system',
+            content: t('agent.prompt.summary', { summary: currentTopic.summary }),
+          },
+        ] as const)
+      : []),
+  ];
+  return messages;
+}
+
 /**
  * Assembles the full outgoing turn:
  * system stack (assistant prompt + style + skills + agent prompt + reasoning +
@@ -141,41 +203,16 @@ export function buildOutgoingMessages(args: BuildOutgoingMessagesArgs): Outgoing
     displayText: userInput,
   };
 
-  const agentMode = currentAsst?.agentMode || 'off';
-  // Read-only (off) with a project selected is a real agent tier now — it gets the mode
-  // system prompt like the other tiers (its toolset is the read-only set); pure chat
-  // (off without a project) injects no agent prompt.
-  const agentPromptContent = projectInfo
-    ? buildAgentSystemPrompt(
-        agentMode as Parameters<typeof buildAgentSystemPrompt>[0],
-        projectInfo,
-        undefined,
-      )
-    : null;
-  const agentSystemPrompt = agentPromptContent
-    ? [{ role: 'system' as const, content: agentPromptContent }]
-    : [];
-
-  // Native reasoning-effort parameter applies -> the API controls thinking depth;
-  // otherwise the prompt nudge is the soft control for models without a param.
-  const reasoningPrompt = args.reasoningParamApplies ? null : getReasoningPrompt(reasoningLevel);
-
   let messagesForAI: Message[] = [
-    { role: 'system', content: currentAsst.prompt },
-    // output style constraints (emoji avoidance etc., mirroring mainstream agent system-prompt style sections)
-    { role: 'system', content: t('chat.prompt.style') },
-    ...buildSkillMessages(currentAsst, isChatMode),
-    ...agentSystemPrompt,
-    ...(reasoningPrompt ? [{ role: 'system', content: reasoningPrompt }] : []),
-    ...(webSearchEnabled ? [{ role: 'system', content: t('agent.prompt.web') }] : []),
-    ...(currentTopic.summary
-      ? [
-          {
-            role: 'system',
-            content: t('agent.prompt.summary', { summary: currentTopic.summary }),
-          },
-        ]
-      : []),
+    ...buildSystemMessages({
+      currentAsst,
+      currentTopic,
+      reasoningLevel,
+      reasoningParamApplies: args.reasoningParamApplies,
+      webSearchEnabled,
+      isChatMode,
+      projectInfo,
+    }),
     ...currentTopic.history
       // Compaction context boundary: messages before it are condensed into
       // topic.summary (injected above) and excluded from LLM requests, while the

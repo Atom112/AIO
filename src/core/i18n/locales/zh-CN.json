@@ -240,6 +240,7 @@
   "chat.outputTokens": "输出 tokens",
   "chat.parsed": "已解析",
   "chat.parsingFile": "正在解析文件内容...",
+  "chat.queuedForNextRound": "排队中，将在下一轮发送",
   "chat.problemAll": "全部",
   "chat.problemHint": "提示",
   "chat.problemInfo": "信息",

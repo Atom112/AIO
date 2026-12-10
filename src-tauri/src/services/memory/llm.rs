@@ -15,7 +15,7 @@ pub(crate) struct LlmConfig {
 
 /// Build the LLM call config from the app config (returns Err when no valid model is configured).
 pub(crate) fn llm_config(app: &AppHandle) -> Result<LlmConfig, String> {
-    let cfg = crate::core::config::load_app_config(app).unwrap_or_default();
+    let cfg = crate::core::config::load_app_config_or_default(app);
     if cfg.api_url.trim().is_empty() || cfg.default_model.trim().is_empty() {
         return Err(ierr!(
             "未配置模型（apiUrl/model 为空），无法执行记忆提取/仲裁",

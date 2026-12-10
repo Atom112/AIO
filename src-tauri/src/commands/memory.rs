@@ -47,7 +47,7 @@ pub struct MemoryListPage {
 
 /// Load app config (falls back to defaults on failure).
 fn load_cfg(app: &AppHandle) -> AppConfig {
-    crate::core::config::load_app_config(app).unwrap_or_default()
+    crate::core::config::load_app_config_or_default(app)
 }
 
 /// Resolve the project root path from project_id.

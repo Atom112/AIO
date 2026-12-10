@@ -155,7 +155,7 @@ impl AgentTurnRunner {
         let skills = skills.unwrap_or_default();
         // Load the app config (incl. auto-retry, subagent concurrency cap, memory toggle);
         // reads fall back to defaults on failure
-        let app_config = crate::core::config::load_app_config(&app_c).unwrap_or_default();
+        let app_config = crate::core::config::load_app_config_or_default(&app_c);
 
         // Subagent concurrency cap (-1 = unlimited, full-autonomy opt-in; 0 is
         // invalid and clamps to 1; the per-subagent round/context budgets and the

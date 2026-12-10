@@ -282,7 +282,7 @@ pub(crate) fn emit_consolidate_terminal(
 
 /// Daily scheduling entry point: iterate memory-enabled projects and consolidate each one (per-project budget).
 pub async fn run_daily_consolidation(app: &AppHandle) {
-    let cfg = crate::core::config::load_app_config(app).unwrap_or_default();
+    let cfg = crate::core::config::load_app_config_or_default(app);
     // Shares the switch with auto-extraction: if auto-extraction is disabled, auto-consolidation is unnecessary
     if !cfg.memory_auto_extract {
         return;

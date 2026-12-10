@@ -1239,7 +1239,7 @@ pub(crate) async fn execute_subagent(
     let mut sub_overflow_retries: u32 = 0;
     // Subagent budget (AgentLimits: runaway guard at 100 rounds; an explicit user-set
     // max_tool_rounds takes precedence).
-    let app_cfg = crate::core::config::load_app_config(app).unwrap_or_default();
+    let app_cfg = crate::core::config::load_app_config_or_default(app);
     // Per-run tool circuit breaker (harness finding: the tester subagent hit the
     // 25-round cap retrying environment-blocked operations — now disabled early).
     // Threshold configurable via `toolBreakerThreshold` (0 = default 6).

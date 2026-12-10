@@ -50,9 +50,7 @@ impl<T, I: Iterator<Item = Result<T, rusqlite::Error>>> CollectRowsWarn<T> for I
 pub fn migrate_project_embedding(app: &tauri::AppHandle, store: &MemoryStore) {
     let (_, set) = store.embedding_cfg();
     if !set {
-        let legacy = crate::core::config::load_app_config(app)
-            .unwrap_or_default()
-            .memory_embedding;
+        let legacy = crate::core::config::load_app_config_or_default(app).memory_embedding;
         let _ = store.set_embedding_cfg(&legacy);
     }
     let (cfg, set) = store.embedding_cfg();
@@ -79,9 +77,7 @@ pub fn resolve_project_embedding(
     let cfg = if set {
         cfg
     } else {
-        crate::core::config::load_app_config(app)
-            .unwrap_or_default()
-            .memory_embedding
+        crate::core::config::load_app_config_or_default(app).memory_embedding
     };
     let cfg = if cfg.provider != "local" || cfg.model.trim().is_empty() {
         MemoryEmbeddingConfig {

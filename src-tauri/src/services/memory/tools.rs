@@ -168,7 +168,7 @@ pub fn get_readonly_memory_specs() -> Vec<ToolSpec> {
 
 /// Resolve whether project memory is enabled (per-project override first, then the global default).
 pub fn memory_effective(app: &AppHandle, project_root: &str) -> bool {
-    let cfg = crate::core::config::load_app_config(app).unwrap_or_default();
+    let cfg = crate::core::config::load_app_config_or_default(app);
     let override_enabled = app
         .state::<MemoryStoreManager>()
         .open(project_root)
@@ -291,9 +291,8 @@ async fn execute_remember(
 
     // Dedup/arbitration: at cosine-NN >= threshold the LLM decides merge/update/supersede/keep_separate.
     // Note the threshold compares **cosine similarity** (see store::search_similar), not the RRF fusion score.
-    let dedup_threshold = crate::core::config::load_app_config(app)
-        .map(|c| c.memory_dedup_threshold)
-        .unwrap_or(0.92)
+    let dedup_threshold = crate::core::config::load_app_config_or_default(app)
+        .memory_dedup_threshold
         .clamp(0.0, 1.0);
     let mut resolved_id: Option<String> = None;
     // Harness round 8: how the write resolved — arbitration "update"/"merge"
@@ -529,9 +528,7 @@ async fn run_search(
         opts.category = None;
     }
     // Query rewrite (optional, off by default): the LLM generates 1-2 variants -> multi-query RRF fusion + project-level rerank
-    let rewrite_enabled = crate::core::config::load_app_config(app)
-        .map(|c| c.memory_query_rewrite)
-        .unwrap_or(false);
+    let rewrite_enabled = crate::core::config::load_app_config_or_default(app).memory_query_rewrite;
     let mut queries = vec![query.to_string()];
     if rewrite_enabled {
         queries.extend(crate::services::memory::retrieve::rewrite_query(app, query).await);

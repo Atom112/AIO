@@ -74,7 +74,7 @@ pub async fn extract_and_store(
         superseded: 0,
         error: None,
     };
-    let cfg = crate::core::config::load_app_config(app).unwrap_or_default();
+    let cfg = crate::core::config::load_app_config_or_default(app);
     if transcript.trim().is_empty() {
         return Ok(empty);
     }

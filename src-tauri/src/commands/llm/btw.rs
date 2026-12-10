@@ -128,9 +128,7 @@ pub async fn ask_btw_question(
         crate::commands::config::load_assistant_agent_mode(&conn, &assistant_id)
             .unwrap_or(AgentMode::Off)
     };
-    let memory_enabled = crate::core::config::load_app_config(&app)
-        .map(|cfg| cfg.memory_enabled)
-        .unwrap_or(false);
+    let memory_enabled = crate::core::config::load_app_config_or_default(&app).memory_enabled;
     let tool_set = super::tool_dispatch::build_main_tool_set(
         &app,
         &agent_mode,

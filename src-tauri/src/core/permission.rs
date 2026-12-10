@@ -1329,7 +1329,18 @@ pub fn load_permissions_ungated(project_path: Option<&str>) -> PermissionsFile {
         return PermissionsFile::default();
     }
     match std::fs::read_to_string(&path) {
-        Ok(content) => serde_json::from_str::<PermissionsFile>(&content).unwrap_or_default(),
+        Ok(content) => match serde_json::from_str::<PermissionsFile>(&content) {
+            Ok(f) => f,
+            // Same warn as the gated reader: an unreadable rules file must never
+            // vanish silently — save_permissions quarantines it before overwriting.
+            Err(e) => {
+                tracing::warn!(
+                    "[permissions] 解析 {} 失败（ungated 读取，回退空配置）: {e}",
+                    path.display()
+                );
+                PermissionsFile::default()
+            }
+        },
         Err(_) => PermissionsFile::default(),
     }
 }
@@ -1371,6 +1382,27 @@ pub fn save_permissions(project_path: &str, file: &PermissionsFile) -> Result<()
     let path = std::path::Path::new(project_path)
         .join(".aio")
         .join("permissions.json");
+    // PERM-9: an approval write must never be the mechanism that erases an
+    // unreadable rules file — quarantine it first (same pattern as the
+    // provider-config PROV-7 quarantine). A failed quarantine only logs; the
+    // save proceeds (matching save's best-effort posture for the marker below).
+    if path.exists() {
+        if let Ok(content) = std::fs::read_to_string(&path) {
+            if serde_json::from_str::<PermissionsFile>(&content).is_err() {
+                let bak = path.with_extension("corrupt.bak");
+                match std::fs::rename(&path, &bak) {
+                    Ok(()) => tracing::warn!(
+                        "[permissions] {} 无法解析，已备份为 {} 后重写",
+                        path.display(),
+                        bak.display()
+                    ),
+                    Err(e) => {
+                        tracing::warn!("[permissions] {} 无法解析，备份失败: {e}", path.display())
+                    }
+                }
+            }
+        }
+    }
     let bytes = serde_json::to_vec_pretty(file).map_err(|e| format!("序列化权限配置失败: {e}"))?;
     crate::core::fs_util::atomic_write(&path, &bytes)
         .map_err(|e| format!("写入 {} 失败: {e}", path.display()))?;
@@ -2314,6 +2346,46 @@ mod tests {
         );
         // Deleting again → no-op
         assert_eq!(remove_auto_rules_for_server(&root, "srv-a").unwrap(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// PERM-9: a corrupt permissions.json must be quarantined as .corrupt.bak
+    /// by the next approval-derived write, not silently replaced (the ungated
+    /// reader falls back to empty, and the writer would otherwise overwrite
+    /// the user's whole rules file with one derived rule).
+    #[test]
+    fn corrupt_permissions_file_is_quarantined_not_erased() {
+        let _guard = test_trust_lock().lock();
+        let _ = test_set_trust_store_dir(
+            std::env::temp_dir().join(format!("aio-perm-trust-store-{}", std::process::id())),
+        );
+        let dir =
+            std::env::temp_dir().join(format!("aio-perm-corrupt-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(".aio")).expect("创建临时项目目录失败");
+        std::fs::write(dir.join(".aio").join("permissions.json"), "{not json")
+            .expect("写入损坏文件失败");
+        let root = dir.to_string_lossy().into_owned();
+        let rule = PermissionRule {
+            id: "q1".into(),
+            tool_pattern: "tool_one".into(),
+            server_id: Some("srv-a".into()),
+            modes: vec![],
+            action: PermissionAction::Allow,
+            path_pattern: None,
+            command_prefix: None,
+            session: false,
+            auto: true,
+            priority: 50,
+        };
+        persist_allow_rule(&root, rule).expect("批准写入必须成功");
+        let bak = dir.join(".aio").join("permissions.corrupt.bak");
+        assert!(bak.exists(), "损坏文件必须被隔离为 .corrupt.bak");
+        let content = std::fs::read_to_string(&bak).expect("读取备份失败");
+        assert_eq!(content, "{not json", "备份必须保留原始字节");
+        // The new write landed and parses.
+        let reloaded = load_permissions_ungated(Some(&root));
+        assert_eq!(reloaded.rules.len(), 1, "重写后的文件包含派生规则");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

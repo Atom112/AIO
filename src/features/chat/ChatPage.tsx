@@ -664,7 +664,7 @@ const ChatPage: Component = () => {
             modelId: currentMdl?.model_id,
             reasoning: '',
             agentStartTime: Date.now(),
-            agentSteps: [] as any[],
+            agentSteps: [],
           },
         ],
       );

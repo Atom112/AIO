@@ -461,7 +461,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                             'topics',
                             (t) => t.id === tId,
                             'history',
-                            (h) => h.filter((m: any) => m.id !== reply.id),
+                            (h) => h.filter((m) => m.id !== reply.id),
                           );
                         }
                         if (msg.id) {
@@ -476,7 +476,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                             'topics',
                             (t) => t.id === tId,
                             'history',
-                            (h) => h.filter((m: any) => m.id !== msg.id),
+                            (h) => h.filter((m) => m.id !== msg.id),
                           );
                         }
                       }
@@ -535,7 +535,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                             'topics',
                             (t) => t.id === tId,
                             'history',
-                            (h) => h.filter((m: any) => m.id !== reply.id),
+                            (h) => h.filter((m) => m.id !== reply.id),
                           );
                         }
                         if (msg.id) {
@@ -550,7 +550,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                             'topics',
                             (t) => t.id === tId,
                             'history',
-                            (h) => h.filter((m: any) => m.id !== msg.id),
+                            (h) => h.filter((m) => m.id !== msg.id),
                           );
                         }
                       }
@@ -603,7 +603,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                       'topics',
                       (t) => t.id === tId,
                       'history',
-                      (h) => h.filter((m: any) => m.id !== msg.id),
+                      (h) => h.filter((m) => m.id !== msg.id),
                     );
                   }}
                 >

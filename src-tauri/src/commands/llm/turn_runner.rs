@@ -416,6 +416,32 @@ impl AgentTurnRunner {
                 },
             );
 
+            // Queued user messages (omp-style steering): deliver at the round boundary —
+            // after the previous round's tool results landed, before this LLM call.
+            // Plain role:"user" injection is safe here: the loop only reaches this point
+            // after all role:tool messages for the previous round's calls were backfilled
+            // (no tool_use/tool pairing violation). First round is skipped: nothing is
+            // queued before the turn starts (frontend gates the enqueue on the running stream).
+            let queued = if round == 1 {
+                Vec::new()
+            } else {
+                app_c
+                    .state::<crate::core::state::PendingUserMessages>()
+                    .drain(&task_key_inner)
+            };
+            if !queued.is_empty() {
+                for text in &queued {
+                    messages_for_api.push(serde_json::json!({
+                        "role": "user",
+                        "content": text,
+                    }));
+                }
+                tracing::info!("[steer] 轮边界注入排队用户消息 ({} 条)", queued.len());
+                // The frontend already inserted the user bubbles when the messages were
+                // queued (persisted via append_message then); its transcript stays ahead of
+                // the model context here, matching the normal send-then-stream ordering.
+            }
+
             // Background-subagent completion notices (push channel, in-turn): tasks
             // that reached a terminal state while this turn was running are injected
             // consume-once as a trailing system message (after this round's

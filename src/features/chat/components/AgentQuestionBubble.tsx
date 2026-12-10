@@ -40,6 +40,8 @@ const AgentQuestionBubble: Component<AgentQuestionBubbleProps> = (props) => {
   const [selected, setSelected] = createSignal<Record<string, number | null>>({});
   const [custom, setCustom] = createSignal<Record<string, string>>({});
   const [submitting, setSubmitting] = createSignal(false);
+  // Delivery failure keeps the bubble alive (same contract as ToolApprovalBubble).
+  const [sendError, setSendError] = createSignal<string | null>(null);
 
   const total = () => props.question.questions.length;
   const curIdx = () => Math.min(stepIdx(), total() - 1);
@@ -74,11 +76,12 @@ const AgentQuestionBubble: Component<AgentQuestionBubbleProps> = (props) => {
     });
     try {
       await respondAgentQuestion(props.question.requestId, false, answers);
+      props.onResolved(props.question.requestId);
     } catch (e) {
       console.error('Failed to send answer:', e);
+      setSendError(t('agent.approval.sendFail'));
     } finally {
       setSubmitting(false);
-      props.onResolved(props.question.requestId);
     }
   };
 
@@ -87,11 +90,12 @@ const AgentQuestionBubble: Component<AgentQuestionBubbleProps> = (props) => {
     setSubmitting(true);
     try {
       await respondAgentQuestion(props.question.requestId, true, []);
+      props.onResolved(props.question.requestId);
     } catch (e) {
       console.error('Failed to send skip result:', e);
+      setSendError(t('agent.approval.sendFail'));
     } finally {
       setSubmitting(false);
-      props.onResolved(props.question.requestId);
     }
   };
 
@@ -200,6 +204,9 @@ const AgentQuestionBubble: Component<AgentQuestionBubbleProps> = (props) => {
           </button>
         </Show>
       </div>
+      <Show when={sendError()}>
+        <div class="text-[11px] text-danger text-right">{sendError()}</div>
+      </Show>
     </div>
   );
 };

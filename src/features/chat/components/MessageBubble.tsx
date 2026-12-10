@@ -452,32 +452,34 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                         if (reply?.id) {
                           try {
                             await deleteTopicMessage(tId, reply.id!);
+                            setDatas(
+                              'assistants',
+                              (a) => a.id === asstId,
+                              'topics',
+                              (t) => t.id === tId,
+                              'history',
+                              (h) => h.filter((m) => m.id !== reply.id),
+                            );
                           } catch (e) {
+                            // Keep the message on failure: the local list must
+                            // match the backend, or a reload resurrects it.
                             console.error('Failed to delete assistant reply:', e);
                           }
-                          setDatas(
-                            'assistants',
-                            (a) => a.id === asstId,
-                            'topics',
-                            (t) => t.id === tId,
-                            'history',
-                            (h) => h.filter((m) => m.id !== reply.id),
-                          );
                         }
                         if (msg.id) {
                           try {
                             await deleteTopicMessage(tId, msg.id!);
+                            setDatas(
+                              'assistants',
+                              (a) => a.id === asstId,
+                              'topics',
+                              (t) => t.id === tId,
+                              'history',
+                              (h) => h.filter((m) => m.id !== msg.id),
+                            );
                           } catch (e) {
                             console.error('Failed to delete message:', e);
                           }
-                          setDatas(
-                            'assistants',
-                            (a) => a.id === asstId,
-                            'topics',
-                            (t) => t.id === tId,
-                            'history',
-                            (h) => h.filter((m) => m.id !== msg.id),
-                          );
                         }
                       }
                       props.resendWithInput(text);
@@ -526,32 +528,34 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                         if (reply?.id) {
                           try {
                             await deleteTopicMessage(tId, reply.id!);
+                            setDatas(
+                              'assistants',
+                              (a) => a.id === asstId,
+                              'topics',
+                              (t) => t.id === tId,
+                              'history',
+                              (h) => h.filter((m) => m.id !== reply.id),
+                            );
                           } catch (e) {
+                            // Keep the message on failure: the local list must
+                            // match the backend, or a reload resurrects it.
                             console.error('Failed to delete assistant reply:', e);
                           }
-                          setDatas(
-                            'assistants',
-                            (a) => a.id === asstId,
-                            'topics',
-                            (t) => t.id === tId,
-                            'history',
-                            (h) => h.filter((m) => m.id !== reply.id),
-                          );
                         }
                         if (msg.id) {
                           try {
                             await deleteTopicMessage(tId, msg.id!);
+                            setDatas(
+                              'assistants',
+                              (a) => a.id === asstId,
+                              'topics',
+                              (t) => t.id === tId,
+                              'history',
+                              (h) => h.filter((m) => m.id !== msg.id),
+                            );
                           } catch (e) {
                             console.error('Failed to delete message:', e);
                           }
-                          setDatas(
-                            'assistants',
-                            (a) => a.id === asstId,
-                            'topics',
-                            (t) => t.id === tId,
-                            'history',
-                            (h) => h.filter((m) => m.id !== msg.id),
-                          );
                         }
                       }
                       props.editWithInput(text);

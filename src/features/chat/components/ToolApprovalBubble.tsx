@@ -4,7 +4,7 @@
  * When an agent in normal/plan mode needs user confirmation for a tool call,
  * this bubble is shown inline in the chat with approve/deny actions.
  */
-import { Component, Show } from 'solid-js';
+import { Component, Show, createSignal } from 'solid-js';
 import { respondToolApproval } from '../../../core/api/mcp';
 import Icon from '../../../shared/components/Icon';
 import { t } from '../../../core/i18n';
@@ -31,14 +31,18 @@ interface ToolApprovalBubbleProps {
 }
 
 const ToolApprovalBubble: Component<ToolApprovalBubbleProps> = (props) => {
+  // Delivery failure keeps the bubble alive (removing it would read as "the
+  // backend got the decision" while the agent turn actually stalls waiting).
+  const [sendError, setSendError] = createSignal<string | null>(null);
+
   const handleApprove = async () => {
     try {
       await respondToolApproval(props.approval.approvalId, true);
       props.onDecision?.(props.approval.approvalId, true);
+      props.onResolved(props.approval.approvalId);
     } catch (e) {
       console.error('Failed to send approval result:', e);
-    } finally {
-      props.onResolved(props.approval.approvalId);
+      setSendError(t('agent.approval.sendFail'));
     }
   };
 
@@ -54,10 +58,10 @@ const ToolApprovalBubble: Component<ToolApprovalBubbleProps> = (props) => {
         persistable() ? 'always' : 'session',
       );
       props.onDecision?.(props.approval.approvalId, true);
+      props.onResolved(props.approval.approvalId);
     } catch (e) {
       console.error('Failed to send always-allow result:', e);
-    } finally {
-      props.onResolved(props.approval.approvalId);
+      setSendError(t('agent.approval.sendFail'));
     }
   };
 
@@ -65,10 +69,10 @@ const ToolApprovalBubble: Component<ToolApprovalBubbleProps> = (props) => {
     try {
       await respondToolApproval(props.approval.approvalId, false);
       props.onDecision?.(props.approval.approvalId, false);
+      props.onResolved(props.approval.approvalId);
     } catch (e) {
       console.error('Failed to send denial result:', e);
-    } finally {
-      props.onResolved(props.approval.approvalId);
+      setSendError(t('agent.approval.sendFail'));
     }
   };
 
@@ -203,6 +207,9 @@ const ToolApprovalBubble: Component<ToolApprovalBubbleProps> = (props) => {
           </button>
         </Show>
       </div>
+      <Show when={sendError()}>
+        <div class="text-[11px] text-danger text-right">{sendError()}</div>
+      </Show>
     </div>
   );
 };

@@ -45,8 +45,10 @@ const FILTER_OPTIONS: { value: string; labelKey: TranslationKey }[] = [
 async function openFileInEditor(filePath: string) {
   try {
     await openProjectDirectory(filePath);
-  } catch {
-    // Fail silently
+  } catch (e) {
+    // No inline surface in this compact strip; the console line is the only
+    // diagnostic for "the click did nothing".
+    console.error('Failed to open file location:', filePath, e);
   }
 }
 

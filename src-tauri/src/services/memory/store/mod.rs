@@ -1280,6 +1280,32 @@ mod tests {
         fs::remove_dir_all(&root).ok();
     }
 
+    /// Knowledge.json migration: success migrates every entry and sets the
+    /// flag (second call is a no-op). A fact-write failure aborts BEFORE the
+    /// flag is written (that path is `upsert_fact(...)?` in config.rs), so the
+    /// next open retries — this pins the happy path and the idempotency the
+    /// retry depends on (keyed upserts rewrite, never duplicate).
+    #[test]
+    fn test_knowledge_migration_migrates_and_is_idempotent() {
+        let root = temp_project("knowledge-mig");
+        let store = MemoryStore::open(&root).unwrap();
+        let kdir = std::path::Path::new(&root).join(".aio");
+        fs::create_dir_all(&kdir).unwrap();
+        fs::write(
+            kdir.join("knowledge.json"),
+            r#"{"entries":[{"key":"k1","content":"c1","category":"note","createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z"}]}"#,
+        )
+        .unwrap();
+        let n = store.migrate_from_knowledge_json().unwrap();
+        assert_eq!(n, 1, "全部条目应迁移");
+        // The migrated fact is retrievable by its legacy key.
+        assert!(store.find_active_id_by_key("k1").unwrap().is_some());
+        // Second call short-circuits on the flag.
+        let n2 = store.migrate_from_knowledge_json().unwrap();
+        assert_eq!(n2, 0, "已迁移后应短路");
+        fs::remove_dir_all(&root).ok();
+    }
+
     /// MEM-9: the expiring meta lock is claimed atomically — a fresh lock blocks the
     /// second claimant; a lock older than the cutoff is re-claimable.
     #[test]

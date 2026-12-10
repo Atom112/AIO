@@ -1,6 +1,7 @@
 // Chat core domain: datas (assistants/topics/messages) + app config + MCP state + skills + title renaming — split out of store.ts.
 
 import { createStore } from 'solid-js/store';
+import { safeGet, safeSet } from '../utils/localStorage';
 import { createEffect, createSignal } from 'solid-js';
 import {
   deleteAssistant as deleteAssistantApi,
@@ -310,7 +311,7 @@ const defaultAppConfig = (): AppConfig => ({
 
 const initialConfig: AppConfig = (() => {
   try {
-    const raw = localStorage.getItem('app_config');
+    const raw = safeGet('app_config');
     if (!raw) return defaultAppConfig();
     const parsed = JSON.parse(raw);
     // Old-data compat: keep non-sensitive fields, clear apiKey (reloaded by Rust)
@@ -508,11 +509,7 @@ createEffect(() => {
   // between light and dark independently of the app theme (sun/moon button).
   applyCodeTheme(selectedPalette('light'), 'light', document.documentElement);
   applyCodeTheme(selectedPalette('dark'), 'dark', document.documentElement);
-  try {
-    localStorage.setItem('dark-mode', String(mode === 'dark'));
-  } catch {
-    // Restricted storage: the session still reflects the selected mode.
-  }
+  safeSet('dark-mode', String(mode === 'dark'));
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
       document.documentElement.removeAttribute('data-theme-changing');

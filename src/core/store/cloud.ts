@@ -6,6 +6,7 @@
 // The Rust side owns SQLite writes; this module only orchestrates and mirrors the DTOs
 // needed for rendering.
 import { createSignal } from 'solid-js';
+import { safeGet, safeSet, safeRemove } from '../utils/localStorage';
 import { listen } from '@tauri-apps/api/event';
 import {
   cloudAttachmentDownload,
@@ -96,28 +97,16 @@ export const [cloudInvitations, setCloudInvitations] = createSignal<CloudInvitat
 const SERVER_URL_KEY = 'cloud-server-url';
 
 function rememberedServerUrl(): string | null {
-  try {
-    const value = localStorage.getItem(SERVER_URL_KEY)?.trim();
-    return value ? value : null;
-  } catch {
-    return null;
-  }
+  const value = safeGet(SERVER_URL_KEY)?.trim();
+  return value ? value : null;
 }
 
 function rememberServerUrl(url: string): void {
-  try {
-    localStorage.setItem(SERVER_URL_KEY, url);
-  } catch {
-    // A blocked storage backend only costs the reload fallback.
-  }
+  safeSet(SERVER_URL_KEY, url);
 }
 
 function forgetServerUrl(): void {
-  try {
-    localStorage.removeItem(SERVER_URL_KEY);
-  } catch {
-    // Ignore: signing out must never fail because of storage.
-  }
+  safeRemove(SERVER_URL_KEY);
 }
 
 /** Server this installation talks to: the bound account's, else the sign-in URL. */

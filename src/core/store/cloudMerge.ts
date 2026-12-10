@@ -4,6 +4,8 @@
 // assistant: the sync feed already carries the authoritative payload, and a full reload
 // would drop in-progress local edits and remount the chat list.
 import {
+  asAgentMode,
+  asAssistantType,
   asNumber,
   asRecord,
   asString,
@@ -63,22 +65,22 @@ function upsertAssistant(payload: Record<string, unknown>): void {
   const name = asString(payload.name) ?? 'Assistant';
   const core = {
     name,
-    prompt: asString(payload.prompt),
+    prompt: asString(payload.prompt) ?? '',
     modelId: asString(payload.modelId),
     mcpServerIds: asStringList(payload.mcpServerIds),
     skillIds: asStringList(payload.skillIds),
     projectId: asString(payload.projectId),
-    agentMode: asString(payload.agentMode),
-    assistantType: asString(payload.assistantType),
+    agentMode: asAgentMode(payload.agentMode),
+    assistantType: asAssistantType(payload.assistantType),
   };
   setDatas('assistants', (list) => {
     const index = list.findIndex((assistant) => assistant.id === id);
     if (index < 0) {
-      const created = { id, ...core, name, topics: [] } as unknown as Assistant;
+      const created: Assistant = { id, ...core, name, topics: [] };
       return [...list, created];
     }
     const next = list.slice();
-    next[index] = { ...next[index], ...core, name } as Assistant;
+    next[index] = { ...next[index], ...core, name };
     return next;
   });
 }

@@ -6,6 +6,7 @@
 // - activeSubagentView indicates the subagent tab currently being viewed (null = the main conversation view of the current topic).
 
 import { createSignal } from 'solid-js';
+import { safeGet, safeSet } from '../utils/localStorage';
 import type { AgentStep, Topic } from './types';
 
 /** One open subagent tab: fully identified by (assistantId, topicId, subagentId). */
@@ -37,7 +38,7 @@ const MAX_SUBAGENT_TABS = 12;
 /** Restore persisted tabs; corrupted/legacy payloads fall back to an empty list. */
 const loadTabs = (): SubagentViewTab[] => {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = safeGet(STORAGE_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
@@ -67,7 +68,7 @@ export const [activeSubagentView, setActiveSubagentView] = createSignal<Subagent
 // Write-through: every tab-list mutation persists immediately.
 const persist = (tabs: SubagentViewTab[]) => {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(tabs.slice(-MAX_SUBAGENT_TABS)));
+    safeSet(STORAGE_KEY, JSON.stringify(tabs.slice(-MAX_SUBAGENT_TABS)));
   } catch {
     // Storage full/unavailable: the in-memory strip still works this session.
   }

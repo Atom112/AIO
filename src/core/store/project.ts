@@ -2,53 +2,34 @@
 // Leaf domain: depends only on types and invoke, not on other store domains (chat-related checks live in the chat domain).
 
 import { createEffect, createSignal } from 'solid-js';
+import { safeGet, safeSet, safeRemove } from '../utils/localStorage';
 import { getGitBranch, listGitBranches, listProjects, switchGitBranch } from '../api/project';
 import type { Project } from './types';
 
 /** Active project ID (null = global mode). Restored from localStorage. */
 const SAVED_PROJECT_KEY = 'aio-current-project-id';
-const savedProjectId = (() => {
-  try {
-    return localStorage.getItem(SAVED_PROJECT_KEY);
-  } catch {
-    return null;
-  }
-})();
+const savedProjectId = safeGet(SAVED_PROJECT_KEY);
 
 export const [currentProjectId, setCurrentProjectId] = createSignal<string | null>(savedProjectId);
 
 /** Auto-persist the project ID to localStorage whenever it changes. */
 createEffect(() => {
   const id = currentProjectId();
-  try {
-    if (id) {
-      localStorage.setItem(SAVED_PROJECT_KEY, id);
-    } else {
-      localStorage.removeItem(SAVED_PROJECT_KEY);
-    }
-  } catch {
-    /* ignore */
+  if (id) {
+    safeSet(SAVED_PROJECT_KEY, id);
+  } else {
+    safeRemove(SAVED_PROJECT_KEY);
   }
 });
 
 /** Working-directory ID last used in Agent mode (auto-restored when switching from chat mode to Agent). */
 const LAST_AGENT_PROJECT_KEY = 'aio-last-agent-project-id';
-export const getLastAgentProjectId = (): string | null => {
-  try {
-    return localStorage.getItem(LAST_AGENT_PROJECT_KEY);
-  } catch {
-    return null;
-  }
-};
+export const getLastAgentProjectId = (): string | null => safeGet(LAST_AGENT_PROJECT_KEY);
 export const saveLastAgentProjectId = (id: string | null) => {
-  try {
-    if (id) {
-      localStorage.setItem(LAST_AGENT_PROJECT_KEY, id);
-    } else {
-      localStorage.removeItem(LAST_AGENT_PROJECT_KEY);
-    }
-  } catch {
-    /* ignore */
+  if (id) {
+    safeSet(LAST_AGENT_PROJECT_KEY, id);
+  } else {
+    safeRemove(LAST_AGENT_PROJECT_KEY);
   }
 };
 

@@ -39,14 +39,16 @@ images, fonts and JSON. Executables, archives and symlinks are rejected at insta
 
 ## Capabilities
 
-| Capability                                                  | Bridge methods  | Default                                          |
-| ----------------------------------------------------------- | --------------- | ------------------------------------------------ |
-| `ai.chat`                                                   | `ai/chat`       | Allowed; the app only sees the reply, never keys |
-| `storage.kv`                                                | `storage/kv/get | set                                              | del | list` | Allowed; data lives in the app's own `apps.db` namespace |
-| `storage.file`, `vector.self`, `import.file`, `export.file` | —               | Declarable, not implemented yet                  |
-| `net.fetch`                                                 | `net/fetch`     | Refused in v1 (no proxy yet)                     |
-| `ui.notify`, `ui.openLink`, `ui.theme`                      | —               | Declarable, not implemented yet                  |
-| `ai.embed`, `ai.image`                                      | —               | Declarable, not implemented yet                  |
+| Capability                                                  | Bridge methods                                                                                          | Default                                          |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `ai.chat`                                                   | `ai/chat`                                                                                               | Allowed; the app only sees the reply, never keys |
+| `storage.kv`                                                | `storage/kv/get \| set \| del \| list`                                                                    | Allowed; data lives in the app's own `apps.db` namespace |
+| `storage.file`                                               | `storage/file/read \| write \| list \| delete`                                                             | Implemented                                       |
+| `vector.self`                                                | `vector/upsert \| query \| delete \| list`                                                                 | Implemented                                       |
+| `import.file`, `export.file`                                 | `import/file`, `export/file` (dialog-approved paths only)                                                | Implemented                                       |
+| `ui.notify`, `ui.openLink`, `ui.theme`                       | `ui/notify`, `ui/openLink`, `ui/theme`                                                                     | Implemented                                       |
+| `ai.embed`, `ai.image`                                       | `ai/embed`, `ai/image`                                                                                      | Implemented                                       |
+| `net.fetch`                                                  | `net/fetch`                                                                                               | Refused in v1 (no proxy yet)                      |
 
 Capabilities outside this list fail install. The **bridge authorizes against what the user
 granted**, not against the manifest, so an unchecked capability is denied at runtime with

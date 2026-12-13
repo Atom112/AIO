@@ -7,7 +7,7 @@
   </p>
 
   <p>
-    <img src="https://img.shields.io/badge/Tauri-2.11-blue?logo=tauri" alt="Tauri 2.11">
+    <img src="https://img.shields.io/badge/Tauri-2.12-blue?logo=tauri" alt="Tauri 2.12">
     <img src="https://img.shields.io/badge/Rust-stable-orange?logo=rust" alt="Rust stable">
     <img src="https://img.shields.io/badge/SolidJS-1.9-446b9e?logo=solid" alt="SolidJS 1.9">
     <img src="https://img.shields.io/badge/Platform-Windows%20|%20macOS%20|%20Linux-brightgreen" alt="Windows, macOS and Linux">
@@ -39,7 +39,7 @@
 - **统一体验**：本地模型与远程模型共用助手、话题和模型选择器。
 
 > [!NOTE]
-> vLLM 插件已在 Rust 后端注册，但当前设置界面只开放 llama.cpp。普通用户请使用 GGUF 模型。
+> vLLM 已与 llama.cpp、Ollama 一样在设置界面中开放；需要用户自行安装 Python/vLLM 环境（不提供内置下载）。
 
 ### 3. 🛠️ 项目 Agent | Coding Agent
 
@@ -75,7 +75,7 @@
 | 层级         | 技术                                        |
 | ------------ | ------------------------------------------- |
 | Frontend     | SolidJS 1.9、TypeScript、Tailwind CSS、Vite |
-| Desktop      | Tauri 2.11                                  |
+| Desktop      | Tauri 2.12                                  |
 | Backend      | Rust、Tokio、Reqwest                        |
 | Storage      | SQLite、JSON 配置、系统凭据库               |
 | Local Engine | llama.cpp；vLLM 后端插件                    |

@@ -22,7 +22,7 @@ AIO is a lightweight, cross-platform AI assistant desktop client built with **Ta
 | Routing           | @solidjs/router                                                                                                                      | ^0.16.1                   |
 | Styling           | Tailwind CSS (v4, via `@tailwindcss/vite`, no tailwind.config)                                                                       | ^4.0.0                    |
 | Build Tool        | Vite                                                                                                                                 | ^8.0.16                   |
-| Desktop Framework | Tauri                                                                                                                                | 2.11.x                    |
+| Desktop Framework | Tauri                                                                                                                                | 2.12.x (crate minor must match `@tauri-apps/api` — see the Cargo.toml comment) |
 | Tauri Plugins     | dialog, opener, updater (fs/shell removed — zero frontend usage; all file/command operations go through the app's own command layer) | 2.x                       |
 | Backend Language  | Rust (channel `stable` in `src-tauri/rust-toolchain.toml`; use `cargo +stable`)                                                      | stable                    |
 | Database          | SQLite (rusqlite)                                                                                                                    | bundled                   |

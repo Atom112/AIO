@@ -614,7 +614,19 @@ impl AgentTurnRunner {
             // Phase 3 - emit serial results in original index order + backfill all role:tool messages
             // (semantics follow Claude Code / Codex CLI parallel tool calling; backfill keeps index order, API semantics unchanged)
 
-            // Records each tool's result (ordered by original index)
+            /// B6: downcasts a caught panic payload to its message (&str/String payloads
+            /// carry it directly; anything else is opaque). Mirrors the inline downcast in
+            /// the LOOP-6 epilogue (commands/llm/mod.rs) — kept local because the mod.rs
+            /// site inlines it once.
+            fn panic_message(payload: &Box<dyn std::any::Any + Send>) -> String {
+                payload
+                    .downcast_ref::<&str>()
+                    .map(|s| s.to_string())
+                    .or_else(|| payload.downcast_ref::<String>().cloned())
+                    .unwrap_or_else(|| "unknown panic".to_string())
+            }
+
+            /// Records each tool's result (ordered by original index)
             #[derive(Default, Clone)]
             struct ToolExecResult {
                 content_text: String,
@@ -1112,6 +1124,46 @@ impl AgentTurnRunner {
                         &tc.name,
                         &truncate_tool_result(&result.content_text),
                     );
+                }
+            }
+
+            // B3: a cancelled phase-2 leaves exec_results slots None (the parallel
+            // futures were dropped at the select! break); the checkpoint must not
+            // persist assistant tool_calls without role:tool responses — providers
+            // reject that sequence on resume (400) and the checkpoint/resume
+            // feature breaks for the most common crash window (long tool work).
+            // Backfill a terse cancelled-marker so the saved sequence stays valid.
+            // Normal rounds fill every slot before this point.
+            if was_cancelled {
+                for (i, tc) in round_result.tool_calls.iter().enumerate() {
+                    if exec_results[i].is_none() {
+                        let placeholder = ToolExecResult {
+                            content_text: "[cancelled]".to_string(),
+                            result_value: serde_json::json!({"status": "cancelled"}),
+                            is_error: true,
+                        };
+                        let _ = window.emit(
+                            ev::LLM_TOOL_RESULT,
+                            ToolResultPayload {
+                                assistant_id: assistant_id_c.clone(),
+                                topic_id: topic_id_c.clone(),
+                                tool_call_id: tc.id.clone(),
+                                name: tc.name.clone(),
+                                content: placeholder.content_text.clone(),
+                                result: placeholder.result_value.clone(),
+                                is_error: placeholder.is_error,
+                                file_changes: None,
+                                full_content: Some(placeholder.content_text.clone()),
+                            },
+                        );
+                        super::round_artifacts::push_tool_message(
+                            &mut messages_for_api,
+                            &tc.id,
+                            &tc.name,
+                            "[cancelled]",
+                        );
+                        exec_results[i] = Some(placeholder);
+                    }
                 }
             }
 

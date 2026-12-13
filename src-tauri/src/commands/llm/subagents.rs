@@ -475,6 +475,48 @@ fn spawn_remove_worktree(main_root: &str, path: &std::path::Path, branch: &str) 
     });
 }
 
+/// B2 drop-guard: fires remove_worktree unless disarmed. Covers the
+/// dropped-future path — a stopped turn drops in-flight delegates at the
+/// phase-2 select! scope end, and their cleanup only ran on the Ok/Err return
+/// paths, leaking a locked worktree + branch forever (the stale sweep skips
+/// locked siblings, so nothing ever reclaimed them). Disarm points mirror the
+/// return-path decisions: (a) the caller's own removal (NoChanges / empty
+/// error), (b) ownership transfer into `PendingWorkspace` (the merge step owns
+/// cleanup), (c) the deliberate keep-on-conflict / keep-with-commits decisions.
+struct WorktreeGuard {
+    /// Main checkout root (for remove_worktree).
+    root: String,
+    path: std::path::PathBuf,
+    branch: String,
+    armed: bool,
+}
+
+impl WorktreeGuard {
+    fn new(root: &str, path: std::path::PathBuf, branch: String) -> Self {
+        Self {
+            root: root.to_string(),
+            path,
+            branch,
+            armed: true,
+        }
+    }
+
+    /// The caller removed (or took over) the worktree itself.
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for WorktreeGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            // Best-effort, idempotent (remove_worktree on a missing worktree
+            // only logs); the spawn cannot be awaited in Drop.
+            spawn_remove_worktree(&self.root, &self.path, &self.branch);
+        }
+    }
+}
+
 /// Merges pending worktree branches into the main checkout's current branch.
 ///
 /// Auto mode merges directly; other modes request ONE approval covering the whole batch
@@ -755,6 +797,10 @@ pub(crate) async fn execute_single_delegate(
                         Ok(crate::utils::worktree::CommitOutcome::NoChanges) => {
                             // Nothing changed: remove the worktree right away
                             spawn_remove_worktree(&project_root, path, branch);
+                            // Caller's own removal supersedes the guard (B2).
+                            if let Some(g) = worktree_guard.as_mut() {
+                                g.disarm();
+                            }
                             None
                         }
                         Ok(crate::utils::worktree::CommitOutcome::Committed { summary }) => {
@@ -765,6 +811,11 @@ pub(crate) async fn execute_single_delegate(
                             })
                             .await
                             .unwrap_or_default();
+                            // Ownership transfers into PendingWorkspace: the
+                            // merge step now owns cleanup (B2 disarm).
+                            if let Some(g) = worktree_guard.as_mut() {
+                                g.disarm();
+                            }
                             Some(PendingWorkspace {
                                 path: path.clone(),
                                 branch: branch.clone(),
@@ -776,6 +827,10 @@ pub(crate) async fn execute_single_delegate(
                         Err(e) => {
                             // Commit failed: keep the worktree for manual recovery, no merge
                             notes.push(format!("[工作区] 提交失败，工作区与分支已保留: {e}"));
+                            // Deliberate keep — the guard must not remove it (B2 disarm).
+                            if let Some(g) = worktree_guard.as_mut() {
+                                g.disarm();
+                            }
                             None
                         }
                     }
@@ -810,8 +865,16 @@ pub(crate) async fn execute_single_delegate(
                     tracing::warn!(
                         "[worktree] 子任务失败但分支已有提交，保留工作区与分支待人工合并: {branch}"
                     );
+                    // Deliberate keep for manual recovery (B2 disarm).
+                    if let Some(g) = worktree_guard.as_mut() {
+                        g.disarm();
+                    }
                 } else {
                     spawn_remove_worktree(&project_root, path, branch);
+                    // Caller's own removal supersedes the guard (B2 disarm).
+                    if let Some(g) = worktree_guard.as_mut() {
+                        g.disarm();
+                    }
                 }
             }
             Err(e)
@@ -2036,6 +2099,7 @@ pub(crate) async fn execute_get_subagent_result(
 mod tests {
     use super::*;
     use crate::core::state::SubagentCompletions;
+    use std::path::PathBuf;
 
     fn ok_tool_result(text: &str) -> Result<ToolResult, String> {
         Ok(ToolResult {

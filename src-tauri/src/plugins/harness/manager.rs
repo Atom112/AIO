@@ -40,6 +40,12 @@ pub struct HarnessManager {
     pub sessions: DashMap<HarnessSessionKey, Arc<SessionRuntime>>,
     /// Pending approvals keyed by request id (resolved by harness_respond_approval).
     pub approvals: Arc<DashMap<String, oneshot::Sender<ApprovalDecision>>>,
+    /// Per-key single-flight for `ensure_session` (B4): two concurrent callers
+    /// (eager connect + fast send) used to run full handshakes in parallel and
+    /// BOTH persisted their harness session id before the registry race below
+    /// resolved — last writer could store the loser's dead id, silently losing
+    /// the agent-side context on resume. The loser now waits and reuses.
+    spawn_locks: DashMap<HarnessSessionKey, Arc<tokio::sync::Mutex<()>>>,
     /// Last driver-reported state per session ("connecting"/"running"/"idle"/
     /// "error") — the emitter task writes it, `running_session_row_ids` reads
     /// it. This is what distinguishes an idle CONNECTED session (spawned by
@@ -54,6 +60,7 @@ impl HarnessManager {
         Self {
             sessions: DashMap::new(),
             approvals: Arc::new(DashMap::new()),
+            spawn_locks: DashMap::new(),
             last_states: DashMap::new(),
         }
     }
@@ -84,6 +91,16 @@ impl HarnessManager {
         prefs: crate::plugins::harness::adapter::DriverSpawnPrefs,
     ) -> Result<Arc<SessionRuntime>, String> {
         let key: HarnessSessionKey = (tool_id.to_string(), session_row_id.to_string());
+        // B4 single-flight: serialize spawns per key. The loser waits for the
+        // winner's full handshake, then re-checks and reuses (only one spawn
+        // ever runs, so only one session id is ever persisted). The entry-race
+        // guard at the bottom stays as defense in depth but can no longer fire.
+        let lock = self
+            .spawn_locks
+            .entry(key.clone())
+            .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(())))
+            .clone();
+        let _guard = lock.lock().await;
         if let Some(rt) = self.sessions.get(&key) {
             return Ok(rt.clone());
         }

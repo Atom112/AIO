@@ -143,15 +143,24 @@ function upsertMessage(payload: Record<string, unknown>): void {
   );
 }
 
-/** Keeps a locally downloaded file path when the server ref only has metadata. */
-function mergeDisplayFiles(
+/** Keeps a locally downloaded file path when the server ref only has metadata.
+ * Matches by id OR sha256: an echoed local message carries the local id while a
+ * downloaded server ref carries the cloud id — the digest bridges the two spaces.
+ * Exported for unit tests (pure over its inputs). */
+export function mergeDisplayFiles(
   previous: AttachmentMeta[] | undefined,
   incoming: AttachmentMeta[] | undefined,
 ): AttachmentMeta[] | undefined {
   if (!incoming) return previous;
   if (!previous) return incoming;
   return incoming.map((file) => {
-    const match = previous.find((candidate) => candidate.id === file.id);
+    const match = previous.find(
+      (candidate) =>
+        candidate.id === file.id ||
+        (file.sha256 !== undefined &&
+          candidate.sha256 !== undefined &&
+          candidate.sha256 === file.sha256),
+    );
     return match?.storagePath ? { ...file, storagePath: match.storagePath } : file;
   });
 }

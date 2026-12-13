@@ -199,6 +199,7 @@ export function buildOutgoingMessages(args: BuildOutgoingMessagesArgs): Outgoing
       mimeType: f.mimeType,
       size: f.size,
       storagePath: f.storagePath,
+      sha256: f.sha256,
     })),
     displayText: userInput,
   };

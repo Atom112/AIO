@@ -76,6 +76,7 @@ export function messageFromPayload(payload: Record<string, unknown>): Message | 
           name: ref.fileName,
           mimeType: ref.mimeType,
           size: ref.sizeBytes,
+          sha256: ref.sha256 || undefined,
         }))
       : undefined;
   const rawContent = payload.content;

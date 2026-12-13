@@ -54,7 +54,7 @@ pub async fn store_chat_attachment(
             let db_state = app.state::<DbState>();
             let conn = db_state.0.lock();
             if let Ok(mut existing) = conn.query_row(
-                "SELECT id, file_name, mime_type, size, storage_path
+                "SELECT id, file_name, mime_type, size, storage_path, sha256
                  FROM attachments WHERE sha256 = ?1",
                 [&sha256],
                 |row| {
@@ -64,6 +64,7 @@ pub async fn store_chat_attachment(
                         mime_type: row.get(2)?,
                         size: row.get::<_, i64>(3)? as u64,
                         storage_path: row.get(4)?,
+                        sha256: row.get(5)?,
                     })
                 },
             ) {
@@ -111,6 +112,7 @@ pub async fn store_chat_attachment(
             mime_type,
             size,
             storage_path,
+            sha256,
         })
     })
     .await
@@ -224,7 +226,7 @@ pub fn load_message_attachments_batch(
         .map(|(i, _)| format!("?{}", i + 1))
         .collect();
     let sql = format!(
-        "SELECT ma.message_id, a.id, a.file_name, a.mime_type, a.size, a.storage_path
+        "SELECT ma.message_id, a.id, a.file_name, a.mime_type, a.size, a.storage_path, a.sha256
          FROM message_attachments ma
          JOIN attachments a ON a.id = ma.attachment_id
          WHERE ma.message_id IN ({}) ORDER BY ma.sort_order",
@@ -248,6 +250,7 @@ pub fn load_message_attachments_batch(
                     mime_type: Some(row.get(3)?),
                     size: Some(row.get::<_, i64>(4)? as u64),
                     storage_path: row.get(5)?,
+                    sha256: row.get(6)?,
                 },
             ))
         })

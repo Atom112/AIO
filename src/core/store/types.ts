@@ -117,6 +117,8 @@ export interface AttachmentMeta {
   size?: number;
   /** Absolute on-disk path of the attachment, used to render image thumbnails (convertFileSrc asset URL) */
   storagePath?: string;
+  /** Content digest; binds a downloaded cloud copy to its local record across local/cloud id spaces */
+  sha256?: string;
 }
 
 /** Model-generated image metadata (assistant messages), for the download button and history replay */
@@ -132,6 +134,7 @@ export interface StoredAttachment extends AttachmentMeta {
   mimeType: string;
   size: number;
   storagePath: string;
+  sha256: string;
 }
 
 export interface PendingAttachment extends StoredAttachment {

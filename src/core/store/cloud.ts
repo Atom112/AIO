@@ -133,6 +133,8 @@ let devicePollGeneration = 0;
 /** Mirror of `cloudDevicePrompt` read by the poll timer (which runs outside reactivity). */
 let activeDevicePrompt: CloudDevicePrompt | null = null;
 const downloadedAttachments = new Set<string>();
+/** Refs that already logged a download failure once (avoid per-sync log spam). */
+const warnedDownloadRefs = new Set<string>();
 
 async function installListeners(): Promise<void> {
   if (listenersInstalled) return;
@@ -574,9 +576,15 @@ async function hydrateAttachments(changes: CloudRemoteChange[]): Promise<void> {
         const stored = await cloudAttachmentDownload(ref);
         downloadedAttachments.add(ref.id);
         downloads += 1;
-        patchDisplayFile(threadId, messageId, stored.id, stored.storagePath);
-      } catch {
-        return;
+        patchDisplayFile(threadId, messageId, stored, stored.storagePath);
+      } catch (error) {
+        // One dead ref must not block every later attachment in the batch —
+        // keep going; the next sync retries the failed one.
+        if (!warnedDownloadRefs.has(ref.id)) {
+          warnedDownloadRefs.add(ref.id);
+          console.warn('[cloud] 附件下载失败，跳过:', ref.fileName, error);
+        }
+        continue;
       }
     }
   }
@@ -584,7 +592,11 @@ async function hydrateAttachments(changes: CloudRemoteChange[]): Promise<void> {
 
 function hasLocalCopy(threadId: string, messageId: string, ref: CloudAttachmentRef): boolean {
   const message = findMessage(threadId, messageId);
-  const file = message?.displayFiles?.find((candidate) => candidate.id === ref.id);
+  const file = message?.displayFiles?.find(
+    (candidate) =>
+      candidate.id === ref.id ||
+      (ref.sha256 !== '' && candidate.sha256 !== undefined && candidate.sha256 === ref.sha256),
+  );
   return Boolean(file?.storagePath);
 }
 
@@ -600,7 +612,7 @@ function findMessage(threadId: string, messageId: string): Message | undefined {
 function patchDisplayFile(
   threadId: string,
   messageId: string,
-  attachmentId: string,
+  attachment: { id: string; sha256?: string },
   storagePath: string,
 ): void {
   setDatas('assistants', (list) =>
@@ -610,7 +622,12 @@ function patchDisplayFile(
       const history = topic.history.map((message) => {
         if (message.id !== messageId) return message;
         const files = (message.displayFiles ?? []).map((file) =>
-          file.id === attachmentId ? { ...file, storagePath } : file,
+          file.id === attachment.id ||
+          (attachment.sha256 !== undefined &&
+            file.sha256 !== undefined &&
+            file.sha256 === attachment.sha256)
+            ? { ...file, storagePath }
+            : file,
         );
         return files.length > 0 ? { ...message, displayFiles: files } : message;
       });
@@ -627,6 +644,7 @@ export function resetCloudState(): void {
   stopLoop();
   stopDevicePoll();
   downloadedAttachments.clear();
+  warnedDownloadRefs.clear();
   resetCollabState();
   setCloudSession({
     signedIn: false,

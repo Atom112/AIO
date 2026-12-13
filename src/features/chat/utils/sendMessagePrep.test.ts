@@ -48,7 +48,14 @@ function baseArgs(overrides: Partial<BuildOutgoingMessagesArgs> = {}): BuildOutg
     currentTopic: topic,
     outgoingText: 'hello',
     outgoingFiles: [
-      { type: 'text', name: 'f.txt', mimeType: 'text/plain', size: 3, storagePath: '/store/f.txt' },
+      {
+        type: 'text',
+        name: 'f.txt',
+        mimeType: 'text/plain',
+        size: 3,
+        storagePath: '/store/f.txt',
+        sha256: 'abc123',
+      },
     ],
     userInput: 'hello',
     reasoningLevel: 'off',

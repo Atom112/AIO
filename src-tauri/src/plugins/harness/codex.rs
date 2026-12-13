@@ -991,6 +991,45 @@ mod tests {
         assert_eq!(u.output_tokens, Some(567));
         assert_eq!(u.context_tokens, Some(1234));
     }
+
+    /// Plan 023: the turn-slot reservation semantics, tested at the atomic
+    /// level (the same operations the command handler runs).
+    /// - reserve (swap true): the FIRST caller gets false (free) and wins;
+    ///   a second reserve while held gets true (occupied) and is rejected;
+    /// - release: a subsequent reserve wins again;
+    /// - remembered cancel: set then swap-consumed exactly once.
+    #[test]
+    fn turn_reservation_second_prompt_is_rejected_while_held() {
+        let running = AtomicBool::new(false);
+        // first reserve wins (swap returns the OLD value false)
+        assert!(!running.swap(true, Ordering::SeqCst), "首个预订必须成功");
+        // second reserve while held fails (swap returns the OLD value true)
+        assert!(
+            running.swap(true, Ordering::SeqCst),
+            "持锁期间的第二个预订必须被拒绝"
+        );
+        // release then re-reserve succeeds
+        running.store(false, Ordering::SeqCst);
+        assert!(
+            !running.swap(true, Ordering::SeqCst),
+            "释放后必须可再次预订"
+        );
+    }
+
+    #[test]
+    fn turn_cancel_before_child_is_remembered_once() {
+        let cancel = AtomicBool::new(false);
+        cancel.store(true, Ordering::SeqCst);
+        // swap-consume: true exactly once, false afterwards
+        assert!(
+            cancel.swap(false, Ordering::SeqCst),
+            "已记住的取消必须被消费一次"
+        );
+        assert!(
+            !cancel.swap(false, Ordering::SeqCst),
+            "取消标记不能二次消费"
+        );
+    }
 }
 
 #[cfg(test)]

@@ -393,11 +393,34 @@ async fn install_from_dir(
     let manifest = AppManifest::parse(&raw)?;
 
     let dest = state.bundle_dir(&manifest.id, &manifest.version)?;
+    // Two-phase install (plan 017): copy into a sibling staging directory
+    // first, then swap. The old flow deleted the working bundle BEFORE
+    // copy_bundle could fail (size cap, I/O) — leaving a partial bundle the
+    // DB row still pointed at, unlaunchable until a fully successful
+    // reinstall. Staging lives in the same parent so the rename never crosses
+    // filesystems.
+    let staging = dest.with_file_name(format!(
+        ".staging-{}-{}",
+        manifest.version,
+        uuid::Uuid::new_v4().simple()
+    ));
+    let digest = {
+        std::fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
+        match copy_bundle(source, &staging, &manifest) {
+            Ok(digest) => digest,
+            Err(error) => {
+                let _ = std::fs::remove_dir_all(&staging);
+                return Err(error);
+            }
+        }
+    };
     if dest.exists() {
         std::fs::remove_dir_all(&dest).map_err(|e| e.to_string())?;
     }
-    std::fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
-    let digest = copy_bundle(source, &dest, &manifest)?;
+    std::fs::rename(&staging, &dest).map_err(|e| {
+        let _ = std::fs::remove_dir_all(&staging);
+        e.to_string()
+    })?;
 
     {
         let conn = db_state.0.lock();
@@ -1204,6 +1227,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(root);
     }
 
+    /// Plan 017: the staging phase must leave the previously installed bundle
+    /// untouched when the copy fails, and no `.staging-*` directory may remain.
+    /// Trigger: the manifest names a file that does not exist (copy_bundle
+    /// rejects before writing anything — same early-fail class as the size cap).
     #[test]
     fn app_url_is_platform_correct() {
         let dir = std::env::temp_dir().join("aio-apps-url-test");

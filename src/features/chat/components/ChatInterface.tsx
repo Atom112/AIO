@@ -759,12 +759,6 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
         setPendingFiles={props.setPendingFiles}
       />
 
-      {/* User messages queued for the running turn (steering; extracted: QueuedMessageChips) */}
-      <QueuedMessageChips
-        messages={() => props.queuedUserMessages}
-        onRemove={props.onRemoveQueuedMessage}
-      />
-
       <div class="bg-transparent flex flex-col relative w-full z-10">
         {/* Agent mode status bar */}
         <Show when={!isChatMode()}>
@@ -790,6 +784,13 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                 {/* Task list (create_tasks / update_task live mirror): expands inside the
                     status bar frame above the status row; collapsible to a one-line summary */}
                 <TaskBoardPanel topicId={props.activeTopic?.id ?? ''} />
+
+                {/* User messages queued for the running turn (steering): same
+                    status-bar section pattern as the task board */}
+                <QueuedMessageChips
+                  messages={() => props.queuedUserMessages}
+                  onRemove={props.onRemoveQueuedMessage}
+                />
 
                 {/* Tool approvals + ask_user: interaction panels now live in the status bar
                     (DSH-style) instead of popping cards into the message flow */}

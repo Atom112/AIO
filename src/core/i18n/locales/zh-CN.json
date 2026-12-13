@@ -241,6 +241,8 @@
   "chat.parsed": "已解析",
   "chat.parsingFile": "正在解析文件内容...",
   "chat.queuedForNextRound": "排队中，将在下一轮发送",
+  "chat.queuedCount": "排队消息：{{count}} 条",
+  "chat.queuedRemove": "移除该条排队消息",
   "chat.problemAll": "全部",
   "chat.problemHint": "提示",
   "chat.problemInfo": "信息",

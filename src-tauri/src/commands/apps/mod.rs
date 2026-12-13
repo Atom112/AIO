@@ -812,6 +812,15 @@ pub async fn apps_import_file(
 ) -> Result<store::AppFileEntry, String> {
     ensure_enabled(&db_state, &app_id)?;
     require_grant(&db_state, &app_id, "import.file")?;
+    // Plan 003-S2: the source path must come from the backend open dialog (or
+    // an OS drop) — a renderer-supplied arbitrary path is refused, mirroring
+    // memory_import_file.
+    if !crate::commands::export::is_approved_read_path(&source_path) {
+        return Err(crate::ierr!(
+            "导入路径未经过系统对话框确认，已拒绝读取",
+            "Import path was not confirmed through the system open dialog; read refused"
+        ));
+    }
     state
         .store
         .import_file(&app_id, std::path::Path::new(&source_path), name.as_deref())
@@ -833,6 +842,14 @@ pub async fn apps_export_file(
 ) -> Result<i64, String> {
     ensure_enabled(&db_state, &app_id)?;
     require_grant(&db_state, &app_id, "export.file")?;
+    // Plan 003-S2: the target must come from the backend save dialog, mirroring
+    // save_binary_file — a renderer-supplied arbitrary write path is refused.
+    if !crate::commands::export::is_approved_save_path(&target_path) {
+        return Err(crate::ierr!(
+            "导出路径未经过系统对话框确认，已拒绝写入",
+            "Export path was not confirmed through the system save dialog; write refused"
+        ));
+    }
     state
         .store
         .export_file(&app_id, &name, std::path::Path::new(&target_path))

@@ -50,7 +50,14 @@ import { datas, setDatas } from './chat';
 import { dismissedAnnouncementIds, dismissAnnouncement } from './cloudAnnouncements';
 import { invitationExpiryTime } from './cloudInvitations';
 import { mergeRemoteChanges } from './cloudMerge';
-import { asRecord, asString, attachmentRefs, patchMessage } from './cloudMergeHelpers';
+import {
+  asRecord,
+  asString,
+  attachmentRefs,
+  matchesAttachment,
+  patchDisplayFile,
+  patchMessage,
+} from './cloudMergeHelpers';
 import { isThinking } from './stream';
 import { installCollabListeners, refreshCollabActive, resetCollabState } from './collab';
 import type { Message } from './types';
@@ -133,7 +140,7 @@ let devicePollGeneration = 0;
 /** Mirror of `cloudDevicePrompt` read by the poll timer (which runs outside reactivity). */
 let activeDevicePrompt: CloudDevicePrompt | null = null;
 const downloadedAttachments = new Set<string>();
-/** Refs that already logged a download failure once (avoid per-sync log spam). */
+/** Refs that already logged a download failure (log-spam guard). */
 const warnedDownloadRefs = new Set<string>();
 
 async function installListeners(): Promise<void> {
@@ -555,10 +562,9 @@ async function handleSignedOut(): Promise<void> {
 }
 
 /**
- * Downloads attachments referenced by pulled messages that are not on this device yet.
- *
- * Runs after the store merge and patches `displayFiles` with the local path so images
- * render. A failure keeps the server reference; the next sync retries it.
+ * Downloads attachments referenced by pulled messages that are not on this device yet;
+ * patches `displayFiles` with the local path so images render. A failure keeps the
+ * server reference; the next sync retries it.
  */
 async function hydrateAttachments(changes: CloudRemoteChange[]): Promise<void> {
   let downloads = 0;
@@ -578,25 +584,22 @@ async function hydrateAttachments(changes: CloudRemoteChange[]): Promise<void> {
         downloads += 1;
         patchDisplayFile(threadId, messageId, stored, stored.storagePath);
       } catch (error) {
-        // One dead ref must not block every later attachment in the batch —
-        // keep going; the next sync retries the failed one.
-        if (!warnedDownloadRefs.has(ref.id)) {
-          warnedDownloadRefs.add(ref.id);
-          console.warn('[cloud] 附件下载失败，跳过:', ref.fileName, error);
-        }
-        continue;
+        warnOnceDownloadFailure(ref, error);
       }
     }
   }
 }
 
+/** One dead ref must not block the batch; log it once and let the next sync retry. */
+function warnOnceDownloadFailure(ref: CloudAttachmentRef, error: unknown): void {
+  if (warnedDownloadRefs.has(ref.id)) return;
+  warnedDownloadRefs.add(ref.id);
+  console.warn('[cloud] 附件下载失败，跳过:', ref.fileName, error);
+}
+
 function hasLocalCopy(threadId: string, messageId: string, ref: CloudAttachmentRef): boolean {
   const message = findMessage(threadId, messageId);
-  const file = message?.displayFiles?.find(
-    (candidate) =>
-      candidate.id === ref.id ||
-      (ref.sha256 !== '' && candidate.sha256 !== undefined && candidate.sha256 === ref.sha256),
-  );
+  const file = message?.displayFiles?.find((f) => matchesAttachment(f, ref));
   return Boolean(file?.storagePath);
 }
 
@@ -607,36 +610,6 @@ function findMessage(threadId: string, messageId: string): Message | undefined {
     return topic.history.find((message) => message.id === messageId);
   }
   return undefined;
-}
-
-function patchDisplayFile(
-  threadId: string,
-  messageId: string,
-  attachment: { id: string; sha256?: string },
-  storagePath: string,
-): void {
-  setDatas('assistants', (list) =>
-    list.map((assistant) => {
-      const topic = assistant.topics.find((candidate) => candidate.id === threadId);
-      if (!topic) return assistant;
-      const history = topic.history.map((message) => {
-        if (message.id !== messageId) return message;
-        const files = (message.displayFiles ?? []).map((file) =>
-          file.id === attachment.id ||
-          (attachment.sha256 !== undefined &&
-            file.sha256 !== undefined &&
-            file.sha256 === attachment.sha256)
-            ? { ...file, storagePath }
-            : file,
-        );
-        return files.length > 0 ? { ...message, displayFiles: files } : message;
-      });
-      const topics = assistant.topics.map((candidate) =>
-        candidate.id === threadId ? { ...candidate, history } : candidate,
-      );
-      return { ...assistant, topics };
-    }),
-  );
 }
 
 /** Test helper: drop every cloud signal back to the signed-out state. */

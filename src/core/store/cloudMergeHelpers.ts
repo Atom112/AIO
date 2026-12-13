@@ -127,3 +127,27 @@ export function patchMessage(
     }),
   );
 }
+
+/** Bridges the local/cloud attachment id spaces: an id match OR a content-digest match. */
+export function matchesAttachment(
+  file: { id?: string; sha256?: string },
+  attachment: { id: string; sha256?: string },
+): boolean {
+  const bySha = attachment.sha256 && attachment.sha256 !== '' && file.sha256 === attachment.sha256;
+  return file.id === attachment.id || Boolean(bySha);
+}
+
+/** Patches one downloaded attachment's local path into its message's displayFiles. */
+export function patchDisplayFile(
+  threadId: string,
+  messageId: string,
+  attachment: { id: string; sha256?: string },
+  storagePath: string,
+): void {
+  patchMessage(threadId, messageId, (message) => ({
+    ...message,
+    displayFiles: (message.displayFiles ?? []).map((file) =>
+      matchesAttachment(file, attachment) ? { ...file, storagePath } : file,
+    ),
+  }));
+}

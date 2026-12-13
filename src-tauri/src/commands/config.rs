@@ -99,7 +99,16 @@ pub fn set_locale(locale: String) {
 #[tauri::command]
 pub async fn load_assistants(state: tauri::State<'_, DbState>) -> Result<Vec<Assistant>, String> {
     let conn = state.0.lock();
+    load_assistants_from_conn(&conn)
+}
 
+/// The loader body extracted as a pure `&Connection` function (plan 020/022):
+/// testable without Tauri state, and shared by the command wrapper.
+///
+/// Plan 020: three queries total (assistants, all topics, all messages) plus
+/// one chunked attachment batch — the old per-assistant/per-topic loops paid
+/// `1 + A + 2T` statements on the single DbState mutex before first paint.
+fn load_assistants_from_conn(conn: &rusqlite::Connection) -> Result<Vec<Assistant>, String> {
     // 1. Load assistants
     let mut stmt = conn
         .prepare("SELECT id, name, prompt, model_id, mcp_server_ids, skill_ids, project_id, agent_mode, assistant_type FROM assistants ORDER BY id")
@@ -145,13 +154,19 @@ pub async fn load_assistants(state: tauri::State<'_, DbState>) -> Result<Vec<Ass
         })
         .map_err(|e| e.to_string())?;
 
-    let mut assistants = Vec::new();
+    let mut assistants: Vec<Assistant> = Vec::new();
     for asst in assistant_iter {
-        let mut asst = asst.map_err(|e| e.to_string())?;
+        assistants.push(asst.map_err(|e| e.to_string())?);
+    }
 
-        // 2. Load topics for each assistant
+    // 2. One topics query for all assistants, grouped by id. `ORDER BY
+    // assistant_id, rowid` preserves the old per-assistant natural order
+    // (the previous query had no ORDER BY, so rowid order applied).
+    let mut topics_by_assistant: std::collections::HashMap<String, Vec<Topic>> =
+        std::collections::HashMap::new();
+    {
         let mut t_stmt = conn
-            .prepare("SELECT id, name, summary, renamed, branched_from_message_id, parent_topic_id, context_trim_count, visibility, owner_user_id FROM topics WHERE assistant_id = ?")
+            .prepare("SELECT id, name, summary, renamed, branched_from_message_id, parent_topic_id, context_trim_count, visibility, owner_user_id, assistant_id FROM topics ORDER BY assistant_id, rowid")
             .map_err(|e| e.to_string())?;
         let topic_iter = t_stmt
             .query_map([&asst.id], |row| {
@@ -187,61 +202,24 @@ pub async fn load_assistants(state: tauri::State<'_, DbState>) -> Result<Vec<Ass
                     let display_files =
                         display_files_json.and_then(|s| serde_json::from_str(&s).ok());
 
-                    // Extract content (at index 2)
-                    let content_json: String = row.get(2)?;
-                    let content_value = serde_json::from_str(&content_json)
-                        .unwrap_or(serde_json::Value::String(content_json));
-
-                    // Extract tool_calls_json (at index 9)
-                    let tool_calls_json: Option<String> = row.get(9)?;
-                    let tool_calls = tool_calls_json
-                        .and_then(|s| serde_json::from_str::<Vec<ToolCall>>(&s).ok());
-
-                    Ok(Message {
-                        id: row.get(0)?,                   // index 0: id
-                        role: row.get(1)?,                 // index 1: role
-                        content: content_value,            // index 2: content (JSON)
-                        model_id: row.get(3)?,             // index 3: model_id
-                        display_files,                     // already-parsed files
-                        display_text: row.get(5)?,         // index 5: display_text
-                        tool_call_id: row.get(7)?,         // index 7: tool_call_id
-                        name: row.get(8)?,                 // index 8: name
-                        tool_calls,                        // index 9: tool_calls_json (parsed)
-                        reasoning: row.get(6)?,            // index 6: reasoning
-                        input_tokens: row.get(10)?,        // index 10: input_tokens
-                        output_tokens: row.get(11)?,       // index 11: output_tokens
-                        cached_input_tokens: row.get(18)?, // index 18: cached_input_tokens
-                        context_tokens: row.get(19)?,      // index 19: context_tokens
-                        ttft_ms: row.get(20)?,             // index 20: ttft_ms
-                        agent_steps: row
-                            .get::<_, Option<String>>(12)?
-                            .and_then(|s| serde_json::from_str(&s).ok()), // index 12: agent_steps_json
-                        interim_content: row.get(13)?, // index 13: interim_content
-                        agent_start_time: row.get(14)?, // index 14: agent_start_time
-                        parent_message_id: row.get(15)?, // index 15: parent_message_id
-                        branch_index: row.get(16)?,    // index 16: branch_index
-                        images: row
-                            .get::<_, Option<String>>(17)?
-                            .and_then(|s| serde_json::from_str(&s).ok()), // index 17: images_json
-                        full_tool_result: None, // session-only in-memory field, not persisted
-                    })
-                })
-                .map_err(|e| e.to_string())?;
-
-            // Batch-load attachments: collect all message IDs first, then query once (avoids N+1 queries)
-            let mut messages: Vec<Message> = Vec::new();
-            let mut msg_ids: Vec<String> = Vec::new();
-            for msg in msg_iter {
-                let message = msg.map_err(|e| e.to_string())?;
-                if let Some(mid) = &message.id {
-                    msg_ids.push(mid.clone());
-                }
-                messages.push(message);
+    // 4. One chunked attachment batch across ALL topics' messages (the helper
+    // chunks internally — see commands/attachment.rs).
+    let mut all_msg_ids: Vec<String> = Vec::new();
+    for messages in messages_by_topic.values() {
+        for message in messages {
+            if let Some(mid) = &message.id {
+                all_msg_ids.push(mid.clone());
             }
+        }
+    }
+    let attachments_map = load_message_attachments_batch(conn, &all_msg_ids)?;
 
-            let attachments_map = load_message_attachments_batch(&conn, &msg_ids)?;
-
-            for mut message in messages {
+    // 5. Assemble: same display-files name-override behavior as before.
+    for asst in assistants.iter_mut() {
+        let mut topics = topics_by_assistant.remove(&asst.id).unwrap_or_default();
+        for topic in topics.iter_mut() {
+            let mut messages = messages_by_topic.remove(&topic.id).unwrap_or_default();
+            for message in messages.iter_mut() {
                 if let Some(message_id) = &message.id {
                     if let Some(mut stored_files) = attachments_map.get(message_id).cloned() {
                         if !stored_files.is_empty() {
@@ -255,11 +233,10 @@ pub async fn load_assistants(state: tauri::State<'_, DbState>) -> Result<Vec<Ass
                         }
                     }
                 }
-                topic.history.push(message);
             }
-            asst.topics.push(topic);
+            topic.history = messages;
         }
-        assistants.push(asst);
+        asst.topics = topics;
     }
 
     Ok(assistants)

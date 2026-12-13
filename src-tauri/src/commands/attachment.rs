@@ -219,46 +219,50 @@ pub fn load_message_attachments_batch(
         return Ok(map);
     }
 
-    // Build the IN-clause placeholders
-    let placeholders: Vec<String> = msg_ids
-        .iter()
-        .enumerate()
-        .map(|(i, _)| format!("?{}", i + 1))
-        .collect();
-    let sql = format!(
-        "SELECT ma.message_id, a.id, a.file_name, a.mime_type, a.size, a.storage_path, a.sha256
-         FROM message_attachments ma
-         JOIN attachments a ON a.id = ma.attachment_id
-         WHERE ma.message_id IN ({}) ORDER BY ma.sort_order",
-        placeholders.join(", ")
-    );
+    // Chunked: SQLite's default host-parameter limit is 999; chunking lets the
+    // loader pass ALL message ids at once (plan 020). 500 stays well clear.
+    for chunk in msg_ids.chunks(500) {
+        // Build the IN-clause placeholders
+        let placeholders: Vec<String> = chunk
+            .iter()
+            .enumerate()
+            .map(|(i, _)| format!("?{}", i + 1))
+            .collect();
+        let sql = format!(
+            "SELECT ma.message_id, a.id, a.file_name, a.mime_type, a.size, a.storage_path, a.sha256
+             FROM message_attachments ma
+             JOIN attachments a ON a.id = ma.attachment_id
+             WHERE ma.message_id IN ({}) ORDER BY ma.sort_order",
+            placeholders.join(", ")
+        );
 
-    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
 
-    let params: Vec<&dyn rusqlite::types::ToSql> = msg_ids
-        .iter()
-        .map(|id| id as &dyn rusqlite::types::ToSql)
-        .collect();
+        let params: Vec<&dyn rusqlite::types::ToSql> = chunk
+            .iter()
+            .map(|id| id as &dyn rusqlite::types::ToSql)
+            .collect();
 
-    let rows = stmt
-        .query_map(params.as_slice(), |row| {
-            Ok((
-                row.get::<_, String>(0)?, // message_id
-                FileMeta {
-                    id: Some(row.get(1)?),
-                    name: row.get(2)?,
-                    mime_type: Some(row.get(3)?),
-                    size: Some(row.get::<_, i64>(4)? as u64),
-                    storage_path: row.get(5)?,
-                    sha256: row.get(6)?,
-                },
-            ))
-        })
-        .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params.as_slice(), |row| {
+                Ok((
+                    row.get::<_, String>(0)?, // message_id
+                    FileMeta {
+                        id: Some(row.get(1)?),
+                        name: row.get(2)?,
+                        mime_type: Some(row.get(3)?),
+                        size: Some(row.get::<_, i64>(4)? as u64),
+                        storage_path: row.get(5)?,
+                        sha256: row.get(6)?,
+                    },
+                ))
+            })
+            .map_err(|e| e.to_string())?;
 
-    for row in rows {
-        let (msg_id, file) = row.map_err(|e| e.to_string())?;
-        map.entry(msg_id).or_default().push(file);
+        for row in rows {
+            let (msg_id, file) = row.map_err(|e| e.to_string())?;
+            map.entry(msg_id).or_default().push(file);
+        }
     }
 
     Ok(map)

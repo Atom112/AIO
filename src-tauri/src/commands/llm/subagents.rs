@@ -2274,9 +2274,15 @@ mod tests {
             let guard = WorktreeGuard::new(&repo_s, wt.clone(), branch.clone());
             drop(guard);
         }
-        // The guard's Drop spawns the removal; give it a moment.
-        for _ in 0..40 {
-            if !wt.exists() {
+        // The guard's Drop spawns the removal; poll for BOTH the directory and
+        // the branch to disappear (remove_worktree removes the dir first, then
+        // deletes the branch — the two are not atomic).
+        for _ in 0..100 {
+            let branch_gone =
+                crate::utils::git_tools::run_git(&repo_s, &["branch", "--list", &branch])
+                    .map(|out| out.trim().is_empty())
+                    .unwrap_or(true);
+            if !wt.exists() && branch_gone {
                 break;
             }
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
@@ -2288,7 +2294,7 @@ mod tests {
         let out = crate::utils::git_tools::run_git(&repo_s, &["branch", "--list", &branch])
             .unwrap_or_default();
         assert!(
-            out.is_empty(),
+            out.trim().is_empty(),
             "the branch must be deleted with the worktree"
         );
         let _ = std::fs::remove_dir_all(&repo);

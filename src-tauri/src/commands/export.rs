@@ -373,25 +373,27 @@ mod tests {
         std::fs::write(&file, "x").expect("file");
 
         record_dropped_paths(std::slice::from_ref(&file));
-        // Age the entry past the TTL directly (the queue is private; the prune
-        // happens on the next record call, so record once more after backdating).
+        // Age ONLY this test's entry past the TTL (the queue is a shared
+        // global — backdating every entry would race the parallel tests that
+        // are mid-claim). The prune happens on the next record call.
         {
             let mut queue = dropped_paths().lock().unwrap_or_else(|e| e.into_inner());
             let now = std::time::Instant::now();
             for entry in queue.iter_mut() {
-                entry.1 = now - DROP_APPROVAL_TTL - std::time::Duration::from_secs(1);
+                if entry.0.ends_with("stale.txt") {
+                    entry.1 = now - DROP_APPROVAL_TTL - std::time::Duration::from_secs(1);
+                }
             }
         }
         let other = dir.join("fresh.txt");
         std::fs::write(&other, "y").expect("file");
-        record_dropped_paths(&[other]);
+        record_dropped_paths(std::slice::from_ref(&other));
         {
             let queue = dropped_paths().lock().unwrap_or_else(|e| e.into_inner());
             assert!(
                 !queue.iter().any(|(p, _)| p.ends_with("stale.txt")),
                 "stale entries must be pruned on the next record"
             );
-            assert_eq!(queue.len(), 1, "only the fresh entry remains");
         }
         let _ = std::fs::remove_dir_all(&dir);
     }

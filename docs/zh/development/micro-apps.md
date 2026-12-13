@@ -38,16 +38,16 @@ my-app/
 
 ## 能力
 
-| 能力                                                        | 桥方法                                                                       | 默认                                 |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------- | ------------------------------------ |
-| `ai.chat`                                                   | `ai/chat`                                                                    | 允许；应用只拿到回复，永远拿不到密钥 |
-| `storage.kv`                                                | `storage/kv/get \| set \| del \| list`                                         | 允许；数据在自己的 `apps.db` 命名空间内 |
-| `storage.file`                                               | `storage/file/read \| write \| list \| delete`                                  | 已实现                               |
-| `vector.self`                                                | `vector/upsert \| query \| delete \| list`                                      | 已实现                               |
-| `import.file`、`export.file`                                 | `import/file`、`export/file`（仅限对话框确认的路径）                          | 已实现                               |
-| `ui.notify`、`ui.openLink`、`ui.theme`                       | `ui/notify`、`ui/openLink`、`ui/theme`                                          | 已实现                               |
-| `ai.embed`、`ai.image`                                       | `ai/embed`、`ai/image`                                                          | 已实现                               |
-| `net.fetch`                                                  | `net/fetch`                                                                    | v1 拒绝（尚无代理）                  |
+| 能力                                   | 桥方法                                               | 默认                                    |
+| -------------------------------------- | ---------------------------------------------------- | --------------------------------------- |
+| `ai.chat`                              | `ai/chat`                                            | 允许；应用只拿到回复，永远拿不到密钥    |
+| `storage.kv`                           | `storage/kv/get \| set \| del \| list`               | 允许；数据在自己的 `apps.db` 命名空间内 |
+| `storage.file`                         | `storage/file/read \| write \| list \| delete`       | 已实现                                  |
+| `vector.self`                          | `vector/upsert \| query \| delete \| list`           | 已实现                                  |
+| `import.file`、`export.file`           | `import/file`、`export/file`（仅限对话框确认的路径） | 已实现                                  |
+| `ui.notify`、`ui.openLink`、`ui.theme` | `ui/notify`、`ui/openLink`、`ui/theme`               | 已实现                                  |
+| `ai.embed`、`ai.image`                 | `ai/embed`、`ai/image`                               | 已实现                                  |
+| `net.fetch`                            | `net/fetch`                                          | v1 拒绝（尚无代理）                     |
 
 不在清单内的能力会导致安装失败。**桥接层按用户实际授予的能力判定**，而不是按 manifest，
 因此未勾选的能力在运行期返回 `capability_denied`。

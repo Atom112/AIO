@@ -312,15 +312,19 @@ pub fn prepare_arguments(
     // `url` is the approval-scope key: `derive_allow_rule` turns it into an
     // `<origin>/**` pattern. Navigation actions keep their own target (a missing
     // one means about:blank, so it must not be filled in); everything else gets
-    // the current page URL with the query stripped, so an "always allow" never
-    // widens to another origin and never persists a secret query string.
+    // the TARGET tab's URL (the `tab_id` the call names — acting on t2 must not
+    // ride an approval scoped to t1's origin) with the query stripped, so an
+    // "always allow" never widens to another origin and never persists a secret
+    // query string.
     let navigates = tool_name == tool_names::BROWSER_ACTION
         && matches!(
             prepared.get("action").and_then(|v| v.as_str()),
             Some("navigate") | Some("new_tab")
         );
     if !navigates && prepared.get("url").and_then(|v| v.as_str()).is_none() {
-        if let Some(current) = view.current_url.as_deref().map(url_policy::redact_url) {
+        let tab_id = prepared.get("tab_id").and_then(|v| v.as_str());
+        let scope = approval_url(&view, tab_id.filter(|id| !id.is_empty()));
+        if let Some(current) = scope.as_deref().map(url_policy::redact_url) {
             if !current.is_empty() {
                 prepared["url"] = json!(current);
             }
@@ -692,6 +696,14 @@ async fn run_tool(
             let mut guard = handle.session.lock().await;
             let session = require_session(&mut guard)?;
             select_tab(session, arguments)?;
+            // The cached view must follow the selected tab (plan 018): the
+            // next approval is scoped by `handle.view`, and the snapshot's
+            // refs are tab-scoped — a switch without refresh leaves both stale.
+            let view = session.view().await;
+            *handle.view.write() = view;
+            if handle.snapshot.read().is_some() {
+                *handle.snapshot.write() = None;
+            }
             let source = arguments
                 .get("source")
                 .and_then(|v| v.as_str())
@@ -716,6 +728,11 @@ async fn run_tool(
             let mut guard = handle.session.lock().await;
             let session = require_session(&mut guard)?;
             select_tab(session, arguments)?;
+            // Same as BROWSER_READ: the view follows the selected tab, and a
+            // script can mutate the DOM, so the cached snapshot is dropped.
+            let view = session.view().await;
+            *handle.view.write() = view;
+            *handle.snapshot.write() = None;
             let code = arguments
                 .get("code")
                 .and_then(|v| v.as_str())
@@ -731,6 +748,11 @@ async fn run_tool(
             let mut guard = handle.session.lock().await;
             let session = require_session(&mut guard)?;
             select_tab(session, arguments)?;
+            let view = session.view().await;
+            *handle.view.write() = view;
+            if handle.snapshot.read().is_some() {
+                *handle.snapshot.write() = None;
+            }
             let describe = arguments
                 .get("describe")
                 .and_then(|v| v.as_bool())
@@ -754,6 +776,21 @@ fn select_tab(session: &mut BrowserSession, arguments: &Value) -> Result<(), Str
         }
     }
     Ok(())
+}
+
+/// The URL an approval for this call is scoped against: the requested tab's
+/// URL when `tab_id` names one, else the active tab's. Unknown ids return the
+/// active URL (validation rejects unknown ids before the approval is built).
+pub(crate) fn approval_url(view: &SessionView, tab_id: Option<&str>) -> Option<String> {
+    match tab_id {
+        Some(id) => view
+            .tabs
+            .iter()
+            .find(|t| t.id == id)
+            .map(|t| t.url.clone())
+            .or_else(|| view.current_url.clone()),
+        None => view.current_url.clone(),
+    }
 }
 
 /// Borrow the live session out of the handle, or explain how to start one.
@@ -1044,6 +1081,7 @@ fn check_opt_len(args: &Value, key: &str, max: usize) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use session::TabInfo;
 
     /// No session handle + empty view: the session-gated checks run against a
     /// browser that has not been opened yet.
@@ -1153,5 +1191,53 @@ mod tests {
         }
         assert!(!is_browser_tool(tool_names::COMPUTER_ACTION));
         assert!(!is_browser_tool(tool_names::READ_FILE));
+    }
+
+    /// Plan 018: the approval scope URL follows the tab the call names.
+    fn view_with_tabs() -> SessionView {
+        SessionView {
+            open: true,
+            current_url: Some("https://a.example/active".into()),
+            current_title: Some("A".into()),
+            tabs: vec![
+                TabInfo {
+                    id: "t1".into(),
+                    title: "A".into(),
+                    url: "https://a.example/active".into(),
+                    active: true,
+                },
+                TabInfo {
+                    id: "t2".into(),
+                    title: "B".into(),
+                    url: "https://b.example/other?x=1".into(),
+                    active: false,
+                },
+            ],
+            active: 0,
+        }
+    }
+
+    #[test]
+    fn approval_url_without_tab_id_is_active_url() {
+        assert_eq!(
+            approval_url(&view_with_tabs(), None),
+            Some("https://a.example/active".into())
+        );
+    }
+
+    #[test]
+    fn approval_url_with_tab_id_is_that_tab_url() {
+        assert_eq!(
+            approval_url(&view_with_tabs(), Some("t2")),
+            Some("https://b.example/other?x=1".into())
+        );
+    }
+
+    #[test]
+    fn approval_url_with_unknown_tab_falls_back_to_active() {
+        assert_eq!(
+            approval_url(&view_with_tabs(), Some("t9")),
+            Some("https://a.example/active".into())
+        );
     }
 }

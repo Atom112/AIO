@@ -198,10 +198,59 @@ fn validate_server_url(raw: &str) -> Result<String, String> {
     Ok(normalized.trim_end_matches('/').to_string())
 }
 
+/// Trivial URL-origin equality used by `require_signin_origin` (extracted so it
+/// can be unit-tested without an AppHandle). Compares trailing-slash-insensitively.
+fn same_origin(stored: &str, requested: &str) -> bool {
+    stored.trim_end_matches('/') == requested.trim_end_matches('/')
+}
+
+/// Normalized URL that issued the stored session token.
+///
+/// Falls back to the bound account's server URL for installs signed in before
+/// this field existed.
+fn signin_origin(app: &AppHandle) -> Option<String> {
+    secure_store::get(app, &secure_store::accounts::cloud_server_url())
+        .ok()
+        .flatten()
+        .or_else(|| sync_ops::account(app).ok().flatten().map(|a| a.server_url))
+}
+
+/// Token-bearing commands must present the same URL that issued the stored
+/// session token: the keychain credential must never be sent to a URL a
+/// compromised renderer picked. `cloud_device_start` is the only legitimate
+/// writer of a new origin (it deletes the old token when the origin changes).
+fn require_signin_origin(app: &AppHandle, requested: &str) -> Result<String, String> {
+    let normalized = validate_server_url(requested)?;
+    let stored = signin_origin(app).ok_or_else(|| {
+        crate::ierr!(
+            "尚未完成云同步登录，请重新登录",
+            "Cloud sign-in has not completed; sign in again"
+        )
+    })?;
+    if !same_origin(&stored, &normalized) {
+        return Err(crate::ierr!(
+            "服务器地址与本次登录的来源不一致，已拒绝发送登录凭证",
+            "The server URL does not match the sign-in origin; refusing to send the session token"
+        ));
+    }
+    Ok(normalized)
+}
+
 /// Starts GitHub device authorization: returns the user code and verification URL.
 #[tauri::command]
 pub async fn cloud_device_start(app: AppHandle, server_url: String) -> Result<DeviceStart, String> {
     let base = validate_server_url(&server_url)?;
+    // Record the origin BEFORE starting the flow: every later token-bearing
+    // command is checked against it. Signing into a different server invalidates
+    // the old credential — keep cloud_account (bind owns it) but drop the token.
+    let previous = signin_origin(&app);
+    if previous.as_deref() != Some(base.as_str()) {
+        if previous.is_some() {
+            let _ = secure_store::delete(&app, &secure_store::accounts::cloud_session_token());
+        }
+        secure_store::set(&app, &secure_store::accounts::cloud_server_url(), &base)
+            .map_err(|e| e.to_string())?;
+    }
     let state = app.state::<CloudState>();
     client::device_start(&state.client, &base)
         .await
@@ -216,7 +265,7 @@ pub async fn cloud_device_poll(
     server_url: String,
     device_code: String,
 ) -> Result<DevicePoll, String> {
-    let base = validate_server_url(&server_url)?;
+    let base = require_signin_origin(&app, &server_url)?;
     let poll = {
         let state = app.state::<CloudState>();
         client::device_poll(&state.client, &base, &device_code)
@@ -241,7 +290,7 @@ pub async fn cloud_list_workspaces(
     app: AppHandle,
     server_url: String,
 ) -> Result<MeResponse, String> {
-    let base = validate_server_url(&server_url)?;
+    let base = require_signin_origin(&app, &server_url)?;
     let token = session_token(&app)
         .ok_or_else(|| crate::ierr!("尚未登录云同步", "Not signed in to cloud sync"))?;
     let me = {
@@ -262,7 +311,7 @@ pub async fn cloud_bind_workspace(
     server_url: String,
     workspace_id: String,
 ) -> Result<CloudSessionStatus, String> {
-    let base = validate_server_url(&server_url)?;
+    let base = require_signin_origin(&app, &server_url)?;
     let token = session_token(&app)
         .ok_or_else(|| crate::ierr!("尚未登录云同步", "Not signed in to cloud sync"))?;
     let me = {
@@ -436,7 +485,7 @@ pub async fn cloud_list_invitations(
     app: AppHandle,
     server_url: String,
 ) -> Result<Vec<CloudInvitation>, String> {
-    let base = validate_server_url(&server_url)?;
+    let base = require_signin_origin(&app, &server_url)?;
     let Some(token) = session_token(&app) else {
         return Ok(Vec::new());
     };
@@ -454,7 +503,7 @@ pub async fn cloud_accept_invitation(
     server_url: String,
     invitation_id: String,
 ) -> Result<AcceptedInvitation, String> {
-    let base = validate_server_url(&server_url)?;
+    let base = require_signin_origin(&app, &server_url)?;
     let token = session_token(&app)
         .ok_or_else(|| crate::ierr!("尚未登录云同步", "Not signed in to cloud sync"))?;
     let state = app.state::<CloudState>();
@@ -470,7 +519,7 @@ pub async fn cloud_reject_invitation(
     server_url: String,
     invitation_id: String,
 ) -> Result<(), String> {
-    let base = validate_server_url(&server_url)?;
+    let base = require_signin_origin(&app, &server_url)?;
     let token = session_token(&app)
         .ok_or_else(|| crate::ierr!("尚未登录云同步", "Not signed in to cloud sync"))?;
     let state = app.state::<CloudState>();
@@ -493,6 +542,8 @@ pub async fn cloud_logout(app: AppHandle) -> Result<(), String> {
     // Realtime collaboration is session-bound: no token, no heartbeat, no stream.
     collab::stop_collab_tasks(&app);
     let _ = secure_store::delete(&app, &secure_store::accounts::cloud_session_token());
+    // Also drop the stored sign-in origin so the next sign-in starts clean.
+    let _ = secure_store::delete(&app, &secure_store::accounts::cloud_server_url());
     sync_ops::reset_local(&app)?;
     Ok(())
 }
@@ -981,3 +1032,22 @@ pub async fn cloud_attachment_download(
     )
     .await
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn same_origin_ignores_trailing_slash() {
+        assert!(same_origin("https://aio.example", "https://aio.example/"));
+        assert!(same_origin("https://aio.example/", "https://aio.example"));
+    }
+
+    #[test]
+    fn same_origin_rejects_a_different_host() {
+        assert!(!same_origin("https://aio.example", "https://evil.example"));
+        assert!(!same_origin("https://aio.example", "https://aio.example:8443"));
+        assert!(!same_origin("http://aio.example", "https://aio.example"));
+    }
+}
+

@@ -5,7 +5,10 @@ plans in the order below unless dependencies say otherwise. Each executor: read
 the plan fully before starting, honor its STOP conditions, and update your row
 when done.
 
-- Round 1 (deep audit): 2026-12-03 against `6e99d9e` — plans 001–010.
+- Round 1 (deep audit): 2026-12-03 against `6e99d9e` — plans 001–010. Plans
+  001/002/004/005/007/008 fully executed (merge commits 037c8fb..8e6ac69);
+  their plan files were destroyed after verification, following the round-3
+  convention. 003/006/009/010 remain below with open remainders.
 - Round 2 (standard audit): 2026-12-08 against `7078aa5` — plans 011–026.
 
 ## Execution order & status
@@ -31,18 +34,12 @@ when done.
 | 025  | Require a user gesture for attachment file reads                                           | P2       | M      | —                                    | TODO   |
 | 026  | Docs/dependency refresh (Tauri version, capability table, vLLM, serde_yaml, crates mirror) | P3       | S–M    | —                                    | TODO   |
 
-### Round 1 (2026-12-03, keep for history)
+### Round 1 (2026-12-03, keep for history; completed plans destroyed)
 
 | Plan | Title                                                                                                                                                   | Priority | Effort | Depends on | Status                                                                                                                                                                        |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------ | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 001  | Normalize Windows `\\?\` path prefixes in FileLockRegistry keys                                                                                         | P1       | S      | —          | DONE (commit c9c3d31, branch advisor/001-filelock)                                                                                                                            |
-| 002  | Chat frontend correctness batch (ask_user expiry, stale send ids, sentinel re-bind, persistence errors, collab guard, listener guard, compression save) | P1       | M      | —          | DONE (6 commits on advisor/002-chat-frontend; F2 bail variant, F3 reactive re-bind variant)                                                                                   |
 | 003  | Apps-domain IPC trust gaps (app_id joins, import/export paths, ai/image URL, hash check, read_artifact)                                                 | P1       | M      | —          | PARTIAL-DONE (commit 71bf41e: S1/S3/S4/S5 landed; S2 BLOCKED — AppHost uses JS-side dialog plugin, needs migration to backend pick_open_path/pick_save_path like MemoryPanel) |
-| 004  | Memory-store batching (reindex N+1, import transaction) + real RRF fusion test                                                                          | P1       | M      | —          | DONE (4 commits on advisor/004-memory-batching; fuse_rrf single implementation)                                                                                               |
-| 005  | DB lock hygiene (branch_topic transaction, harness adopt lock scope)                                                                                    | P1       | S      | —          | DONE                                                                                                                                                                          |
 | 006  | permissions.json trust gate (out-of-repo confirmation for repo Allow rules)                                                                             | P1       | M      | 001 (soft) | DONE (6 commits on advisor/006-permissions-trust; **regressed by the “always allow” write path — see plan 012**)                                                              |
-| 007  | Dependency refresh (unused deps, vitest bump, RUSTSEC cargo update)                                                                                     | P2       | S-M    | —          | DONE (libsqlite3-sys pinned by rusqlite 0.39)                                                                                                                                 |
-| 008  | Perf: streaming markdown cache, ShareModal/hljs code-split, cloud payload caps, code-RAG fallback                                                       | P2       | M      | —          | DONE (ChatPage chunk −433KB)                                                                                                                                                  |
 | 009  | Characterization tests: agent turn loop, stream-event reducer, cloud apply                                                                              | P1       | L      | —          | PARTIAL-DONE (reducer R1-R5 + cloud apply A1-A4 landed; loop tests T1-T4 BLOCKED — no tauri AppHandle test seam)                                                              |
 | 010  | Delegation/cancellation bugs (worktree leak, dangling tool_calls checkpoint, panic guard, ensure_session race)                                          | P1       | M-L    | 009 (hard) | BLOCKED (009 Step 1 blocked; rewrite 010 to extract a provider-round seam first, or descope B2/B3)                                                                            |
 

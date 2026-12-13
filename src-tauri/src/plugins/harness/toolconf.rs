@@ -647,8 +647,8 @@ pub fn mcp_list(tool_id: &str) -> Result<Vec<McpEntryInfo>, String> {
             Ok(out)
         }
         "goose" => {
-            let root: serde_yaml::Value =
-                serde_yaml::from_str(&content).map_err(|e| format!("config.yaml 解析失败: {e}"))?;
+            let root: serde_yaml_ng::Value = serde_yaml_ng::from_str(&content)
+                .map_err(|e| format!("config.yaml 解析失败: {e}"))?;
             let Some(map) = root.get("extensions").and_then(|v| v.as_mapping()) else {
                 return Ok(Vec::new());
             };
@@ -801,7 +801,8 @@ pub fn mcp_set(tool_id: &str, name: &str, entry: &McpEntryInfo) -> Result<(), St
             let mut root: serde_yaml_ng::Value = if content.trim().is_empty() {
                 serde_yaml_ng::Value::Mapping(Default::default())
             } else {
-                serde_yaml::from_str(&content).map_err(|e| format!("config.yaml 解析失败: {e}"))?
+                serde_yaml_ng::from_str(&content)
+                    .map_err(|e| format!("config.yaml 解析失败: {e}"))?
             };
             if !root.is_mapping() {
                 return Err(ierr!(
@@ -910,8 +911,8 @@ pub fn mcp_delete(tool_id: &str, name: &str) -> Result<(), String> {
         }
         "goose" => {
             let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-            let mut root: serde_yaml::Value =
-                serde_yaml::from_str(&content).map_err(|e| format!("config.yaml 解析失败: {e}"))?;
+            let mut root: serde_yaml_ng::Value = serde_yaml_ng::from_str(&content)
+                .map_err(|e| format!("config.yaml 解析失败: {e}"))?;
             if let Some(map) = root.get_mut("extensions").and_then(|v| v.as_mapping_mut()) {
                 map.remove(name);
             }

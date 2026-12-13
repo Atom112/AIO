@@ -1269,6 +1269,23 @@ fn gate_unconfirmed_allow_rules(
     if allow_count == 0 {
         return file;
     }
+    // Per-rule fallback (plan 012): an Allow rule the host approved through the
+    // approval dialog is trusted by its own fingerprint. A repo rule can only
+    // match such a fingerprint with identical content including its id —
+    // persist_allow_rule generates a fresh random id, so a copied repo rule
+    // never rides an unrelated approval.
+    let mut kept = 0;
+    let rules: Vec<PermissionRule> = file
+        .rules
+        .into_iter()
+        .filter(|r| {
+            r.action != PermissionAction::Allow
+                || trust_store().is_permission_rule_trusted(project_path, &rule_fingerprint(r)) && {
+                    kept += 1;
+                    true
+                }
+        })
+        .collect();
     tracing::warn!(
         "[permissions] {} 含 {} 条未经主机确认的 Allow 规则（指纹未在信任存储中；{} 条为单独确认的派生规则，保留），已忽略——请在项目设置中确认",
         path.display(),
@@ -1276,6 +1293,16 @@ fn gate_unconfirmed_allow_rules(
         kept
     );
     PermissionsFile { rules, ..file }
+}
+
+/// SHA-256 over the canonical serialization of one rule (same canonicalization
+/// as [`rules_fingerprint`]; the rule id is included, so identical content under
+/// a different id is a different rule).
+fn rule_fingerprint(rule: &PermissionRule) -> String {
+    let canonical =
+        serde_json::to_string(rule).expect("serde cannot fail: plain derived Serialize");
+    let digest = Sha256::digest(canonical.as_bytes());
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// Host confirmation entry: record the current `.aio/permissions.json` rules

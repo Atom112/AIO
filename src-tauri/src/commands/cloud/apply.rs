@@ -64,8 +64,13 @@ fn apply_assistant(conn: &Connection, payload: &Value) -> Result<(), String> {
             .collect(),
     );
     conn.execute(
+        // Plan 024: agent_mode is local-only. A new synced assistant starts at
+        // 'off' (read-only); an existing local row keeps its mode — a
+        // compromised sync server must not be able to raise a victim's
+        // assistant to `danger` (unsandboxed auto-execution) by pushing an
+        // assistant entity with a known id.
         "INSERT INTO assistants (id, name, prompt, model_id, mcp_server_ids, skill_ids, project_id, agent_mode, assistant_type, cloud_version)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, COALESCE(?8, 'off'), COALESCE(?9, 'project'), ?10)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'off', COALESCE(?8, 'project'), ?9)
          ON CONFLICT(id) DO UPDATE SET
            name = excluded.name,
            prompt = excluded.prompt,
@@ -73,7 +78,6 @@ fn apply_assistant(conn: &Connection, payload: &Value) -> Result<(), String> {
            mcp_server_ids = excluded.mcp_server_ids,
            skill_ids = excluded.skill_ids,
            project_id = excluded.project_id,
-           agent_mode = COALESCE(excluded.agent_mode, assistants.agent_mode),
            assistant_type = COALESCE(excluded.assistant_type, assistants.assistant_type),
            cloud_version = excluded.cloud_version",
         params![
@@ -84,7 +88,6 @@ fn apply_assistant(conn: &Connection, payload: &Value) -> Result<(), String> {
             json_string(&mcp_ids),
             json_string(&skill_ids),
             remote.project_id,
-            remote.agent_mode,
             remote.assistant_type,
             remote.version
         ],

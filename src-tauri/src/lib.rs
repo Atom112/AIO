@@ -492,6 +492,12 @@ pub fn run() {
             commands::harness::harness_delete_custom_agent,
         ])
         .on_window_event(|window, event| {
+            // OS drag-and-drop is a user gesture (plan 025): record dropped
+            // paths so the attachment commands can verify them. Any window —
+            // the JS drop listener still drives the UI; no new frontend event.
+            if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+                crate::commands::export::record_dropped_paths(paths);
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 // Close-button behavior is configurable ("exit" | "tray"): in tray
                 // mode the window hides instead of closing and the app keeps

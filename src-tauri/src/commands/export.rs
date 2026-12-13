@@ -312,3 +312,87 @@ pub fn copy_stored_image(app: tauri::AppHandle, src: String, dest: String) -> Re
     std::fs::copy(&src_abs, &dest_p).map_err(|e| e.to_string())?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn dropped_path_is_claimable_exactly_once() {
+        let dir = std::env::temp_dir().join(format!(
+            "aio-drop-{}-{}",
+            std::process::id(),
+            uuid::Uuid::new_v4().simple()
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let file = dir.join("dropped.txt");
+        std::fs::write(&file, "x").expect("file");
+
+        let path = file.to_string_lossy().into_owned();
+        record_dropped_paths(std::slice::from_ref(&file));
+        assert!(
+            approve_dropped_path(&path, std::time::Duration::from_millis(200)).await,
+            "a just-recorded drop must be claimable"
+        );
+        // Claim consumed it: a second claim must fail (fast timeout).
+        assert!(
+            !approve_dropped_path(&path, std::time::Duration::from_millis(50)).await,
+            "a claimed drop must not be claimable twice"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[tokio::test]
+    async fn unknown_path_is_not_claimable() {
+        let dir = std::env::temp_dir().join(format!(
+            "aio-drop-none-{}-{}",
+            std::process::id(),
+            uuid::Uuid::new_v4().simple()
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let file = dir.join("never-dropped.txt");
+        std::fs::write(&file, "x").expect("file");
+        // Nothing recorded for this path.
+        let path = file.to_string_lossy().into_owned();
+        assert!(
+            !approve_dropped_path(&path, std::time::Duration::from_millis(80)).await,
+            "an unrecorded path must never be claimable"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stale_dropped_entries_are_pruned() {
+        let dir = std::env::temp_dir().join(format!(
+            "aio-drop-stale-{}-{}",
+            std::process::id(),
+            uuid::Uuid::new_v4().simple()
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let file = dir.join("stale.txt");
+        std::fs::write(&file, "x").expect("file");
+
+        record_dropped_paths(std::slice::from_ref(&file));
+        // Age the entry past the TTL directly (the queue is private; the prune
+        // happens on the next record call, so record once more after backdating).
+        {
+            let mut queue = dropped_paths().lock().unwrap_or_else(|e| e.into_inner());
+            let now = std::time::Instant::now();
+            for entry in queue.iter_mut() {
+                entry.1 = now - DROP_APPROVAL_TTL - std::time::Duration::from_secs(1);
+            }
+        }
+        let other = dir.join("fresh.txt");
+        std::fs::write(&other, "y").expect("file");
+        record_dropped_paths(&[other]);
+        {
+            let queue = dropped_paths().lock().unwrap_or_else(|e| e.into_inner());
+            assert!(
+                !queue.iter().any(|(p, _)| p.ends_with("stale.txt")),
+                "stale entries must be pruned on the next record"
+            );
+            assert_eq!(queue.len(), 1, "only the fresh entry remains");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}

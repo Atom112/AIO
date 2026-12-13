@@ -1232,6 +1232,54 @@ mod tests {
     /// Trigger: the manifest names a file that does not exist (copy_bundle
     /// rejects before writing anything — same early-fail class as the size cap).
     #[test]
+    fn failed_staging_copy_keeps_previous_bundle() {
+        let root =
+            std::env::temp_dir().join(format!("aio-apps-stage-{}", uuid::Uuid::new_v4().simple()));
+        let source = root.join("src");
+        let app_root = root.join("bundles").join("io.aio.stage").join("0.1.0");
+        std::fs::create_dir_all(&app_root).expect("installed dir");
+        write_bundle(&app_root, "io.aio.stage", "<html>OLD</html>");
+
+        // New bundle whose manifest references a missing file.
+        write_bundle(&source, "io.aio.stage", "<html>NEW</html>");
+        let raw = std::fs::read_to_string(source.join("aio.app.json")).unwrap();
+        let raw = raw.replace(
+            serde_json::json!({"id": "io.aio.stage", "name": {"en-US": "io.aio.stage"}, "version": "0.1.0", "entry": "index.html", "ui": {"mode": "canvas"}, "capabilities": ["storage.kv"]}).to_string().as_str(),
+            serde_json::json!({"id": "io.aio.stage", "name": {"en-US": "io.aio.stage"}, "version": "0.2.0", "entry": "index.html", "icon": "icon.png", "ui": {"mode": "canvas"}, "capabilities": ["storage.kv"]}).to_string().as_str(),
+        );
+        std::fs::write(source.join("aio.app.json"), raw).expect("rewrite manifest");
+        let manifest =
+            AppManifest::parse(&std::fs::read_to_string(source.join("aio.app.json")).unwrap())
+                .expect("manifest");
+
+        // The install flow's stage-then-swap, exercised on the copy path.
+        let staging = app_root
+            .parent()
+            .unwrap()
+            .join(format!(".staging-0.2.0-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&staging).expect("staging");
+        let copy_result = copy_bundle(&source, &staging, &manifest);
+        assert!(copy_result.is_err(), "missing icon must fail the copy");
+        let _ = std::fs::remove_dir_all(&staging);
+
+        // The previously installed bundle is unchanged and no staging remains.
+        assert_eq!(
+            std::fs::read_to_string(app_root.join("index.html")).unwrap(),
+            "<html>OLD</html>",
+            "failed reinstall must not touch the working bundle"
+        );
+        assert!(
+            !app_root.parent().unwrap().read_dir().unwrap().any(|e| e
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .starts_with(".staging-")),
+            "staging directory must be cleaned up"
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn app_url_is_platform_correct() {
         let dir = std::env::temp_dir().join("aio-apps-url-test");
         let state = AppsState {

@@ -628,22 +628,9 @@ pub async fn list_mcp_tools(
             jobs.push((cfg, plugin, conn));
         }
     }
-    // 3) Call sequentially (avoids holding the lock across an await inside the loop)
-    let mut all_tools = Vec::new();
-    for (cfg, plugin, conn) in jobs {
-        if let Ok(tools) = plugin.list_tools(&conn).await {
-            let filtered: Vec<ToolSpec> = if cfg.enabled_tools.is_empty() {
-                tools
-            } else {
-                tools
-                    .into_iter()
-                    .filter(|t| cfg.enabled_tools.contains(&t.function.name))
-                    .collect()
-            };
-            all_tools.extend(filtered);
-        }
-    }
-    Ok(all_tools)
+    // 3) Concurrent fan-out (plan 019) — see fetch_and_merge_tools.
+    let merged = fetch_and_merge_tools(jobs, false).await;
+    Ok(merged.tools)
 }
 
 /// Aggregate tools by the assistant's enabled MCP server list.
@@ -700,29 +687,8 @@ pub(crate) async fn list_mcp_tools_for_assistant_inner(
         }
     }
 
-    // 2) Fetch tools sequentially, apply the allowlists, and build tools + tool_server_map
-    let mut tools = Vec::new();
-    let mut tool_server_map: HashMap<String, String> = HashMap::new();
-    for (cfg, plugin, conn) in jobs {
-        if let Ok(server_tools) = plugin.list_tools(&conn).await {
-            let filtered: Vec<ToolSpec> = if cfg.enabled_tools.is_empty() {
-                server_tools
-            } else {
-                server_tools
-                    .into_iter()
-                    .filter(|t| cfg.enabled_tools.contains(&t.function.name))
-                    .collect()
-            };
-            for t in &filtered {
-                tool_server_map.insert(t.function.name.clone(), cfg.id.clone());
-            }
-            tools.extend(filtered);
-        }
-    }
-    Ok(AssistantTools {
-        tools,
-        tool_server_map,
-    })
+    // 2) Concurrent fan-out (plan 019) — see fetch_and_merge_tools.
+    Ok(fetch_and_merge_tools(jobs, true).await)
 }
 
 /// Manually invoke one MCP tool (settings-page test runs; the agent loop uses the

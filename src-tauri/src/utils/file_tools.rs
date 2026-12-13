@@ -18,6 +18,45 @@ use std::path::{Path, PathBuf};
 const MAX_R: u64 = 1_000_000; // read size cap: 1MB
 const MAX_W: u64 = 5_000_000; // write size cap: 5MB
 const MAX_S: usize = 10_000; // list/search cap: 10K entries
+
+/// Directories that never contain first-party source in the supported project
+/// shapes. Skipping them before the per-file read keeps the 10k budget for
+/// source; this is a traversal filter, not a security boundary (a path that is
+/// explicitly named as `path` is still searched).
+const SEARCH_IGNORED_DIRS: &[&str] = &[
+    ".git",
+    ".hg",
+    ".svn",
+    "node_modules",
+    "target",
+    "dist",
+    "build",
+    "out",
+    ".aio",
+    ".next",
+    ".nuxt",
+    ".svelte-kit",
+    ".turbo",
+    ".cache",
+    "coverage",
+    "__pycache__",
+    ".venv",
+    "venv",
+];
+
+/// Whether any path component below the search root is an ignored directory.
+/// When the caller passes an explicit single file, `t == p` and the relative
+/// path is empty — the file is never skipped (explicit paths are a user choice,
+/// not a traversal hit).
+fn search_path_ignored(root: &std::path::Path, p: &std::path::Path) -> bool {
+    p.strip_prefix(root).ok().is_some_and(|rel| {
+        rel.components().any(|c| {
+            c.as_os_str()
+                .to_str()
+                .is_some_and(|s| SEARCH_IGNORED_DIRS.contains(&s))
+        })
+    })
+}
 /// Hard cap on any single file read into memory by the file tools (SEC-04): files
 /// beyond this size are refused outright instead of being slurped whole — the model
 /// is told to use command-line tools for them. Keeps a multi-GB file from OOM-ing
@@ -1013,9 +1052,17 @@ pub fn execute_file_tool(name: &str, arguments: &Value, project_root: &str) -> T
                 t.clone()
             };
             if let Ok(paths) = glob::glob(&g.to_string_lossy()) {
+                let root = if t.is_dir() {
+                    t.as_path()
+                } else {
+                    t.parent().unwrap_or(&t)
+                };
                 for p in paths.flatten() {
                     if scanned >= MAX_S {
                         break;
+                    }
+                    if search_path_ignored(root, &p) {
+                        continue;
                     }
                     if !p.is_file() || is_binary(&p) {
                         continue;
@@ -1335,7 +1382,7 @@ pub fn strip_windows_extended_prefix(path: &str) -> String {
 
 #[cfg(test)]
 mod safe_path_tests {
-    use super::{execute_file_tool, safe_path};
+    use super::{execute_file_tool, safe_path, search_path_ignored};
     use crate::core::tool_names;
     use std::fs;
     use std::path::PathBuf;

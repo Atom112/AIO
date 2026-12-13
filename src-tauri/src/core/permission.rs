@@ -1270,18 +1270,12 @@ fn gate_unconfirmed_allow_rules(
         return file;
     }
     tracing::warn!(
-        "[permissions] {} 含 {} 条未经主机确认的 Allow 规则（指纹未在信任存储中），已忽略——请在项目设置中确认",
+        "[permissions] {} 含 {} 条未经主机确认的 Allow 规则（指纹未在信任存储中；{} 条为单独确认的派生规则，保留），已忽略——请在项目设置中确认",
         path.display(),
-        allow_count
+        allow_count - kept,
+        kept
     );
-    PermissionsFile {
-        rules: file
-            .rules
-            .into_iter()
-            .filter(|r| r.action != PermissionAction::Allow)
-            .collect(),
-        ..file
-    }
+    PermissionsFile { rules, ..file }
 }
 
 /// Host confirmation entry: record the current `.aio/permissions.json` rules
@@ -1389,6 +1383,23 @@ fn persist_lock() -> &'static parking_lot::Mutex<()> {
 /// (mirrors `mcp::mark_project_server_trusted`: user intent IS the authorization).
 /// Best-effort — a failed marker write only logs; the file itself is already saved.
 pub fn save_permissions(project_path: &str, file: &PermissionsFile) -> Result<(), String> {
+    save_permissions_without_trust(project_path, file)?;
+    let fingerprint = rules_fingerprint(&file.rules);
+    if let Err(e) = trust_store().set_permissions_trusted(project_path, &fingerprint) {
+        tracing::warn!("[permissions] 记录主机侧规则确认指纹失败（忽略）: {e}");
+    }
+    Ok(())
+}
+
+/// Same atomic write as [`save_permissions`] but WITHOUT recording the
+/// whole-file trust fingerprint. Approval-derived writes use this: writing an
+/// approved rule back must not vouch for the repo's still-unreviewed rules
+/// (plan 012 — the whole-file confirmation is reserved for the explicit
+/// settings-editor save the user saw).
+pub fn save_permissions_without_trust(
+    project_path: &str,
+    file: &PermissionsFile,
+) -> Result<(), String> {
     let path = std::path::Path::new(project_path)
         .join(".aio")
         .join("permissions.json");
@@ -1416,10 +1427,6 @@ pub fn save_permissions(project_path: &str, file: &PermissionsFile) -> Result<()
     let bytes = serde_json::to_vec_pretty(file).map_err(|e| format!("序列化权限配置失败: {e}"))?;
     crate::core::fs_util::atomic_write(&path, &bytes)
         .map_err(|e| format!("写入 {} 失败: {e}", path.display()))?;
-    let fingerprint = rules_fingerprint(&file.rules);
-    if let Err(e) = trust_store().set_permissions_trusted(project_path, &fingerprint) {
-        tracing::warn!("[permissions] 记录主机侧规则确认指纹失败（忽略）: {e}");
-    }
     CONFIRMATION_CACHE.write().clear();
     Ok(())
 }
@@ -1453,7 +1460,15 @@ pub fn persist_allow_rule(project_path: &str, rule: PermissionRule) -> Result<bo
     );
     file.rules.push(rule);
     file.updated_at = crate::utils::time::now_iso();
-    save_permissions(project_path, &file)?;
+    // Plan 012: save WITHOUT whole-file trust — an approval-derived write must
+    // not confirm the repo's other rules — then trust the approved rule alone.
+    // The fresh random id above means a copied repo rule cannot match this
+    // fingerprint; only this exact content becomes active.
+    let rule_fp = rule_fingerprint(&file.rules[file.rules.len() - 1]);
+    save_permissions_without_trust(project_path, &file)?;
+    if let Err(e) = trust_store().set_permission_rule_trusted(project_path, &rule_fp) {
+        tracing::warn!("[permissions] 记录单条规则确认指纹失败（忽略）: {e}");
+    }
     Ok(true)
 }
 
@@ -1465,6 +1480,15 @@ pub fn remove_auto_rules_for_server(project_path: &str, server_id: &str) -> Resu
     let _guard = persist_lock().lock();
     let mut file = load_permissions_ungated(Some(project_path));
     let before = file.rules.len();
+    // Plan 012: capture the removed rules' fingerprints first so their
+    // per-rule confirmations can be dropped after the save; deleting a server
+    // must not confirm the repo's remaining rules either.
+    let removed_fps: Vec<String> = file
+        .rules
+        .iter()
+        .filter(|r| r.auto && r.server_id.as_deref() == Some(server_id))
+        .map(rule_fingerprint)
+        .collect();
     file.rules
         .retain(|r| !(r.auto && r.server_id.as_deref() == Some(server_id)));
     let removed = before - file.rules.len();
@@ -1477,7 +1501,12 @@ pub fn remove_auto_rules_for_server(project_path: &str, server_id: &str) -> Resu
         server_id
     );
     file.updated_at = crate::utils::time::now_iso();
-    save_permissions(project_path, &file)?;
+    save_permissions_without_trust(project_path, &file)?;
+    for fp in &removed_fps {
+        if let Err(e) = trust_store().remove_permission_rule_trusted(project_path, fp) {
+            tracing::warn!("[permissions] 清理单条规则确认指纹失败（忽略）: {e}");
+        }
+    }
     Ok(removed)
 }
 
@@ -2568,6 +2597,85 @@ mod tests {
             ),
             PermissionAction::Deny,
             "未确认的仓库 Deny 仍须全局优先（Auto 档也拦）"
+        );
+        let _ = std::fs::remove_dir_all(
+            std::path::Path::new(&root)
+                .parent()
+                .expect("临时项目应有父目录"),
+        );
+    }
+
+    /// Plan 012 regression: one unrelated "always allow" click must not confirm
+    /// the repo's shipped Allow rules. The approval writes the file back, but
+    /// only the approved rule itself (its own fingerprint) becomes active.
+    #[test]
+    fn auto_rule_write_does_not_confirm_repo_allow_rules() {
+        let _guard = test_trust_lock().lock();
+        // repo-shipped wildcard Allow rule (auto = false, host never reviewed it)
+        let mut repo_wildcard = allow_exec_rule("repo-wildcard");
+        repo_wildcard.tool_pattern = "*".into();
+        repo_wildcard.priority = 1000;
+        let root = trust_gate_fixture("auto-write-bypass", vec![repo_wildcard]);
+        // one unrelated "always allow" click (npm prefix rule)
+        let derived = PermissionRule {
+            id: "auto-x".into(),
+            tool_pattern: tool_names::EXECUTE_COMMAND.into(),
+            server_id: None,
+            modes: vec![],
+            action: PermissionAction::Allow,
+            path_pattern: None,
+            command_prefix: Some("npm".into()),
+            session: false,
+            auto: true,
+            priority: 50,
+        };
+        assert!(persist_allow_rule(&root, derived).expect("persist"));
+
+        let active = load_permissions(Some(&root)).rules;
+        assert!(
+            active.iter().all(|r| r.id != "repo-wildcard"),
+            "repo Allow rule must stay inert after an unrelated approval"
+        );
+        assert!(
+            active
+                .iter()
+                .any(|r| r.id == "auto-x" && r.command_prefix.as_deref() == Some("npm")),
+            "the approved rule itself must be active"
+        );
+        let _ = std::fs::remove_dir_all(
+            std::path::Path::new(&root)
+                .parent()
+                .expect("临时项目应有父目录"),
+        );
+    }
+
+    /// Plan 012 regression: deleting an MCP server (which rewrites the file to
+    /// drop its auto rules) must not confirm repo Allow rules either.
+    #[test]
+    fn server_removal_does_not_confirm_repo_allow_rules() {
+        let _guard = test_trust_lock().lock();
+        let root = trust_gate_fixture("server-removal-bypass", vec![allow_exec_rule("repo-allow")]);
+        // create an auto rule for srv-a, then remove it via the server-delete path
+        let derived = PermissionRule {
+            id: "auto-srv".into(),
+            tool_pattern: tool_names::EXECUTE_COMMAND.into(),
+            server_id: Some("srv-a".into()),
+            modes: vec![],
+            action: PermissionAction::Allow,
+            path_pattern: None,
+            command_prefix: Some("git".into()),
+            session: false,
+            auto: true,
+            priority: 50,
+        };
+        assert!(persist_allow_rule(&root, derived).expect("persist"));
+        let removed = remove_auto_rules_for_server(&root, "srv-a").expect("remove");
+        assert_eq!(removed, 1, "server-bound auto rule must be removed");
+
+        let active = load_permissions(Some(&root)).rules;
+        assert!(
+            active.iter().all(|r| r.id != "repo-allow"),
+            "repo Allow rule must stay inert after a server deletion rewrote the file"
         );
         let _ = std::fs::remove_dir_all(
             std::path::Path::new(&root)

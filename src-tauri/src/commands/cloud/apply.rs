@@ -975,4 +975,47 @@ mod tests {
             assert_eq!(out.changed_topic_ids, vec!["t1".to_string()]);
         }
     }
+
+    /// Plan 024: agent_mode is a local security setting — a synced assistant
+    /// payload must never raise or change it.
+    #[test]
+    fn remote_agent_mode_cannot_raise_a_local_assistant() {
+        let conn = conn();
+        // Local assistant already exists in Normal (user-set).
+        conn.execute(
+            "INSERT INTO assistants (id, name, prompt, agent_mode, assistant_type)
+             VALUES ('a1', 'L', '', 'normal', 'project')",
+            [],
+        )
+        .unwrap();
+        // Server pushes the same id with agentMode danger.
+        let payload = serde_json::json!({
+            "id": "a1", "name": "L", "agentMode": "danger", "version": 2
+        });
+        apply_assistant(&conn, &payload).unwrap();
+        let mode: String = conn
+            .query_row("SELECT agent_mode FROM assistants WHERE id='a1'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(
+            mode, "normal",
+            "server agentMode must not change a local row"
+        );
+    }
+
+    #[test]
+    fn synced_new_assistant_starts_off() {
+        let conn = conn();
+        let payload = serde_json::json!({
+            "id": "a2", "name": "N", "agentMode": "danger", "version": 1
+        });
+        apply_assistant(&conn, &payload).unwrap();
+        let mode: String = conn
+            .query_row("SELECT agent_mode FROM assistants WHERE id='a2'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(mode, "off", "a freshly synced assistant starts read-only");
+    }
 }

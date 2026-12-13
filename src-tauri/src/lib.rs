@@ -215,6 +215,7 @@ pub fn run() {
             commands::export::copy_stored_image,
             commands::export::pick_save_path,
             commands::export::pick_open_path,
+            commands::export::pick_open_paths,
             commands::llm::call_llm_stream,
             commands::image_gen::generate_image,
             commands::llm::stop_llm_stream,

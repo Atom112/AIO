@@ -40,8 +40,7 @@ import {
   type GeneratedImageInfo,
 } from '../../../core/store/store';
 import type { QueuedUserMessage } from '../../../core/store/stream';
-import { open } from '@tauri-apps/plugin-dialog';
-import { pickSavePath } from '../../../core/api/dialog';
+import { pickOpenPath, pickOpenPaths, pickSavePath } from '../../../core/api/dialog';
 import { copyStoredImage } from '../../../core/api/attachment';
 import {
   registerCommand,
@@ -292,11 +291,11 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
     defaultKeys: 'Ctrl+U',
     handler: async () => {
       try {
-        const selected = await open({
-          multiple: false,
-          filters: [{ name: t('common.allFiles'), extensions: ['*'] }],
+        const selected = await pickOpenPath({
+          name: t('common.allFiles'),
+          extensions: ['*'],
         });
-        // multiple:false => OpenDialogReturn narrows to string | null
+        // multiple:false => single path or null
         if (selected) {
           await props.handleFileUpload(selected, 'file');
         }
@@ -1080,9 +1079,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                 style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                 title={t('chat.attachFile')}
                 onClick={async () => {
-                  const selected = await open({ multiple: true });
-                  if (!selected) return;
-                  const paths = Array.isArray(selected) ? selected : [selected];
+                  const paths = await pickOpenPaths();
                   for (const path of paths) {
                     await props.handleFileUpload(path, 'file');
                   }
@@ -1104,12 +1101,10 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                 style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                 title={t('chat.uploadImage')}
                 onClick={async () => {
-                  const selected = await open({
-                    multiple: true,
-                    filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+                  const paths = await pickOpenPaths({
+                    name: 'Images',
+                    extensions: ['png', 'jpg', 'jpeg', 'webp'],
                   });
-                  if (!selected) return;
-                  const paths = Array.isArray(selected) ? selected : [selected];
                   for (const path of paths) {
                     await props.handleFileUpload(path, 'image');
                   }

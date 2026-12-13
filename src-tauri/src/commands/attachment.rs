@@ -34,6 +34,27 @@ pub async fn store_chat_attachment(
     _state: tauri::State<'_, DbState>,
     path: String,
 ) -> Result<StoredAttachment, String> {
+    // Plan 025: an attachment read is a user gesture. The path must come from
+    // the backend file dialog or an OS drag-and-drop (the short poll covers the
+    // JS-listener/IPC ordering race) — a renderer-supplied arbitrary path is
+    // refused (a compromised webview must not read files off disk).
+    {
+        let canonical = std::fs::canonicalize(&path)
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| path.clone());
+        if !crate::commands::export::is_approved_read_path(&canonical)
+            && !crate::commands::export::approve_dropped_path(
+                &path,
+                std::time::Duration::from_secs(2),
+            )
+            .await
+        {
+            return Err(crate::ierr!(
+                "附件必须通过文件选择器或拖放添加（未授权的路径）",
+                "Attachments must be added through the file picker or drag-and-drop (unauthorized path)"
+            ));
+        }
+    }
     tokio::task::spawn_blocking(move || {
         let source = validate_attachment_path(&path)?;
         let bytes = std::fs::read(&source).map_err(|e| e.to_string())?;
@@ -271,6 +292,24 @@ pub fn load_message_attachments_batch(
 /// Processes a file and returns its content as text or base64-encoded data URI.
 /// Delegates to the pure parsing functions in `utils::file_parser`.
 #[tauri::command]
-pub async fn process_file_content(path: String) -> Result<String, String> {
+pub async fn process_file_content(_app: AppHandle, path: String) -> Result<String, String> {
+    // Same gesture gate as store_chat_attachment (plan 025).
+    {
+        let canonical = std::fs::canonicalize(&path)
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| path.clone());
+        if !crate::commands::export::is_approved_read_path(&canonical)
+            && !crate::commands::export::approve_dropped_path(
+                &path,
+                std::time::Duration::from_secs(2),
+            )
+            .await
+        {
+            return Err(crate::ierr!(
+                "附件必须通过文件选择器或拖放添加（未授权的路径）",
+                "Attachments must be added through the file picker or drag-and-drop (unauthorized path)"
+            ));
+        }
+    }
     crate::utils::file_parser::process_file_content(path).await
 }

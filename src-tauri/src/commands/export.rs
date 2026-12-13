@@ -63,6 +63,68 @@ pub(crate) fn is_approved_read_path(path: &str) -> bool {
         .contains(path)
 }
 
+// ====== OS drag-and-drop gesture (plan 025) ======
+
+/// Paths observed by the backend DragDrop window event, with receipt time.
+/// The JS drop listener and the IPC command race by design; a short claim
+/// window lets the attachment command verify that the OS actually dropped the
+/// exact path the renderer asks to read. A renderer that fabricates a path
+/// can never produce the OS event.
+fn dropped_paths() -> &'static Mutex<Vec<(String, std::time::Instant)>> {
+    static S: OnceLock<Mutex<Vec<(String, std::time::Instant)>>> = OnceLock::new();
+    S.get_or_init(|| Mutex::new(Vec::new()))
+}
+
+/// How long a recorded drop remains claimable by an attachment command.
+const DROP_APPROVAL_TTL: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Records paths dropped onto any window (canonicalized when possible; the
+/// prune keeps the queue bounded).
+pub(crate) fn record_dropped_paths(paths: &[std::path::PathBuf]) {
+    let now = std::time::Instant::now();
+    let mut queue = dropped_paths().lock().unwrap_or_else(|e| e.into_inner());
+    queue.retain(|(_, at)| now.duration_since(*at) < DROP_APPROVAL_TTL);
+    for p in paths {
+        let canonical = std::fs::canonicalize(p)
+            .map(|c| c.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| p.to_string_lossy().into_owned());
+        queue.push((canonical, now));
+    }
+}
+
+/// Polls for an OS-observed drop of exactly `path` (canonical form) until the
+/// deadline; on a hit records it in the approved-read set and returns true.
+/// The queue lock is taken only inside the synchronous probe (never held
+/// across an await — the command futures must stay Send).
+pub(crate) async fn approve_dropped_path(path: &str, timeout: std::time::Duration) -> bool {
+    let canonical = std::fs::canonicalize(path)
+        .map(|c| c.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| path.to_string());
+
+    fn probe_drop_queue(canonical: &str, path: &str) -> Option<String> {
+        let now = std::time::Instant::now();
+        let mut queue = dropped_paths().lock().unwrap_or_else(|e| e.into_inner());
+        queue.retain(|(_, at)| now.duration_since(*at) < DROP_APPROVAL_TTL);
+        let idx = queue
+            .iter()
+            .position(|(p, _)| p == canonical || p == path)?;
+        let claimed = queue.remove(idx).0;
+        Some(claimed)
+    }
+
+    let deadline = std::time::Instant::now() + timeout;
+    loop {
+        if let Some(claimed) = probe_drop_queue(&canonical, path) {
+            approve_read_path(&claimed);
+            return true;
+        }
+        if std::time::Instant::now() >= deadline {
+            return false;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+}
+
 /// Open the native **save** dialog (backend-side) and return the chosen path.
 /// The returned path is recorded as session-approved for the privileged write
 /// commands; `None` means the user cancelled.
@@ -135,6 +197,46 @@ pub async fn pick_open_path(
             s
         })
     }))
+}
+
+/// Open the native **open** dialog with multi-select and return the chosen
+/// paths. Every returned path is recorded as session-approved (plan 025:
+/// attachment reads require a dialog or drop gesture).
+///
+/// # Parameters
+/// - `filter_name` / `extensions` — optional single file-type filter
+#[tauri::command]
+pub async fn pick_open_paths(
+    app: tauri::AppHandle,
+    filter_name: Option<String>,
+    extensions: Option<Vec<String>>,
+) -> Result<Vec<String>, String> {
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        let mut builder = app.dialog().file();
+        if let Some(exts) = extensions.as_deref() {
+            if !exts.is_empty() {
+                let refs: Vec<&str> = exts.iter().map(|s| s.as_str()).collect();
+                builder = builder.add_filter(
+                    filter_name.unwrap_or_else(|| "Files".to_string()).as_str(),
+                    &refs,
+                );
+            }
+        }
+        builder.blocking_pick_files()
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(picked
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|fp| {
+            fp.into_path().ok().map(|p| {
+                let s = p.to_string_lossy().into_owned();
+                approve_read_path(&s);
+                s
+            })
+        })
+        .collect())
 }
 
 /// Validate a save path: non-empty, absolute, and with a creatable parent directory.

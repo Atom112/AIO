@@ -1605,6 +1605,66 @@ mod safe_path_tests {
         let _ = fs::remove_dir_all(&base);
     }
 
+    /// Plan 021: VCS/dependency trees never hold first-party source — the
+    /// traversal skips them so the 10k-file budget goes to `src/`. An explicit
+    /// single-file path is still searched (a user choice, not a traversal hit).
+    #[test]
+    fn search_content_skips_vcs_and_dependency_trees() {
+        let base = fresh_base("scignore");
+        let base_s = base.to_string_lossy().to_string();
+        fs::create_dir_all(base.join("src")).unwrap();
+        fs::create_dir_all(base.join("node_modules")).unwrap();
+        fs::create_dir_all(base.join(".git").join("objects")).unwrap();
+        fs::create_dir_all(base.join("target")).unwrap();
+        fs::write(base.join("src").join("a.rs"), "needle\n").unwrap();
+        fs::write(base.join("node_modules").join("x.js"), "needle\n").unwrap();
+        fs::write(base.join(".git").join("objects").join("abcdef"), "needle\n").unwrap();
+        fs::write(base.join("target").join("t.txt"), "needle\n").unwrap();
+
+        let args = serde_json::json!({"pattern": "needle", "path": "."});
+        let r = execute_file_tool(tool_names::SEARCH_CONTENT, &args, &base_s);
+        let text = text_of(&r);
+        assert!(text.contains("a.rs"), "src 命中应在: {text}");
+        assert!(!text.contains("node_modules"), "依赖树不应被搜索: {text}");
+        assert!(!text.contains(".git"), "VCS 元数据不应被搜索: {text}");
+        assert!(!text.contains("target"), "构建产物不应被搜索: {text}");
+
+        // Explicit single-file path is a user choice: still searched even inside
+        // an ignored tree.
+        let args = serde_json::json!({"pattern": "needle", "path": "target/t.txt"});
+        let r = execute_file_tool(tool_names::SEARCH_CONTENT, &args, &base_s);
+        let text = text_of(&r);
+        assert!(text.contains("t.txt"), "显式路径必须仍然可搜索: {text}");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    /// Plan 021: a `.git` FILE (worktree gitfile) is not a directory component
+    /// case that can appear below an ignored dir — but a path whose component
+    /// matches an ignored name as a FILE still gets skipped in traversal.
+    /// The component filter is name-based, so this documents the behavior.
+    #[test]
+    fn search_path_ignored_matches_any_component_depth() {
+        let root = std::path::Path::new("/proj");
+        assert!(search_path_ignored(
+            root,
+            std::path::Path::new("/proj/src/.git/config")
+        ));
+        assert!(search_path_ignored(
+            root,
+            std::path::Path::new("/proj/node_modules/pkg/x.js")
+        ));
+        assert!(!search_path_ignored(
+            root,
+            std::path::Path::new("/proj/src/main.rs")
+        ));
+        // Explicit single file: strip_prefix yields an EMPTY relative path,
+        // so the file is never skipped regardless of the component names.
+        assert!(!search_path_ignored(
+            std::path::Path::new("/proj/src/main.rs"),
+            std::path::Path::new("/proj/src/main.rs")
+        ));
+    }
+
     /// P1-3 (harness feedback round 1): an explicit start_line returns
     /// exactly that window (real line numbers), with no head/tail
     /// padding — requesting a mid-file window used to stuff the file's

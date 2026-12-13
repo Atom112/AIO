@@ -1152,22 +1152,35 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                   </span>
                 </button>
               </Show>
-              <button
-                class={`flex items-center justify-center border-none rounded-lg cursor-pointer h-8 w-8 transition-all duration-100 hover:opacity-90 hover:scale-105 active:scale-95 ${props.isThinking ? 'bg-[var(--color-danger)] text-[var(--on-semantic)]' : 'text-[var(--on-primary)]'}`}
-                style={!props.isThinking ? { background: 'rgb(var(--primary-rgb))' } : {}}
-                disabled={composerDisabled()}
-                onClick={() => {
-                  if (composerDisabled()) return;
-                  if (props.isThinking) props.handleStopGeneration();
-                  else props.handleSendMessage();
-                }}
-              >
-                <Show
-                  when={props.isThinking}
-                  fallback={<Icon src="/icons/app-logo/send.svg" class="w-[18px] h-[18px]" />}
+              {/* Stop: its own control while a turn runs. The message queue made
+                  mid-turn sends possible (Enter queues; so must the button), so the
+                  send button can no longer morph into stop — stopping would hide
+                  behind an icon that says "cannot send". Mirrors the keyboard
+                  contract: Enter = send/queue, Esc = stop. */}
+              <Show when={props.isThinking}>
+                <button
+                  class="flex items-center justify-center border-none rounded-lg cursor-pointer h-8 w-8 transition-all duration-100 hover:opacity-90 hover:scale-105 active:scale-95 bg-[var(--color-danger)] text-[var(--on-semantic)]"
+                  disabled={composerDisabled()}
+                  title={t('chat.stop')}
+                  onClick={() => {
+                    if (composerDisabled()) return;
+                    props.handleStopGeneration();
+                  }}
                 >
                   <Icon src="/icons/app-logo/stop-square.svg" class="w-[18px] h-[18px]" />
-                </Show>
+                </button>
+              </Show>
+              <button
+                class="flex items-center justify-center border-none rounded-lg cursor-pointer h-8 w-8 transition-all duration-100 hover:opacity-90 hover:scale-105 active:scale-95 text-[var(--on-primary)]"
+                style={{ background: 'rgb(var(--primary-rgb))' }}
+                disabled={composerDisabled()}
+                title={t('chat.send')}
+                onClick={() => {
+                  if (composerDisabled()) return;
+                  props.handleSendMessage();
+                }}
+              >
+                <Icon src="/icons/app-logo/send.svg" class="w-[18px] h-[18px]" />
               </button>
             </div>
           </div>

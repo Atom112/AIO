@@ -257,6 +257,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
                   <Show
                     when={
                       msg.role === 'assistant' &&
+                      isActiveRound() &&
                       !msg.content &&
                       !msg.toolCalls?.length &&
                       !msg.reasoning

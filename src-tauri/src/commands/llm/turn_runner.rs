@@ -717,7 +717,21 @@ impl AgentTurnRunner {
                         let topic_id_clone = topic_id_c.clone();
                         let locale_clone = locale_c.clone();
                         let jh = tokio::spawn(async move {
-                            let result = handle_delegate_task(&bg_ctx, &args_val_clone).await;
+                            // B6 (LOOP-6 pattern): a panic in the delegation chain must
+                            // not wedge the subagent id forever — the handle is removed
+                            // and a Failed outcome recorded on the panic path too.
+                            use futures_util::FutureExt as _;
+                            let result = std::panic::AssertUnwindSafe(handle_delegate_task(
+                                &bg_ctx,
+                                &args_val_clone,
+                            ))
+                            .catch_unwind()
+                            .await
+                            .unwrap_or_else(|payload| {
+                                let msg = panic_message(&payload);
+                                tracing::error!("[subagent:{sid}] panicked: {msg}");
+                                Err(format!("panic: {msg}"))
+                            });
                             // Remove handle from registry on completion
                             if let Some(handles) =
                                 app_c2.try_state::<crate::core::state::SubagentHandles>()

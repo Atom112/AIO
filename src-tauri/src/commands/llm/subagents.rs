@@ -736,6 +736,16 @@ pub(crate) async fn execute_single_delegate(
         // cannot be coordinated with the user's in-flight work)
         (crate::utils::worktree::TaskWorkspace::Shared, Vec::new())
     };
+    // B2: armed for the delegate's whole lifetime; every decision point that
+    // removes the worktree, transfers it to the merge step, or deliberately
+    // keeps it disarms below. A future dropped mid-flight (stopped turn) fires
+    // the guard instead of leaking the locked worktree + branch forever.
+    let mut worktree_guard = match &workspace {
+        crate::utils::worktree::TaskWorkspace::Worktree { path, branch, .. } => Some(
+            WorktreeGuard::new(&project_root, path.clone(), branch.clone()),
+        ),
+        crate::utils::worktree::TaskWorkspace::Shared => None,
+    };
     let tools_root: String = match &workspace {
         crate::utils::worktree::TaskWorkspace::Worktree { path, .. } => {
             path.to_string_lossy().to_string()
@@ -2211,6 +2221,97 @@ mod tests {
         assert!(en.contains("[Background subagent notice]"));
         assert!(en.contains("[Background subagent completed]"));
         assert!(en.contains("explorer"));
+    }
+
+    /// B2 test fixture: fresh git repo with one committed file (mirrors
+    /// worktree.rs::fresh_repo; git_tools::run_git is the public path).
+    fn guard_fresh_repo(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("aio_guard_{tag}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let dir_s = dir.to_string_lossy().to_string();
+        let g = |args: &[&str]| crate::utils::git_tools::run_git(&dir_s, args).map(|_| ());
+        g(&["init", "-q"]).unwrap();
+        g(&["config", "user.email", "t@aio.dev"]).unwrap();
+        g(&["config", "user.name", "AIO Test"]).unwrap();
+        std::fs::write(dir.join("base.txt"), "base").unwrap();
+        g(&["add", "-A"]).unwrap();
+        g(&["commit", "-q", "-m", "init"]).unwrap();
+        dir
+    }
+
+    /// B2 (plan 010): the drop-guard semantics. The armed/disarmed state machine
+    /// decides whether a dropped delegate future reclaims its worktree; the
+    /// removal itself is the best-effort `remove_worktree` (idempotent on a
+    /// missing worktree — errors are swallowed, verified by the worktree tests).
+    #[test]
+    fn worktree_guard_state_machine() {
+        let mut guard = WorktreeGuard::new(
+            "/proj",
+            PathBuf::from("/proj/wt/aio-x"),
+            "aio-x".to_string(),
+        );
+        assert!(guard.armed, "new guard must be armed");
+        guard.disarm();
+        assert!(!guard.armed, "disarm must clear the armed flag");
+        guard.disarm();
+        assert!(!guard.armed, "double disarm is harmless");
+    }
+
+    /// B2 (plan 010): a REAL worktree is reclaimed when an armed guard drops.
+    /// Mirrors the fixture of the worktree tests (worktree.rs): a temp git
+    /// repo, create_worktree, then drop the armed guard and verify the
+    /// directory and branch are gone. The spawn inside Drop is async — wait
+    /// briefly for the spawned removal to finish.
+    #[tokio::test]
+    async fn armed_guard_drop_reclaims_the_worktree() {
+        let repo = guard_fresh_repo("reclaim");
+        let repo_s = repo.to_string_lossy().to_string();
+        let (wt, branch, _base) =
+            crate::utils::worktree::create_worktree(&repo_s, "guardtest").expect("create");
+
+        {
+            let guard = WorktreeGuard::new(&repo_s, wt.clone(), branch.clone());
+            drop(guard);
+        }
+        // The guard's Drop spawns the removal; give it a moment.
+        for _ in 0..40 {
+            if !wt.exists() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert!(
+            !wt.exists(),
+            "armed guard drop must reclaim the worktree dir"
+        );
+        let out = crate::utils::git_tools::run_git(&repo_s, &["branch", "--list", &branch])
+            .unwrap_or_default();
+        assert!(
+            out.is_empty(),
+            "the branch must be deleted with the worktree"
+        );
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    /// B2 (plan 010): a disarmed guard must NOT remove the worktree (the
+    /// ownership transferred to the merge step / a deliberate keep).
+    #[tokio::test]
+    async fn disarmed_guard_drop_keeps_the_worktree() {
+        let repo = guard_fresh_repo("keep");
+        let repo_s = repo.to_string_lossy().to_string();
+        let (wt, branch, _base) =
+            crate::utils::worktree::create_worktree(&repo_s, "guardkeep").expect("create");
+
+        {
+            let mut guard = WorktreeGuard::new(&repo_s, wt.clone(), branch.clone());
+            guard.disarm();
+            drop(guard);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        assert!(wt.exists(), "disarmed guard must keep the worktree");
+        crate::utils::worktree::remove_worktree(&repo_s, &wt, &branch);
+        let _ = std::fs::remove_dir_all(&repo);
     }
 }
 

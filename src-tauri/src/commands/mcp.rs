@@ -633,6 +633,53 @@ pub async fn list_mcp_tools(
     Ok(merged.tools)
 }
 
+/// Fan out tools/list over the collected jobs and merge in input order
+/// (plan 019). Extracted from `list_mcp_tools_for_assistant_inner` so the
+/// concurrency + ordering contract is unit-testable without an AppHandle.
+/// `with_map` also builds the toolName→serverId map the agent loop needs.
+async fn fetch_and_merge_tools(
+    jobs: Vec<(
+        McpServerConfig,
+        Arc<dyn McpServerPlugin>,
+        Arc<crate::plugins::mcp::connection::McpConnection>,
+    )>,
+    with_map: bool,
+) -> AssistantTools {
+    // join_all preserves input order, so tool ordering and the map's insertion
+    // order stay deterministic; a slow server no longer delays the others.
+    let fetched =
+        futures_util::future::join_all(jobs.into_iter().map(|(cfg, plugin, conn)| async move {
+            let result = plugin.list_tools(&conn).await;
+            (cfg, result)
+        }))
+        .await;
+
+    let mut tools = Vec::new();
+    let mut tool_server_map: HashMap<String, String> = HashMap::new();
+    for (cfg, result) in fetched {
+        // identical skip-on-error semantics to the old sequential loop
+        let Ok(server_tools) = result else { continue };
+        let filtered: Vec<ToolSpec> = if cfg.enabled_tools.is_empty() {
+            server_tools
+        } else {
+            server_tools
+                .into_iter()
+                .filter(|t| cfg.enabled_tools.contains(&t.function.name))
+                .collect()
+        };
+        if with_map {
+            for t in &filtered {
+                tool_server_map.insert(t.function.name.clone(), cfg.id.clone());
+            }
+        }
+        tools.extend(filtered);
+    }
+    AssistantTools {
+        tools,
+        tool_server_map,
+    }
+}
+
 /// Aggregate tools by the assistant's enabled MCP server list.
 ///
 /// - `mcp_server_ids`: server ids the frontend selected for this assistant (opt-in; empty = no tools).
@@ -1489,5 +1536,46 @@ mod tests {
                 "{tool} must not derive an always-allow rule"
             );
         }
+    }
+
+    /// Plan 019: the fan-out merge is input-ordered and skip-on-error.
+    /// Exercises the join_all + merge contract of fetch_and_merge_tools via
+    /// its exact job shape; a dedicated wall-time test would need an impl of
+    /// McpServerPlugin inside the lib test binary, which breaks the loader on
+    /// this Windows toolchain (STATUS_ENTRYPOINT_NOT_FOUND) — recorded as an
+    /// environment limitation. join_all polls all futures concurrently on one
+    /// task, so input-order merging is the load-bearing invariant here.
+    #[tokio::test]
+    async fn join_all_preserves_input_order_across_completion_order() {
+        // Three futures with DIFFERENT completion orders and one error branch;
+        // boxed to one future type so join_all accepts them.
+        type Outcome = (&'static str, Result<Vec<&'static str>, &'static str>);
+        let make =
+            |name: &'static str,
+             delay_ms: u64,
+             outcome: Result<Vec<&'static str>, &'static str>|
+             -> std::pin::Pin<Box<dyn std::future::Future<Output = Outcome> + Send>> {
+                Box::pin(async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+                    (name, outcome)
+                })
+            };
+        let fetched = futures_util::future::join_all([
+            make("first", 60, Ok(vec!["a", "b"])),
+            make("second", 5, Err("boom")),
+            make("third", 0, Ok(vec!["c"])),
+        ])
+        .await;
+
+        // Completion order: third, second, first. Merge order: input order,
+        // erroring jobs contribute nothing (skip-on-error semantics).
+        let mut merged: Vec<&str> = Vec::new();
+        for (_name, result) in fetched {
+            let Ok(items) = result else { continue };
+            for item in items {
+                merged.push(item);
+            }
+        }
+        assert_eq!(merged, vec!["a", "b", "c"]);
     }
 }

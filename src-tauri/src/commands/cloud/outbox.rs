@@ -1016,3 +1016,39 @@ mod privacy_tests {
         enqueue_attachment(&conn, "att-shared");
         assert_eq!(queued(&conn), 1);
     }
+
+    /// Plan 015: an attachment that exhausted its upload retry budget stops
+    /// pinning its message — the payload syncs without the dead ref.
+    #[test]
+    fn exhausted_attachment_is_skipped_and_message_becomes_ready() {
+        let conn = connection();
+        // queue the attachment (a fresh row has attempts = 0)
+        enqueue_attachment(&conn, "att-shared");
+        enqueue_message(&conn, "shared-att-message");
+
+        // Under the cap: not ready (cloud_id missing).
+        assert!(
+            message_payload(&conn, "shared-att-message")
+                .unwrap()
+                .is_none(),
+            "message must wait while the attachment can still retry"
+        );
+
+        // Exhaust the budget on the attachment's outbox row.
+        conn.execute(
+            "UPDATE cloud_outbox SET attempts = ?1 WHERE entity_type = 'attachment' AND entity_id = 'att-shared'",
+            rusqlite::params![super::super::attachments::MAX_UPLOAD_ATTEMPTS],
+        )
+        .expect("bump attempts");
+
+        // At the cap: the message payload is ready, without the attachment ref.
+        let payload = message_payload(&conn, "shared-att-message")
+            .expect("payload build")
+            .expect("message must become ready once the attachment is exhausted");
+        let refs = payload.get("attachments").and_then(|v| v.as_array());
+        assert!(
+            refs.is_none_or(|list| list.is_empty()),
+            "exhausted attachment must not appear in the payload"
+        );
+    }
+}

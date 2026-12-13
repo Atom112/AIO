@@ -1046,8 +1046,10 @@ mod tests {
     #[test]
     fn same_origin_rejects_a_different_host() {
         assert!(!same_origin("https://aio.example", "https://evil.example"));
-        assert!(!same_origin("https://aio.example", "https://aio.example:8443"));
+        assert!(!same_origin(
+            "https://aio.example",
+            "https://aio.example:8443"
+        ));
         assert!(!same_origin("http://aio.example", "https://aio.example"));
     }
 }
-

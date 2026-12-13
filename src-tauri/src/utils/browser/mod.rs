@@ -491,6 +491,17 @@ pub fn describe_approval(
             if !origin.is_empty() {
                 reason.push_str(&ierr!("\n当前站点: {}", "\nCurrent site: {}", origin));
             }
+            // Plan 018: these actions can navigate; say so. The resulting URL
+            // is re-checked against the origin policy after the action.
+            if matches!(
+                action,
+                "click" | "double_click" | "right_click" | "type" | "select" | "key"
+            ) {
+                reason.push_str(&ierr!(
+                    "\n点击可能触发页面跳转；跳转后的地址会再次经过来源策略校验。",
+                    "\nThe click may navigate; the resulting URL is re-checked against the origin policy."
+                ));
+            }
             reason.push_str(&warning);
             reason
         }

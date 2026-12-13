@@ -733,4 +733,3 @@ pub fn check_dangerous_command(command: &str) -> Option<DangerInfo> {
 
     None
 }
-

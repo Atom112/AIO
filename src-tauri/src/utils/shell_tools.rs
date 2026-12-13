@@ -49,9 +49,9 @@ pub(crate) use crate::utils::shell_codec::decode_console_output;
 
 // ====== Dangerous-command detection (moved to utils::shell_danger) ======
 // Re-exported so every historical call site and the test module keep working.
-pub use crate::utils::shell_danger::{check_dangerous_command, DangerCategory};
 #[cfg(windows)]
 pub(crate) use crate::utils::shell_danger::sandbox_command_dirs;
+pub use crate::utils::shell_danger::{check_dangerous_command, DangerCategory};
 // ====== Tool definitions ======
 
 /// Returns the ToolSpec for execute_command.

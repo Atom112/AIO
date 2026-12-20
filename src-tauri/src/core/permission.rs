@@ -1332,6 +1332,7 @@ pub fn confirm_permissions_rules(project_path: &str) -> Result<Vec<PermissionRul
 /// explicit read+execute ACL on the executable's directory too. Only prefixes
 /// the user actually trusted are eligible, so a sandboxed command cannot widen
 /// its own filesystem access by naming an arbitrary executable path.
+#[cfg(windows)]
 pub fn trusted_command_prefixes(project_path: &str) -> Vec<String> {
     load_permissions(Some(project_path))
         .rules

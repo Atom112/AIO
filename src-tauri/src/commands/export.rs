@@ -47,20 +47,33 @@ pub(crate) fn is_approved_save_path(path: &str) -> bool {
         .contains(path)
 }
 
-/// Record a read path chosen through the backend open dialog (exact string form).
+/// Canonical spelling used by the session-approved read set.
+///
+/// The native dialog returns a normal drive path while attachment commands
+/// canonicalize before the lookup (and Windows canonicalize adds a `\\?\`
+/// prefix). Recording and checking through this helper makes both sides
+/// spelling-invariant without weakening the exact-path gesture gate.
+fn approved_read_key(path: &str) -> String {
+    let canonical = std::fs::canonicalize(path)
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| path.to_string());
+    crate::utils::file_tools::strip_windows_extended_prefix(&canonical)
+}
+
+/// Record a read path chosen through the backend open dialog.
 pub(crate) fn approve_read_path(path: &str) {
     approved_read_paths()
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .insert(path.to_string());
+        .insert(approved_read_key(path));
 }
 
-/// Whether the exact path string was chosen through the backend open dialog.
+/// Whether the path was chosen through the backend open dialog.
 pub(crate) fn is_approved_read_path(path: &str) -> bool {
     approved_read_paths()
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .contains(path)
+        .contains(&approved_read_key(path))
 }
 
 // ====== OS drag-and-drop gesture (plan 025) ======
@@ -316,6 +329,36 @@ pub fn copy_stored_image(app: tauri::AppHandle, src: String, dest: String) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn approved_read_path_matches_raw_and_canonical_spellings() {
+        let dir = std::env::temp_dir().join(format!(
+            "aio-approval-{}-{}",
+            std::process::id(),
+            uuid::Uuid::new_v4().simple()
+        ));
+        std::fs::create_dir_all(&dir).expect("temp dir");
+        let file = dir.join("picked.txt");
+        std::fs::write(&file, "x").expect("file");
+
+        let raw = file.to_string_lossy().into_owned();
+        let canonical = std::fs::canonicalize(&file)
+            .expect("canonicalize")
+            .to_string_lossy()
+            .into_owned();
+
+        approve_read_path(&raw);
+        assert!(
+            is_approved_read_path(&raw),
+            "the dialog-shaped spelling must remain approved"
+        );
+        assert!(
+            is_approved_read_path(&canonical),
+            "the canonicalized spelling used by attachment commands must match"
+        );
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[tokio::test]
     async fn dropped_path_is_claimable_exactly_once() {

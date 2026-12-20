@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The merge module imports the chat store (setDatas), whose module init reads
 // document/localStorage via i18n — mocked out, matching cloudMergeHelpers.test.ts.
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('../i18n', () => ({ t: (k: string) => k, locale: () => 'zh-CN' }));
 
-const { mergeDisplayFiles } = await import('./cloudMerge');
+const { mergeDisplayFiles, mergeRemoteChanges } = await import('./cloudMerge');
+const { datas, setDatas } = await import('./chat');
 
 describe('mergeDisplayFiles id/sha binding (plan 015)', () => {
   it('keeps the local storagePath when ids match', () => {
@@ -46,5 +47,78 @@ describe('mergeDisplayFiles id/sha binding (plan 015)', () => {
     expect(mergeDisplayFiles(previous, undefined)).toBe(previous);
     const incoming = [{ id: 'cloud-9', name: 'a.png' }];
     expect(mergeDisplayFiles(undefined, incoming)).toBe(incoming);
+  });
+});
+
+describe('mergeRemoteChanges agentMode (plan 024)', () => {
+  beforeEach(() => {
+    setDatas('assistants', []);
+  });
+
+  it('keeps the local agentMode when an existing assistant is updated remotely', () => {
+    setDatas('assistants', [
+      { id: 'a1', name: 'Local', prompt: '', agentMode: 'plan', topics: [] },
+    ]);
+
+    mergeRemoteChanges([
+      {
+        id: 'a1',
+        type: 'assistant.upsert',
+        payload: {
+          id: 'a1',
+          name: 'Remote Rename',
+          agentMode: 'danger',
+          assistantType: 'chat',
+          version: 2,
+        },
+      },
+    ]);
+
+    const assistant = datas.assistants.find((a) => a.id === 'a1');
+    expect(assistant?.agentMode).toBe('plan');
+    expect(assistant?.name).toBe('Remote Rename');
+  });
+
+  it('creates a new synced assistant with agentMode off', () => {
+    setDatas('assistants', []);
+
+    mergeRemoteChanges([
+      {
+        id: 'a2',
+        type: 'assistant.upsert',
+        payload: {
+          id: 'a2',
+          name: 'Remote New',
+          agentMode: 'danger',
+          assistantType: 'chat',
+          version: 2,
+        },
+      },
+    ]);
+
+    const assistant = datas.assistants.find((a) => a.id === 'a2');
+    expect(assistant).toBeDefined();
+    expect(assistant?.agentMode).toBe('off');
+  });
+
+  it('keeps the local agentMode when the remote payload omits agentMode', () => {
+    setDatas('assistants', [
+      { id: 'a3', name: 'Local', prompt: '', agentMode: 'normal', topics: [] },
+    ]);
+
+    mergeRemoteChanges([
+      {
+        id: 'a3',
+        type: 'assistant.upsert',
+        payload: {
+          id: 'a3',
+          name: 'Remote Rename',
+          assistantType: 'chat',
+          version: 2,
+        },
+      },
+    ]);
+
+    expect(datas.assistants.find((a) => a.id === 'a3')?.agentMode).toBe('normal');
   });
 });

@@ -87,7 +87,15 @@ impl AppsState {
                 app_id
             ));
         }
-        Ok(self.apps_root().join(app_id).join(version))
+        if !manifest::is_valid_version(version) {
+            return Err(crate::ierr!(
+                "非法的应用版本: {}",
+                "Illegal app version: {}",
+                version
+            ));
+        }
+        let app_dir = crate::core::path_safety::safe_join(&self.apps_root(), app_id)?;
+        crate::core::path_safety::safe_join(&app_dir, version)
     }
 
     fn allow_call(&self, app_id: &str) -> bool {
@@ -1293,6 +1301,34 @@ mod tests {
                 .starts_with(".staging-")),
             "staging directory must be cleaned up"
         );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn bundle_dir_rejects_traversal_segments() {
+        let root =
+            std::env::temp_dir().join(format!("aio-apps-dir-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&root).expect("root");
+        let data_dir = root.join("data");
+        std::fs::create_dir_all(&data_dir).expect("data dir");
+        let state = AppsState {
+            data_dir: data_dir.clone(),
+            store: AppsStore::init(&root.join("store")).expect("store"),
+            client: crate::core::http::client_builder().build().expect("client"),
+            rate: Mutex::new(BTreeMap::new()),
+            registry: registry::RegistryState::new(&root.join("store")),
+        };
+        let valid = state
+            .bundle_dir("io.aio.fixture", "0.1.0")
+            .expect("valid coordinates");
+        assert_eq!(
+            valid,
+            data_dir.join("apps").join("io.aio.fixture").join("0.1.0")
+        );
+        assert!(state
+            .bundle_dir("io.aio.fixture", "1.0.0-../../escape")
+            .is_err());
+        assert!(state.bundle_dir("../escape", "0.1.0").is_err());
         let _ = std::fs::remove_dir_all(root);
     }
 

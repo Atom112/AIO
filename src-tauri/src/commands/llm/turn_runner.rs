@@ -626,15 +626,11 @@ impl AgentTurnRunner {
                     .unwrap_or_else(|| "unknown panic".to_string())
             }
 
-            /// Records each tool's result (ordered by original index)
-            #[derive(Default, Clone)]
-            struct ToolExecResult {
-                content_text: String,
-                result_value: serde_json::Value,
-                is_error: bool,
-            }
-            let mut exec_results: Vec<Option<ToolExecResult>> =
-                vec![None; round_result.tool_calls.len()];
+            // Per-round ledger: pre-computed results plus emitted-index tracking so
+            // each tool call emits exactly one role:tool message/event even when a
+            // stop arrives between phases (shared implementation in round_artifacts).
+            let mut tool_results =
+                super::round_artifacts::ToolResultState::new(round_result.tool_calls.len());
 
             // Collect concurrently executable futures (subagent delegation + read-only built-in tools) with their indices
             let mut parallel_futures: Vec<(
@@ -657,11 +653,14 @@ impl AgentTurnRunner {
                 // (harness finding: a tester subagent burned all 25 rounds probing).
                 if tool_breaker.is_disabled(&tc.name) {
                     let blocked = tool_breaker.blocked_message(&tc.name);
-                    exec_results[i] = Some(ToolExecResult {
-                        content_text: blocked.clone(),
-                        result_value: json!({"error": blocked}),
-                        is_error: true,
-                    });
+                    tool_results.store(
+                        i,
+                        super::round_artifacts::ToolExecResult {
+                            content_text: blocked.clone(),
+                            result_value: json!({"error": blocked}),
+                            is_error: true,
+                        },
+                    );
                     continue;
                 }
 
@@ -778,11 +777,14 @@ impl AgentTurnRunner {
                             "子智能体已在后台启动 (ID: {})，完成后将自动通知；可随时用 get_subagent_result 查询",
                             subagent_id
                         );
-                        exec_results[i] = Some(ToolExecResult {
-                            content_text: content_text.clone(),
-                            result_value: json!({"status": "started", "subagent_id": subagent_id}),
-                            is_error: false,
-                        });
+                        tool_results.store(
+                            i,
+                            super::round_artifacts::ToolExecResult {
+                                content_text: content_text.clone(),
+                                result_value: json!({"status": "started", "subagent_id": subagent_id}),
+                                is_error: false,
+                            },
+                        );
                     } else {
                         // Subagent delegation: collect the future, run it in parallel later.
                         // Phase 4 item 1 (sub-goal 3/5): inherited context packed once (delegate_ctx).
@@ -1043,6 +1045,7 @@ impl AgentTurnRunner {
                         &tc.name,
                         &truncate_tool_result(&content_text),
                     );
+                    tool_results.mark_emitted(i);
                 }
             }
 
@@ -1107,6 +1110,7 @@ impl AgentTurnRunner {
                         &tc.name,
                         &truncate_tool_result(&content_text),
                     );
+                    tool_results.mark_emitted(i);
                 }
             }
 
@@ -1116,7 +1120,7 @@ impl AgentTurnRunner {
                     was_cancelled = true;
                     break;
                 }
-                if let Some(result) = exec_results[i].take() {
+                if let Some(result) = tool_results.take_for_emit(i) {
                     let _ = window.emit(
                         ev::LLM_TOOL_RESULT,
                         ToolResultPayload {
@@ -1141,43 +1145,40 @@ impl AgentTurnRunner {
                 }
             }
 
-            // B3: a cancelled phase-2 leaves exec_results slots None (the parallel
-            // futures were dropped at the select! break); the checkpoint must not
-            // persist assistant tool_calls without role:tool responses — providers
-            // reject that sequence on resume (400) and the checkpoint/resume
-            // feature breaks for the most common crash window (long tool work).
-            // Backfill a terse cancelled-marker so the saved sequence stays valid.
-            // Normal rounds fill every slot before this point.
+            // B3: a cancelled round leaves some tool-call indices without an emitted
+            // role:tool message (e.g. phase 2 futures dropped at the select! break);
+            // the checkpoint must not persist assistant tool_calls without role:tool
+            // responses — providers reject that sequence on resume (400) and the
+            // checkpoint/resume feature breaks for the most common crash window
+            // (long tool work). Backfill every unemitted index exactly once: a
+            // stored-but-unemitted result keeps its real content, otherwise a terse
+            // cancelled placeholder keeps the saved sequence valid. Indices already
+            // emitted immediately are skipped.
             if was_cancelled {
                 for (i, tc) in round_result.tool_calls.iter().enumerate() {
-                    if exec_results[i].is_none() {
-                        let placeholder = ToolExecResult {
-                            content_text: "[cancelled]".to_string(),
-                            result_value: serde_json::json!({"status": "cancelled"}),
-                            is_error: true,
-                        };
-                        let _ = window.emit(
-                            ev::LLM_TOOL_RESULT,
-                            ToolResultPayload {
-                                assistant_id: assistant_id_c.clone(),
-                                topic_id: topic_id_c.clone(),
-                                tool_call_id: tc.id.clone(),
-                                name: tc.name.clone(),
-                                content: placeholder.content_text.clone(),
-                                result: placeholder.result_value.clone(),
-                                is_error: placeholder.is_error,
-                                file_changes: None,
-                                full_content: Some(placeholder.content_text.clone()),
-                            },
-                        );
-                        super::round_artifacts::push_tool_message(
-                            &mut messages_for_api,
-                            &tc.id,
-                            &tc.name,
-                            "[cancelled]",
-                        );
-                        exec_results[i] = Some(placeholder);
-                    }
+                    let Some(result) = tool_results.take_for_backfill(i) else {
+                        continue;
+                    };
+                    let _ = window.emit(
+                        ev::LLM_TOOL_RESULT,
+                        ToolResultPayload {
+                            assistant_id: assistant_id_c.clone(),
+                            topic_id: topic_id_c.clone(),
+                            tool_call_id: tc.id.clone(),
+                            name: tc.name.clone(),
+                            content: result.content_text.clone(),
+                            result: result.result_value,
+                            is_error: result.is_error,
+                            file_changes: None,
+                            full_content: Some(result.content_text.clone()),
+                        },
+                    );
+                    super::round_artifacts::push_tool_message(
+                        &mut messages_for_api,
+                        &tc.id,
+                        &tc.name,
+                        &truncate_tool_result(&result.content_text),
+                    );
                 }
             }
 

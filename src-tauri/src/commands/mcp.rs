@@ -196,15 +196,19 @@ fn clean_orphaned_secrets_on_save(
 ) {
     let Some(old) = old else { return };
     let mut kept: std::collections::HashSet<String> = Default::default();
-    for (_, entries) in transport_secret_bearers(&new.transport) {
-        for v in entries.values() {
-            kept.extend(mcp::keyring_accounts_in(v));
+    for (target, entries) in transport_secret_bearers(&new.transport) {
+        for (key, v) in entries {
+            let expected = mcp::own_account(&new.id, target, key);
+            if mcp::keyring_accounts_in(v).contains(&expected) {
+                kept.insert(expected);
+            }
         }
     }
-    for (_, entries) in transport_secret_bearers(&old.transport) {
-        for v in entries.values() {
+    for (target, entries) in transport_secret_bearers(&old.transport) {
+        for (key, v) in entries {
+            let expected = mcp::own_account(&old.id, target, key);
             for account in mcp::keyring_accounts_in(v) {
-                if !kept.contains(&account) {
+                if account == expected && !kept.contains(&account) {
                     tracing::info!("[mcp] 清理已被配置移除的 keyring 密钥: {account}");
                     let _ = crate::core::secure_store::delete(app, &account);
                 }
@@ -241,7 +245,7 @@ pub async fn save_mcp_server_secret(
     if target != "env" && target != "header" {
         return Err(ierr!("不支持的密钥目标", "Unsupported secret target"));
     }
-    let account = format!("mcp-server-{}-{}-{}", server_id, target, key);
+    let account = mcp::own_account(&server_id, &target, &key);
     secure_store::set(&app, &account, &value).map_err(|error| error.to_string())?;
     Ok(format!("${{KEYRING:{}}}", account))
 }
@@ -310,13 +314,19 @@ pub async fn remove_mcp_server(
                 }
                 // MCP-23: delete the standard account for EVERY key (the account may
                 // hold a stale secret from an earlier placeholder round even when the
-                // current value is plain — keyring delete of a missing entry is a no-op),
-                // plus every account name the value still names.
-                let account = format!("mcp-server-{}-{}-{}", id, target, key);
+                // current value is plain — keyring delete of a missing entry is a no-op).
+                // Only placeholders naming this exact entry account are also cleaned;
+                // arbitrary cross-namespace accounts are never deleted.
+                let account = mcp::own_account(&id, target, key);
                 if let Err(e) = secure_store::delete(&app, &account) {
                     tracing::warn!("[mcp] 清理 keyring 密钥 {account} 失败: {e}");
                 }
                 for named in mcp::keyring_accounts_in(value) {
+                    // Only the entry's own account may be deleted; arbitrary
+                    // placeholder targets belong to other subsystems.
+                    if named != account {
+                        continue;
+                    }
                     if let Err(e) = secure_store::delete(&app, &named) {
                         tracing::warn!("[mcp] 清理 keyring 密钥 {named} 失败: {e}");
                     }

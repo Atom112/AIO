@@ -352,6 +352,7 @@ fn config_cache() -> &'static parking_lot::Mutex<Option<ConfigCacheEntry>> {
 /// executor's dispatch path has none). Reads config.json directly, defaulting
 /// to "appcontainer" on any read/parse failure — the fail-closed direction for
 /// a mode gate is the established default, not a novel bypass.
+#[cfg(windows)]
 pub fn current_sandbox_windows_mode() -> String {
     let Ok(dir) = crate::core::paths::app_config_dir() else {
         return crate::core::models::default_sandbox_windows();

@@ -341,9 +341,7 @@ async fn embed(
         return BridgeResponse::err("invalid_params", "the batch is too large");
     }
 
-    let config = crate::core::config::load_app_config(app)
-        .unwrap_or_default()
-        .memory_embedding;
+    let config = crate::core::config::load_app_config_or_default(app).memory_embedding;
     let embedder = match crate::plugins::embed::resolve(app, &config) {
         Ok(embedder) => embedder,
         Err(message) => return BridgeResponse::err("embedding_unavailable", message),

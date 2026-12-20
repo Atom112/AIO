@@ -1,4 +1,5 @@
 pub mod btw;
+pub(crate) mod btw_history;
 
 use crate::core::events as ev;
 use crate::core::models::*;
@@ -641,7 +642,7 @@ pub(crate) async fn execute_builtin_tool(
     // mode itself is now checked too. Exception: the host full-permission (danger)
     // tier is the user's explicit opt-in to no sandbox (separate red warning on
     // entry), so the guard doesn't apply — "no sandbox" is exactly that tier's meaning.
-    let sandbox_cfg = crate::core::config::load_app_config(app).unwrap_or_default();
+    let sandbox_cfg = crate::core::config::load_app_config_or_default(app);
     let windows_sandbox_disabled = cfg!(windows)
         && sandbox_cfg.sandbox_windows != "appcontainer"
         && sandbox_cfg.sandbox_windows != "restrictedToken";
@@ -854,7 +855,7 @@ pub(crate) async fn execute_builtin_tool(
         // back to the main repo; denying writes would break shell git workflows
         // inside the worktree, so isolated workspaces are skipped) + the full-permission
         // self-healing "escape-the-sandbox fallback" switch
-        let sandbox_cfg = crate::core::config::load_app_config(app).unwrap_or_default();
+        let sandbox_cfg = crate::core::config::load_app_config_or_default(app);
         let protect_git_ro = sandbox_cfg.sandbox_protect_git && workspace_root.is_none();
         #[cfg(windows)]
         let unsandboxed_fallback = sandbox_cfg.sandbox_unsandboxed_fallback;

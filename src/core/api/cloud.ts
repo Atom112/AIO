@@ -109,6 +109,7 @@ export interface CloudStoredAttachment {
   mimeType: string;
   size: number;
   storagePath: string;
+  sha256: string;
 }
 
 /** Starts GitHub device sign-in; returns the user code to show the user. */

@@ -6,6 +6,7 @@
 // deletions are reflected without rewriting storage.
 
 import { createEffect, createSignal } from 'solid-js';
+import { safeGet, safeSet } from '../utils/localStorage';
 
 /** Storage key of the persisted recent-topic tabs. */
 const STORAGE_KEY = 'aio-recent-topic-tabs';
@@ -33,7 +34,7 @@ const isTab = (value: unknown): value is RecentTopicTab => {
 /** Restore persisted tabs; corrupted/legacy payloads fall back to an empty strip. */
 const loadTabs = (): RecentTopicTab[] => {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = safeGet(STORAGE_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter(isTab).slice(-MAX_RECENT_TABS) : [];
@@ -55,7 +56,7 @@ const TAB_ORDER_STORAGE_KEY = 'aio-tab-strip-order';
 
 const loadTabOrder = (): string[] => {
   try {
-    const raw = localStorage.getItem(TAB_ORDER_STORAGE_KEY);
+    const raw = safeGet(TAB_ORDER_STORAGE_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     return Array.isArray(parsed)
@@ -173,7 +174,7 @@ export const openSettingsTab = (target?: { section?: string }): void => {
 // Write-through: every tab mutation (record/evict/prune) persists immediately.
 createEffect(() => {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(recentTopicTabs()));
+    safeSet(STORAGE_KEY, JSON.stringify(recentTopicTabs()));
   } catch {
     /* restricted storage: keep working session-only */
   }
@@ -183,7 +184,7 @@ createEffect(() => {
 // subagent views); keys of session-only tabs are pruned on the next reconcile.
 createEffect(() => {
   try {
-    localStorage.setItem(TAB_ORDER_STORAGE_KEY, JSON.stringify(tabStripOrder()));
+    safeSet(TAB_ORDER_STORAGE_KEY, JSON.stringify(tabStripOrder()));
   } catch {
     /* restricted storage: keep working session-only */
   }

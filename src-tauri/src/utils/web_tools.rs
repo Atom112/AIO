@@ -14,7 +14,6 @@ use regex::Regex;
 use serde_json::{json, Value};
 use std::sync::LazyLock;
 use std::time::{Duration, Instant};
-use url::Url;
 
 // ====== Constants ======
 
@@ -22,7 +21,7 @@ const MAX_BYTES: u64 = 1_000_000; // default response body cap: 1MB
 const FETCH_TIMEOUT: u64 = 30; // web_fetch overall timeout (seconds)
 const CONNECT_TIMEOUT: u64 = 5; // connect timeout (seconds)
 const RATE_LIMIT_SECS: u64 = 3; // minimum interval between web_search calls (seconds)
-const MAX_REDIRECTS: u32 = 5; // max redirects web_fetch follows manually
+
 const SEARCH_HTML_CAP: u64 = 262_144; // web_search results page cap: 256KB (lite pages are ~25KB)
 
 // ====== Rate limiting ======
@@ -78,67 +77,7 @@ fn search_client() -> reqwest::Client {
         .expect("构建搜索 HTTP client 失败")
 }
 
-/// web_fetch only: disables auto redirects in favor of hop-by-hop manual validation (per-hop SSRF checks).
-fn http_client_no_redirect() -> reqwest::Client {
-    reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(CONNECT_TIMEOUT))
-        .timeout(Duration::from_secs(FETCH_TIMEOUT))
-        .user_agent("AIO/0.6 (web_fetch; +https://github.com/Atom112/AIO)")
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .expect("构建 HTTP client 失败")
-}
-
-/// SEC-03R: a one-shot no-redirect client whose DNS for `domain` is pinned to the
-/// pre-validated `addr` (reqwest 0.13 exposes resolve() only on the builder, so
-/// each fetch hop gets its own client; hops are few and one-request each).
-fn http_client_no_redirect_pinned(domain: &str, addr: std::net::SocketAddr) -> reqwest::Client {
-    reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(CONNECT_TIMEOUT))
-        .timeout(Duration::from_secs(FETCH_TIMEOUT))
-        .user_agent("AIO/0.6 (web_fetch; +https://github.com/Atom112/AIO)")
-        .redirect(reqwest::redirect::Policy::none())
-        .resolve(domain, addr)
-        .build()
-        .expect("构建 HTTP client 失败")
-}
-
 // ====== SSRF protection ======
-
-/// Checks that a URL is safe (HTTPS-only, not an intranet IP).
-/// Delegates to the unified URL validation module; static hostname check only, no DNS resolution.
-fn is_safe_url(url_str: &str) -> Result<(), String> {
-    crate::utils::url_validation::validate_http_url(
-        url_str,
-        &crate::utils::url_validation::HttpUrlOptions::https_only(),
-    )
-    .map(|_| ())
-    // The unified validation module already returns zh-CN error messages; pass them through unchanged.
-}
-
-/// SEC-03R: resolve the URL's host and validate every resolved address.
-///
-/// The hostname-only check above cannot see DNS — a rebinding attacker maps a
-/// benign-looking domain to a private/metadata IP (or flips the record between the
-/// check and the connect). This resolves the host NOW and requires every address to
-/// be public; the returned `(host, addr)` pair is pinned onto the request client via
-/// `ClientBuilder::resolve`, so the connection uses exactly the validated IP and no
-/// second DNS lookup can happen.
-///
-/// SEC-7: the implementation lives in `utils::ssrf` (shared with the MCP HTTP
-/// transport and the provider paths); web_fetch keeps the strict PublicOnly policy.
-/// Returns `Ok(None)` when the host is an IP literal (already rejected by the
-/// hostname check; nothing to pin).
-async fn resolve_validated_addr(
-    parsed: &Url,
-) -> Result<Option<(String, std::net::SocketAddr)>, String> {
-    use crate::utils::ssrf::{resolve_pinned, ConnectPolicy, ResolveOutcome};
-    match resolve_pinned(parsed, ConnectPolicy::PublicOnly).await {
-        ResolveOutcome::LiteralOk => Ok(None),
-        ResolveOutcome::Pinned { host, addr } => Ok(Some((host, addr))),
-        ResolveOutcome::Rejected(m) | ResolveOutcome::DnsUnavailable(m) => Err(m),
-    }
-}
 
 // ====== HTML → text ======
 
@@ -478,125 +417,53 @@ pub fn get_web_tool_specs() -> Vec<ToolSpec> {
 
 // ====== Tool execution ======
 
-/// Resolves a redirect Location (relative paths supported) to an absolute URL.
-fn resolve_redirect(base: &str, location: &str) -> Option<String> {
-    Url::parse(base)
-        .ok()?
-        .join(location)
-        .ok()
-        .map(|u| u.to_string())
-}
-
 /// Executes web_fetch: GET the given URL and return plain text.
-/// Redirects: followed manually hop by hop, re-running SSRF validation at each hop.
-/// SEC-03R: each hop resolves + validates the host's addresses and pins the
-/// connection to the validated IP (see resolve_validated_addr).
+/// Redirects: followed hop by hop by the shared policy-checked helper
+/// (`utils::http_fetch`), which re-runs static validation + DNS pinning at each
+/// hop (SEC-03R). Error wording stays local: timeout/connect classification is
+/// user-visible in the tool result.
 pub async fn execute_web_fetch(url_str: &str, max_bytes: Option<u64>) -> ToolResult {
     let limit = max_bytes.unwrap_or(MAX_BYTES).min(5_000_000); // hard cap 5MB
 
-    let mut current = url_str.to_string();
-
-    for _hop in 0..=MAX_REDIRECTS {
-        // Re-validate at every hop (entry URL + each redirect target)
-        if let Err(e) = is_safe_url(&current) {
-            return tool_err(&e);
-        }
-        // SEC-03R: resolve + validate the host's actual addresses, then pin the
-        // request to the validated IP via a ClientBuilder-level DNS override —
-        // closes both the "private-IP DNS record" bypass and the check-then-
-        // connect rebinding window (reqwest 0.13 exposes resolve() only on the
-        // builder, so each hop gets a one-shot pinned client).
-        let parsed_current = match Url::parse(&current) {
-            Ok(u) => u,
-            Err(e) => return tool_err(&format!("URL 解析失败: {e}")),
-        };
-        let pinned = match resolve_validated_addr(&parsed_current).await {
-            Ok(p) => p,
-            Err(e) => return tool_err(&e),
-        };
-        let hop_client = match pinned {
-            Some((host, addr)) => http_client_no_redirect_pinned(&host, addr),
-            None => http_client_no_redirect(),
-        };
-
-        let resp = match hop_client.get(&current).send().await {
-            Ok(r) => r,
-            Err(e) => {
-                if e.is_timeout() {
-                    return tool_err("请求超时");
-                } else if e.is_connect() {
-                    return tool_err(&format!("无法连接: {e}"));
-                } else {
-                    return tool_err(&format!("请求失败: {e}"));
-                }
-            }
-        };
-
-        // 3xx redirect: resolve Location and continue to the next hop (re-validated)
-        if resp.status().is_redirection() {
-            let loc = match resp.headers().get("location").and_then(|v| v.to_str().ok()) {
-                Some(l) => l,
-                None => return tool_err("重定向缺少 Location 头"),
-            };
-            current = match resolve_redirect(&current, loc) {
-                Some(u) => u,
-                None => return tool_err("无法解析重定向地址"),
-            };
-            continue;
-        }
-
-        let status = resp.status();
-        if !status.is_success() {
-            return tool_err(&format!("HTTP {status}"));
-        }
-        let ct = resp
-            .headers()
-            .get("content-type")
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("")
-            .to_string();
-        // Only handle text/* and application/json
-        let is_text = ct.starts_with("text/")
-            || ct.contains("json")
-            || ct.contains("xml")
-            || ct.contains("javascript");
-        let is_html = ct.contains("html");
-        // SEC-08: never buffer the whole body. The declared Content-Length is checked
-        // first, then the stream is drained chunk by chunk and aborted the moment the
-        // limit is exceeded — a hostile/huge response cannot OOM the agent turn.
-        if let Some(len) = resp.content_length() {
-            if len > limit {
-                return tool_err(&format!(
-                    "响应体超出 max_bytes 读取上限（{len}B > {limit}B）：这是本次调用设定的上限，不是页面问题；需要完整内容时调大 max_bytes 重试"
-                ));
+    let (_content_type, body) = match crate::utils::http_fetch::fetch_bytes(
+        url_str,
+        crate::utils::http_fetch::FetchPolicy::ModelControlled,
+        crate::utils::http_fetch::FetchLimits {
+            max_bytes: limit as usize,
+            timeout: Duration::from_secs(FETCH_TIMEOUT),
+        },
+    )
+    .await
+    {
+        Ok(v) => v,
+        Err(e) => {
+            // Preserve the historical user-visible wording for the common cases;
+            // policy/redirect/HTTP errors from the helper pass through verbatim.
+            let lowered = e.to_lowercase();
+            if lowered.contains("超时") || lowered.contains("timeout") {
+                return tool_err("请求超时");
+            } else if lowered.contains("连接") || lowered.contains("connect") {
+                return tool_err(&format!("无法连接: {e}"));
+            } else {
+                return tool_err(&e);
             }
         }
-        let mut resp = resp;
-        let mut body: Vec<u8> = Vec::new();
-        loop {
-            match resp.chunk().await {
-                Ok(Some(chunk)) => {
-                    if body.len() as u64 + chunk.len() as u64 > limit {
-                        return tool_err(&format!(
-                            "响应体超出 max_bytes 读取上限（已读 > {limit}B）：这是本次调用设定的上限，不是页面问题；需要完整内容时调大 max_bytes 重试"
-                        ));
-                    }
-                    body.extend_from_slice(&chunk);
-                }
-                Ok(None) => break,
-                Err(e) => return tool_err(&format!("读取响应失败: {e}")),
-            }
-        }
-        let text = String::from_utf8_lossy(&body).to_string();
-        let result = if is_text && is_html {
-            strip_html(&text)
-        } else {
-            text
-        };
-        return tool_ok(truncate(&result, limit));
-    }
+    };
 
-    tool_err(&format!("重定向次数超过上限 ({MAX_REDIRECTS})"))
+    // Only handle text-like bodies; the helper is content-type agnostic.
+    let ct = _content_type;
+    let is_text = ct.starts_with("text/")
+        || ct.contains("json")
+        || ct.contains("xml")
+        || ct.contains("javascript");
+    let is_html = ct.contains("html");
+    let text = String::from_utf8_lossy(&body).to_string();
+    let result = if is_text && is_html {
+        strip_html(&text)
+    } else {
+        text
+    };
+    tool_ok(truncate(&result, limit))
 }
 
 /// Executes web_search.

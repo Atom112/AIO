@@ -2,15 +2,24 @@
  * /btw side-question overlay logic (extracted from ChatPage for the sub-900-line target).
  *
  * Owns the ephemeral overlay list + the streaming ask: a side question runs over
- * the existing conversation context (no tools, no history changes); chunks arrive
- * via the `btw-chunk` event and update the overlay in place. The unlisten fires on
- * the done/error event, avoiding a race between the invoke resolve and event delivery.
+ * the existing conversation context (no tool execution, no history changes); chunks
+ * arrive via the `btw-chunk` event and update the overlay in place. The unlisten
+ * fires on the done/error event, avoiding a race between the invoke resolve and
+ * event delivery.
+ *
+ * The outgoing message stack mirrors the main turn (assistant prompt, style, skills,
+ * agent-mode prompt, summary, history) so the answer uses the same context. A final
+ * side-channel reminder (oh-my-pi /btw parity) declares tools unavailable for this
+ * turn: the backend still attaches the main tool catalog so providers parse native
+ * tool-call tokens instead of leaking them as visible text, then discards them.
  */
 import { createSignal } from 'solid-js';
 import { listen } from '@tauri-apps/api/event';
 import { askBtwQuestion as askBtwQuestionCmd, llmCreds } from '../../../core/api/chat';
 import { EVENTS } from '../../../core/api/events';
-import { buildApiMessages } from '../utils/apiMessages';
+import { buildOutgoingMessages } from '../utils/sendMessagePrep';
+import { resolveAssistantSkills } from '../../../core/store/store';
+import { t } from '../../../core/i18n';
 import type { Assistant, Topic } from '../../../core/store/types';
 
 /** Deps the ChatPage component provides. */
@@ -18,6 +27,11 @@ export interface BtwQuestionDeps {
   selectedModel: () => any;
   currentAssistant: () => Assistant | undefined;
   activeTopic: () => Topic | null;
+  /** Active project (agent system prompt); null in global mode / chat mode. */
+  projectInfo: () => { path: string; name: string } | null;
+  projectId: () => string | null;
+  webSearchEnabled: () => boolean;
+  isChatMode: () => boolean;
 }
 
 export interface BtwOverlay {
@@ -63,7 +77,11 @@ export function useBtwQuestion(deps: BtwQuestionDeps) {
       if (done) {
         resolved = true;
         setBtwOverlays((prev) =>
-          prev.map((o) => (o.id === overlayId ? { ...o, loading: false } : o)),
+          prev.map((o) =>
+            o.id === overlayId
+              ? { ...o, loading: false, answer: o.answer || t('chat.btw.noAnswer') }
+              : o,
+          ),
         );
         unlisten();
         return;
@@ -74,24 +92,44 @@ export function useBtwQuestion(deps: BtwQuestionDeps) {
     });
 
     try {
-      // dedicated BTW system prompt: forbid continuing the main task, answer from context only
-      const btwSystemPrompt = `[SIDE QUESTION — DO NOT CONTINUE THE MAIN TASK]
-You are answering a brief side question about the conversation above.
-Do NOT continue, repeat, or redo any work from the conversation.
-Only answer the specific question asked. Be concise.
+      // Same system/history stack as the main turn (compaction boundary included),
+      // then a side-channel reminder immediately before the question. Mirrors
+      // oh-my-pi's /btw: answer from what the model has already seen, never tools.
+      const btwSystemPrompt = `[SIDE QUESTION — ephemeral side channel]
+Answer the question below briefly and directly using the conversation context already provided.
+This is a side question: do NOT continue, repeat, or redo any work from the conversation above.
+Tools are NOT available for this turn, even if a tool catalog is attached. Do NOT emit tool calls of any kind; reply in plain text only. Tool calls are discarded without execution.
+Do NOT ask follow-up questions.`;
 
-${asstObj.prompt}`;
+      const built = buildOutgoingMessages({
+        currentAsst: asstObj,
+        currentTopic: topicObj,
+        outgoingText: question,
+        outgoingFiles: [],
+        userInput: question,
+        // No reasoning nudge: /btw sends no reasoning effort and should answer directly.
+        reasoningLevel: 'off',
+        reasoningParamApplies: true,
+        webSearchEnabled: deps.webSearchEnabled(),
+        isChatMode: deps.isChatMode(),
+        projectInfo: deps.projectInfo(),
+      });
+      const messagesForAI = [...built.messagesForAI];
+      // The reminder is the last system message before the side question (the
+      // history stays byte-identical, keeping the provider prompt cache warm).
+      messagesForAI.splice(messagesForAI.length - 1, 0, {
+        role: 'system' as const,
+        content: btwSystemPrompt,
+      });
 
-      const messagesForAI: Record<string, unknown>[] = [
-        { role: 'system', content: btwSystemPrompt },
-        // Respect the compaction context boundary (same as the main request path)
-        ...topicObj.history
-          .slice(topicObj.contextTrimCount ?? 0)
-          .flatMap((m: any) => buildApiMessages(m)),
-        { role: 'user', content: question },
-      ];
-
-      await askBtwQuestionCmd(llmCreds(currentMdl), overlayId, JSON.stringify(messagesForAI));
+      await askBtwQuestionCmd(llmCreds(currentMdl), overlayId, JSON.stringify(messagesForAI), {
+        assistantId: asstObj.id,
+        topicId: topicObj.id,
+        question,
+        projectId: deps.projectId(),
+        webSearchEnabled: deps.webSearchEnabled(),
+        skills: deps.isChatMode() ? [] : resolveAssistantSkills(asstObj),
+      });
     } catch (err) {
       if (!resolved) {
         setBtwOverlays((prev) =>

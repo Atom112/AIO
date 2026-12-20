@@ -18,6 +18,45 @@ use std::path::{Path, PathBuf};
 const MAX_R: u64 = 1_000_000; // read size cap: 1MB
 const MAX_W: u64 = 5_000_000; // write size cap: 5MB
 const MAX_S: usize = 10_000; // list/search cap: 10K entries
+
+/// Directories that never contain first-party source in the supported project
+/// shapes. Skipping them before the per-file read keeps the 10k budget for
+/// source; this is a traversal filter, not a security boundary (a path that is
+/// explicitly named as `path` is still searched).
+const SEARCH_IGNORED_DIRS: &[&str] = &[
+    ".git",
+    ".hg",
+    ".svn",
+    "node_modules",
+    "target",
+    "dist",
+    "build",
+    "out",
+    ".aio",
+    ".next",
+    ".nuxt",
+    ".svelte-kit",
+    ".turbo",
+    ".cache",
+    "coverage",
+    "__pycache__",
+    ".venv",
+    "venv",
+];
+
+/// Whether any path component below the search root is an ignored directory.
+/// When the caller passes an explicit single file, `t == p` and the relative
+/// path is empty — the file is never skipped (explicit paths are a user choice,
+/// not a traversal hit).
+fn search_path_ignored(root: &std::path::Path, p: &std::path::Path) -> bool {
+    p.strip_prefix(root).ok().is_some_and(|rel| {
+        rel.components().any(|c| {
+            c.as_os_str()
+                .to_str()
+                .is_some_and(|s| SEARCH_IGNORED_DIRS.contains(&s))
+        })
+    })
+}
 /// Hard cap on any single file read into memory by the file tools (SEC-04): files
 /// beyond this size are refused outright instead of being slurped whole — the model
 /// is told to use command-line tools for them. Keeps a multi-GB file from OOM-ing
@@ -1013,9 +1052,17 @@ pub fn execute_file_tool(name: &str, arguments: &Value, project_root: &str) -> T
                 t.clone()
             };
             if let Ok(paths) = glob::glob(&g.to_string_lossy()) {
+                let root = if t.is_dir() {
+                    t.as_path()
+                } else {
+                    t.parent().unwrap_or(&t)
+                };
                 for p in paths.flatten() {
                     if scanned >= MAX_S {
                         break;
+                    }
+                    if search_path_ignored(root, &p) {
+                        continue;
                     }
                     if !p.is_file() || is_binary(&p) {
                         continue;
@@ -1335,7 +1382,7 @@ pub fn strip_windows_extended_prefix(path: &str) -> String {
 
 #[cfg(test)]
 mod safe_path_tests {
-    use super::{execute_file_tool, safe_path};
+    use super::{execute_file_tool, safe_path, search_path_ignored};
     use crate::core::tool_names;
     use std::fs;
     use std::path::PathBuf;
@@ -1556,6 +1603,66 @@ mod safe_path_tests {
         let text = text_of(&r);
         assert!(text.contains("notes.md"), "目录扫描应列出文件: {text}");
         let _ = fs::remove_dir_all(&base);
+    }
+
+    /// Plan 021: VCS/dependency trees never hold first-party source — the
+    /// traversal skips them so the 10k-file budget goes to `src/`. An explicit
+    /// single-file path is still searched (a user choice, not a traversal hit).
+    #[test]
+    fn search_content_skips_vcs_and_dependency_trees() {
+        let base = fresh_base("scignore");
+        let base_s = base.to_string_lossy().to_string();
+        fs::create_dir_all(base.join("src")).unwrap();
+        fs::create_dir_all(base.join("node_modules")).unwrap();
+        fs::create_dir_all(base.join(".git").join("objects")).unwrap();
+        fs::create_dir_all(base.join("target")).unwrap();
+        fs::write(base.join("src").join("a.rs"), "needle\n").unwrap();
+        fs::write(base.join("node_modules").join("x.js"), "needle\n").unwrap();
+        fs::write(base.join(".git").join("objects").join("abcdef"), "needle\n").unwrap();
+        fs::write(base.join("target").join("t.txt"), "needle\n").unwrap();
+
+        let args = serde_json::json!({"pattern": "needle", "path": "."});
+        let r = execute_file_tool(tool_names::SEARCH_CONTENT, &args, &base_s);
+        let text = text_of(&r);
+        assert!(text.contains("a.rs"), "src 命中应在: {text}");
+        assert!(!text.contains("node_modules"), "依赖树不应被搜索: {text}");
+        assert!(!text.contains(".git"), "VCS 元数据不应被搜索: {text}");
+        assert!(!text.contains("target"), "构建产物不应被搜索: {text}");
+
+        // Explicit single-file path is a user choice: still searched even inside
+        // an ignored tree.
+        let args = serde_json::json!({"pattern": "needle", "path": "target/t.txt"});
+        let r = execute_file_tool(tool_names::SEARCH_CONTENT, &args, &base_s);
+        let text = text_of(&r);
+        assert!(text.contains("t.txt"), "显式路径必须仍然可搜索: {text}");
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    /// Plan 021: a `.git` FILE (worktree gitfile) is not a directory component
+    /// case that can appear below an ignored dir — but a path whose component
+    /// matches an ignored name as a FILE still gets skipped in traversal.
+    /// The component filter is name-based, so this documents the behavior.
+    #[test]
+    fn search_path_ignored_matches_any_component_depth() {
+        let root = std::path::Path::new("/proj");
+        assert!(search_path_ignored(
+            root,
+            std::path::Path::new("/proj/src/.git/config")
+        ));
+        assert!(search_path_ignored(
+            root,
+            std::path::Path::new("/proj/node_modules/pkg/x.js")
+        ));
+        assert!(!search_path_ignored(
+            root,
+            std::path::Path::new("/proj/src/main.rs")
+        ));
+        // Explicit single file: strip_prefix yields an EMPTY relative path,
+        // so the file is never skipped regardless of the component names.
+        assert!(!search_path_ignored(
+            std::path::Path::new("/proj/src/main.rs"),
+            std::path::Path::new("/proj/src/main.rs")
+        ));
     }
 
     /// P1-3 (harness feedback round 1): an explicit start_line returns

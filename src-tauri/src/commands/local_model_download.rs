@@ -101,7 +101,7 @@ pub fn default_local_models_dir(app: &AppHandle) -> PathBuf {
 
 /// Actual install directory (customizable in settings; empty config falls back to default).
 pub fn local_models_dir(app: &AppHandle) -> PathBuf {
-    let cfg = crate::core::config::load_app_config(app).unwrap_or_default();
+    let cfg = crate::core::config::load_app_config_or_default(app);
     let dir = cfg.local_models_dir.trim();
     if dir.is_empty() {
         default_local_models_dir(app)

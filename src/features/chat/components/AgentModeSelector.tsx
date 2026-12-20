@@ -101,7 +101,7 @@ const AgentModeSelector: Component = () => {
   let dangerModeConfirmed = false; // separate session-once confirmation for the host-unrestricted mode (stronger warning)
   const [pendingMode, setPendingMode] = createSignal<AgentMode>('auto'); // mode currently awaiting confirmation
 
-  const asst = () => datas.assistants.find((a) => a.id === currentAssistantId()) as any;
+  const asst = () => datas.assistants.find((a) => a.id === currentAssistantId());
   const currentMode = (): AgentMode => asst()?.agentMode || 'off';
 
   const activeOption = () => MODES.find((m) => m.value === currentMode()) || MODES[0];

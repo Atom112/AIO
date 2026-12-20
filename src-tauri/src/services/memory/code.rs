@@ -88,11 +88,7 @@ fn project_embedding_cfg(app: &AppHandle, project_root: &str) -> MemoryEmbedding
         .open(project_root)
     {
         Ok(store) => crate::services::memory::resolve_project_embedding(app, &store),
-        Err(_) => {
-            crate::core::config::load_app_config(app)
-                .unwrap_or_default()
-                .memory_embedding
-        }
+        Err(_) => crate::core::config::load_app_config_or_default(app).memory_embedding,
     }
 }
 

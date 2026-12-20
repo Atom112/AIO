@@ -6,6 +6,7 @@
 // The Rust side owns SQLite writes; this module only orchestrates and mirrors the DTOs
 // needed for rendering.
 import { createSignal } from 'solid-js';
+import { safeGet, safeSet, safeRemove } from '../utils/localStorage';
 import { listen } from '@tauri-apps/api/event';
 import {
   cloudAttachmentDownload,
@@ -49,7 +50,14 @@ import { datas, setDatas } from './chat';
 import { dismissedAnnouncementIds, dismissAnnouncement } from './cloudAnnouncements';
 import { invitationExpiryTime } from './cloudInvitations';
 import { mergeRemoteChanges } from './cloudMerge';
-import { asRecord, asString, attachmentRefs, patchMessage } from './cloudMergeHelpers';
+import {
+  asRecord,
+  asString,
+  attachmentRefs,
+  matchesAttachment,
+  patchDisplayFile,
+  patchMessage,
+} from './cloudMergeHelpers';
 import { isThinking } from './stream';
 import { installCollabListeners, refreshCollabActive, resetCollabState } from './collab';
 import type { Message } from './types';
@@ -96,28 +104,16 @@ export const [cloudInvitations, setCloudInvitations] = createSignal<CloudInvitat
 const SERVER_URL_KEY = 'cloud-server-url';
 
 function rememberedServerUrl(): string | null {
-  try {
-    const value = localStorage.getItem(SERVER_URL_KEY)?.trim();
-    return value ? value : null;
-  } catch {
-    return null;
-  }
+  const value = safeGet(SERVER_URL_KEY)?.trim();
+  return value ? value : null;
 }
 
 function rememberServerUrl(url: string): void {
-  try {
-    localStorage.setItem(SERVER_URL_KEY, url);
-  } catch {
-    // A blocked storage backend only costs the reload fallback.
-  }
+  safeSet(SERVER_URL_KEY, url);
 }
 
 function forgetServerUrl(): void {
-  try {
-    localStorage.removeItem(SERVER_URL_KEY);
-  } catch {
-    // Ignore: signing out must never fail because of storage.
-  }
+  safeRemove(SERVER_URL_KEY);
 }
 
 /** Server this installation talks to: the bound account's, else the sign-in URL. */
@@ -144,6 +140,8 @@ let devicePollGeneration = 0;
 /** Mirror of `cloudDevicePrompt` read by the poll timer (which runs outside reactivity). */
 let activeDevicePrompt: CloudDevicePrompt | null = null;
 const downloadedAttachments = new Set<string>();
+/** Refs that already logged a download failure (log-spam guard). */
+const warnedDownloadRefs = new Set<string>();
 
 async function installListeners(): Promise<void> {
   if (listenersInstalled) return;
@@ -168,11 +166,16 @@ export async function initCloud(): Promise<void> {
   void refreshCloudInvitations();
   startAnnouncementRefresh();
   if (session.workspaceId) {
-    await cloudStartEvents().catch(() => undefined);
+    // Sign-in succeeded; the poll loop retries the stream, so log-only (a
+    // banner here would toast-spam).
+    await cloudStartEvents().catch((e) => {
+      console.error('[cloud] event stream start failed:', e);
+    });
     startLoop();
   }
   // Collaboration frames arrive on their own event; the listener is process-wide and only
   // meaningful once signed in, so it is installed after the session is known good.
+  // Install failure falls back to on-demand: the next collab room refresh reinstalls.
   await installCollabListeners().catch(() => undefined);
   void refreshCollabActive();
 }
@@ -287,7 +290,10 @@ export async function bindCloudWorkspace(serverUrl: string, workspaceId: string)
   setCloudStatus('idle');
   void refreshCloudAnnouncements();
   void refreshCloudInvitations();
-  await cloudStartEvents().catch(() => undefined);
+  // Sign-in succeeded; the poll loop retries the stream, so log-only.
+  await cloudStartEvents().catch((e) => {
+    console.error('[cloud] event stream start failed:', e);
+  });
   startLoop();
   void tick();
 }
@@ -536,7 +542,9 @@ async function resyncSnapshot(): Promise<void> {
 
 async function handleSignedOut(): Promise<void> {
   stopLoop();
-  await cloudStopEvents().catch(() => undefined);
+  await cloudStopEvents().catch(
+    () => undefined,
+  ); /* teardown is idempotent best-effort; failures here have no user surface */
   // No token, no room: stop the collab stream/heartbeat and drop room state.
   resetCollabState();
   setCloudStatus('signed_out');
@@ -554,10 +562,9 @@ async function handleSignedOut(): Promise<void> {
 }
 
 /**
- * Downloads attachments referenced by pulled messages that are not on this device yet.
- *
- * Runs after the store merge and patches `displayFiles` with the local path so images
- * render. A failure keeps the server reference; the next sync retries it.
+ * Downloads attachments referenced by pulled messages that are not on this device yet;
+ * patches `displayFiles` with the local path so images render. A failure keeps the
+ * server reference; the next sync retries it.
  */
 async function hydrateAttachments(changes: CloudRemoteChange[]): Promise<void> {
   let downloads = 0;
@@ -575,17 +582,24 @@ async function hydrateAttachments(changes: CloudRemoteChange[]): Promise<void> {
         const stored = await cloudAttachmentDownload(ref);
         downloadedAttachments.add(ref.id);
         downloads += 1;
-        patchDisplayFile(threadId, messageId, stored.id, stored.storagePath);
-      } catch {
-        return;
+        patchDisplayFile(threadId, messageId, stored, stored.storagePath);
+      } catch (error) {
+        warnOnceDownloadFailure(ref, error);
       }
     }
   }
 }
 
+/** One dead ref must not block the batch; log it once and let the next sync retry. */
+function warnOnceDownloadFailure(ref: CloudAttachmentRef, error: unknown): void {
+  if (warnedDownloadRefs.has(ref.id)) return;
+  warnedDownloadRefs.add(ref.id);
+  console.warn('[cloud] 附件下载失败，跳过:', ref.fileName, error);
+}
+
 function hasLocalCopy(threadId: string, messageId: string, ref: CloudAttachmentRef): boolean {
   const message = findMessage(threadId, messageId);
-  const file = message?.displayFiles?.find((candidate) => candidate.id === ref.id);
+  const file = message?.displayFiles?.find((f) => matchesAttachment(f, ref));
   return Boolean(file?.storagePath);
 }
 
@@ -598,36 +612,12 @@ function findMessage(threadId: string, messageId: string): Message | undefined {
   return undefined;
 }
 
-function patchDisplayFile(
-  threadId: string,
-  messageId: string,
-  attachmentId: string,
-  storagePath: string,
-): void {
-  setDatas('assistants', (list) =>
-    list.map((assistant) => {
-      const topic = assistant.topics.find((candidate) => candidate.id === threadId);
-      if (!topic) return assistant;
-      const history = topic.history.map((message) => {
-        if (message.id !== messageId) return message;
-        const files = (message.displayFiles ?? []).map((file) =>
-          file.id === attachmentId ? { ...file, storagePath } : file,
-        );
-        return files.length > 0 ? { ...message, displayFiles: files } : message;
-      });
-      const topics = assistant.topics.map((candidate) =>
-        candidate.id === threadId ? { ...candidate, history } : candidate,
-      );
-      return { ...assistant, topics };
-    }),
-  );
-}
-
 /** Test helper: drop every cloud signal back to the signed-out state. */
 export function resetCloudState(): void {
   stopLoop();
   stopDevicePoll();
   downloadedAttachments.clear();
+  warnedDownloadRefs.clear();
   resetCollabState();
   setCloudSession({
     signedIn: false,
@@ -774,14 +764,18 @@ function applyRunEvent(event: CloudRunEvent): void {
     case 'run.failed': {
       const message = typeof payload.error === 'string' ? payload.error : null;
       setCloudRun({ ...current, status: 'failed', error: message });
-      void cloudStopRunEvents().catch(() => undefined);
+      void cloudStopRunEvents().catch(
+        () => undefined,
+      ); /* teardown is idempotent best-effort; failures here have no user surface */
       return;
     }
     case 'run.canceled':
     case 'run.completed': {
       const status = event.type === 'run.canceled' ? 'canceled' : 'succeeded';
       setCloudRun({ ...current, status });
-      void cloudStopRunEvents().catch(() => undefined);
+      void cloudStopRunEvents().catch(
+        () => undefined,
+      ); /* teardown is idempotent best-effort; failures here have no user surface */
       if (status === 'succeeded' && current.text.trim().length > 0) {
         // The desktop stays the writer of its own conversation: the server streams text,
         // and the finished reply is appended locally so it also syncs to other devices.
@@ -826,8 +820,12 @@ export async function startCloudRun(input: {
 export async function cancelCloudRun(): Promise<void> {
   const current = cloudRun();
   if (!current) return;
-  await cloudCancelRun(current.runId).catch(() => undefined);
-  await cloudStopRunEvents().catch(() => undefined);
+  await cloudCancelRun(current.runId).catch(
+    () => undefined,
+  ); /* teardown is idempotent best-effort; failures here have no user surface */
+  await cloudStopRunEvents().catch(
+    () => undefined,
+  ); /* teardown is idempotent best-effort; failures here have no user surface */
   setCloudRun({ ...current, status: 'canceled' });
 }
 

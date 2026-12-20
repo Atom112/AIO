@@ -65,18 +65,28 @@ pub async fn execute(ctx: &mut ActionCtx<'_>, args: &Value) -> Result<String, St
     let action = str_arg(args, "action")
         .ok_or_else(|| ierr!("缺少 action 参数", "Missing the action argument"))?
         .to_string();
+    // Post-dispatch policy check (plan 018): these actions can trigger link
+    // navigation / form submission without going through `navigate`, so the
+    // URL policy is re-enforced on the result below.
+    let may_navigate = matches!(
+        action.as_str(),
+        "click" | "double_click" | "right_click" | "type" | "select" | "key"
+    );
     let wait_ms = args
         .get("wait_ms")
         .and_then(|v| v.as_i64())
         .unwrap_or(0)
         .clamp(0, 5_000) as u64;
 
-    // `tab_id` selects the tab for tab-management and navigation actions; the
-    // read-only tools (screenshot/script/read) never switch the active tab.
-    if let Some(tab_id) = str_arg(args, "tab_id") {
-        if !tab_id.is_empty() {
-            let index = ctx.session.tab_by_id(tab_id)?;
-            if matches!(action.as_str(), "switch_tab" | "close_tab") {
+    // `tab_id` selects the operating tab for EVERY action (navigate/click/
+    // type/read all act on the active tab; a model passing t2 must not have its
+    // action land on t1). `new_tab` ignores it — the tab it creates becomes
+    // the active one. Read tools snapshot their requested tab too: the cached
+    // view must follow the session's active tab or approvals go stale.
+    if action != "new_tab" {
+        if let Some(tab_id) = str_arg(args, "tab_id") {
+            if !tab_id.is_empty() {
+                let index = ctx.session.tab_by_id(tab_id)?;
                 ctx.session.active = index;
             }
         }
@@ -104,6 +114,24 @@ pub async fn execute(ctx: &mut ActionCtx<'_>, args: &Value) -> Result<String, St
             ))
         }
     };
+
+    // Plan 018: a click/type/select/key can navigate (link, form submit,
+    // window.location in a handler) without `navigate`'s policy check. The
+    // handler already refreshed the view; re-check the CURRENT url — a
+    // disallowed destination blanks the page and surfaces the policy error,
+    // instead of leaving the agent on a blocked origin it can then snapshot.
+    // navigate/back/forward/reload enforce inside their own handlers.
+    if may_navigate {
+        let page = ctx.page()?;
+        let url = page.url().await.ok().flatten().unwrap_or_default();
+        if !url.is_empty() && !url.starts_with("about:blank") {
+            if let Err(e) = enforce_final_url(ctx, &page).await {
+                *ctx.handle.snapshot.write() = None;
+                ctx.refresh_view().await;
+                return Err(e);
+            }
+        }
+    }
 
     if args
         .get("include_snapshot")

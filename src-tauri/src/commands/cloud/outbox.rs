@@ -225,14 +225,20 @@ fn strip_tool_calls(raw: Option<String>) -> Option<Value> {
 
 /// Attachment references for one message, in display order, already uploaded.
 ///
-/// `None` means at least one attachment has no server id yet: the message must wait
-/// so it never references a file other devices cannot fetch.
+/// `None` means at least one attachment has no server id yet AND is still under
+/// its upload retry budget: the message must wait so it never references a file
+/// other devices cannot fetch. An attachment that exhausted
+/// [`MAX_UPLOAD_ATTEMPTS`] is skipped instead (the message syncs without that
+/// file; the local row is untouched) — plan 015: one dead file must not pin a
+/// message forever.
 fn message_attachment_refs(conn: &Connection, message_id: &str) -> Result<Option<Value>, String> {
     let mut stmt = conn
         .prepare(
-            "SELECT a.id, a.cloud_id, a.file_name, a.mime_type, a.sha256, a.size
+            "SELECT a.id, a.cloud_id, a.file_name, a.mime_type, a.sha256, a.size, o.attempts
              FROM message_attachments ma
              JOIN attachments a ON a.id = ma.attachment_id
+             LEFT JOIN cloud_outbox o
+               ON o.entity_type = 'attachment' AND o.entity_id = a.id
              WHERE ma.message_id = ?1
              ORDER BY ma.sort_order ASC",
         )
@@ -246,6 +252,7 @@ fn message_attachment_refs(conn: &Connection, message_id: &str) -> Result<Option
                 row.get::<_, String>(3)?,
                 row.get::<_, String>(4)?,
                 row.get::<_, i64>(5)?,
+                row.get::<_, Option<i64>>(6)?.unwrap_or(0),
             ))
         })
         .map_err(|e| e.to_string())?
@@ -253,9 +260,13 @@ fn message_attachment_refs(conn: &Connection, message_id: &str) -> Result<Option
         .map_err(|e| e.to_string())?;
 
     let mut refs = Vec::with_capacity(rows.len());
-    for (_local_id, cloud_id, file_name, mime_type, sha256, size_bytes) in rows {
+    for (_local_id, cloud_id, file_name, mime_type, sha256, size_bytes, attempts) in rows {
         let Some(cloud_id) = cloud_id else {
-            return Ok(None);
+            if attempts < super::attachments::MAX_UPLOAD_ATTEMPTS {
+                return Ok(None);
+            }
+            // Exhausted: sync the message without this file.
+            continue;
         };
         refs.push(json!({
             "id": cloud_id,
@@ -1004,5 +1015,40 @@ mod privacy_tests {
         enqueue_message(&conn, "shared-message");
         enqueue_attachment(&conn, "att-shared");
         assert_eq!(queued(&conn), 1);
+    }
+
+    /// Plan 015: an attachment that exhausted its upload retry budget stops
+    /// pinning its message — the payload syncs without the dead ref.
+    #[test]
+    fn exhausted_attachment_is_skipped_and_message_becomes_ready() {
+        let conn = connection();
+        // queue the attachment (a fresh row has attempts = 0)
+        enqueue_attachment(&conn, "att-shared");
+        enqueue_message(&conn, "shared-att-message");
+
+        // Under the cap: not ready (cloud_id missing).
+        assert!(
+            message_payload(&conn, "shared-att-message")
+                .unwrap()
+                .is_none(),
+            "message must wait while the attachment can still retry"
+        );
+
+        // Exhaust the budget on the attachment's outbox row.
+        conn.execute(
+            "UPDATE cloud_outbox SET attempts = ?1 WHERE entity_type = 'attachment' AND entity_id = 'att-shared'",
+            rusqlite::params![super::super::attachments::MAX_UPLOAD_ATTEMPTS],
+        )
+        .expect("bump attempts");
+
+        // At the cap: the message payload is ready, without the attachment ref.
+        let payload = message_payload(&conn, "shared-att-message")
+            .expect("payload build")
+            .expect("message must become ready once the attachment is exhausted");
+        let refs = payload.get("attachments").and_then(|v| v.as_array());
+        assert!(
+            refs.is_none_or(|list| list.is_empty()),
+            "exhausted attachment must not appear in the payload"
+        );
     }
 }

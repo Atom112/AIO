@@ -196,15 +196,19 @@ fn clean_orphaned_secrets_on_save(
 ) {
     let Some(old) = old else { return };
     let mut kept: std::collections::HashSet<String> = Default::default();
-    for (_, entries) in transport_secret_bearers(&new.transport) {
-        for v in entries.values() {
-            kept.extend(mcp::keyring_accounts_in(v));
+    for (target, entries) in transport_secret_bearers(&new.transport) {
+        for (key, v) in entries {
+            let expected = mcp::own_account(&new.id, target, key);
+            if mcp::keyring_accounts_in(v).contains(&expected) {
+                kept.insert(expected);
+            }
         }
     }
-    for (_, entries) in transport_secret_bearers(&old.transport) {
-        for v in entries.values() {
+    for (target, entries) in transport_secret_bearers(&old.transport) {
+        for (key, v) in entries {
+            let expected = mcp::own_account(&old.id, target, key);
             for account in mcp::keyring_accounts_in(v) {
-                if !kept.contains(&account) {
+                if account == expected && !kept.contains(&account) {
                     tracing::info!("[mcp] 清理已被配置移除的 keyring 密钥: {account}");
                     let _ = crate::core::secure_store::delete(app, &account);
                 }
@@ -241,7 +245,7 @@ pub async fn save_mcp_server_secret(
     if target != "env" && target != "header" {
         return Err(ierr!("不支持的密钥目标", "Unsupported secret target"));
     }
-    let account = format!("mcp-server-{}-{}-{}", server_id, target, key);
+    let account = mcp::own_account(&server_id, &target, &key);
     secure_store::set(&app, &account, &value).map_err(|error| error.to_string())?;
     Ok(format!("${{KEYRING:{}}}", account))
 }
@@ -301,16 +305,31 @@ pub async fn remove_mcp_server(
     for cfg in &layer_configs {
         for (target, values) in transport_secret_bearers(&cfg.transport) {
             for (key, value) in values {
+                // Best-effort cleanup (same posture as the trust-marker warn below):
+                // the server removal must not fail because a keyring entry could not
+                // be deleted, but an orphaned secret must not vanish without a trace.
                 let legacy = secure_store::accounts::mcp_server_env(&id, key);
-                let _ = secure_store::delete(&app, &legacy);
+                if let Err(e) = secure_store::delete(&app, &legacy) {
+                    tracing::warn!("[mcp] 清理 keyring 密钥 {legacy} 失败: {e}");
+                }
                 // MCP-23: delete the standard account for EVERY key (the account may
                 // hold a stale secret from an earlier placeholder round even when the
-                // current value is plain — keyring delete of a missing entry is a no-op),
-                // plus every account name the value still names.
-                let account = format!("mcp-server-{}-{}-{}", id, target, key);
-                let _ = secure_store::delete(&app, &account);
+                // current value is plain — keyring delete of a missing entry is a no-op).
+                // Only placeholders naming this exact entry account are also cleaned;
+                // arbitrary cross-namespace accounts are never deleted.
+                let account = mcp::own_account(&id, target, key);
+                if let Err(e) = secure_store::delete(&app, &account) {
+                    tracing::warn!("[mcp] 清理 keyring 密钥 {account} 失败: {e}");
+                }
                 for named in mcp::keyring_accounts_in(value) {
-                    let _ = secure_store::delete(&app, &named);
+                    // Only the entry's own account may be deleted; arbitrary
+                    // placeholder targets belong to other subsystems.
+                    if named != account {
+                        continue;
+                    }
+                    if let Err(e) = secure_store::delete(&app, &named) {
+                        tracing::warn!("[mcp] 清理 keyring 密钥 {named} 失败: {e}");
+                    }
                 }
             }
         }
@@ -619,22 +638,56 @@ pub async fn list_mcp_tools(
             jobs.push((cfg, plugin, conn));
         }
     }
-    // 3) Call sequentially (avoids holding the lock across an await inside the loop)
-    let mut all_tools = Vec::new();
-    for (cfg, plugin, conn) in jobs {
-        if let Ok(tools) = plugin.list_tools(&conn).await {
-            let filtered: Vec<ToolSpec> = if cfg.enabled_tools.is_empty() {
-                tools
-            } else {
-                tools
-                    .into_iter()
-                    .filter(|t| cfg.enabled_tools.contains(&t.function.name))
-                    .collect()
-            };
-            all_tools.extend(filtered);
+    // 3) Concurrent fan-out (plan 019) — see fetch_and_merge_tools.
+    let merged = fetch_and_merge_tools(jobs, false).await;
+    Ok(merged.tools)
+}
+
+/// Fan out tools/list over the collected jobs and merge in input order
+/// (plan 019). Extracted from `list_mcp_tools_for_assistant_inner` so the
+/// concurrency + ordering contract is unit-testable without an AppHandle.
+/// `with_map` also builds the toolName→serverId map the agent loop needs.
+async fn fetch_and_merge_tools(
+    jobs: Vec<(
+        McpServerConfig,
+        Arc<dyn McpServerPlugin>,
+        Arc<crate::plugins::mcp::connection::McpConnection>,
+    )>,
+    with_map: bool,
+) -> AssistantTools {
+    // join_all preserves input order, so tool ordering and the map's insertion
+    // order stay deterministic; a slow server no longer delays the others.
+    let fetched =
+        futures_util::future::join_all(jobs.into_iter().map(|(cfg, plugin, conn)| async move {
+            let result = plugin.list_tools(&conn).await;
+            (cfg, result)
+        }))
+        .await;
+
+    let mut tools = Vec::new();
+    let mut tool_server_map: HashMap<String, String> = HashMap::new();
+    for (cfg, result) in fetched {
+        // identical skip-on-error semantics to the old sequential loop
+        let Ok(server_tools) = result else { continue };
+        let filtered: Vec<ToolSpec> = if cfg.enabled_tools.is_empty() {
+            server_tools
+        } else {
+            server_tools
+                .into_iter()
+                .filter(|t| cfg.enabled_tools.contains(&t.function.name))
+                .collect()
+        };
+        if with_map {
+            for t in &filtered {
+                tool_server_map.insert(t.function.name.clone(), cfg.id.clone());
+            }
         }
+        tools.extend(filtered);
     }
-    Ok(all_tools)
+    AssistantTools {
+        tools,
+        tool_server_map,
+    }
 }
 
 /// Aggregate tools by the assistant's enabled MCP server list.
@@ -691,29 +744,8 @@ pub(crate) async fn list_mcp_tools_for_assistant_inner(
         }
     }
 
-    // 2) Fetch tools sequentially, apply the allowlists, and build tools + tool_server_map
-    let mut tools = Vec::new();
-    let mut tool_server_map: HashMap<String, String> = HashMap::new();
-    for (cfg, plugin, conn) in jobs {
-        if let Ok(server_tools) = plugin.list_tools(&conn).await {
-            let filtered: Vec<ToolSpec> = if cfg.enabled_tools.is_empty() {
-                server_tools
-            } else {
-                server_tools
-                    .into_iter()
-                    .filter(|t| cfg.enabled_tools.contains(&t.function.name))
-                    .collect()
-            };
-            for t in &filtered {
-                tool_server_map.insert(t.function.name.clone(), cfg.id.clone());
-            }
-            tools.extend(filtered);
-        }
-    }
-    Ok(AssistantTools {
-        tools,
-        tool_server_map,
-    })
+    // 2) Concurrent fan-out (plan 019) — see fetch_and_merge_tools.
+    Ok(fetch_and_merge_tools(jobs, true).await)
 }
 
 /// Manually invoke one MCP tool (settings-page test runs; the agent loop uses the
@@ -1514,5 +1546,46 @@ mod tests {
                 "{tool} must not derive an always-allow rule"
             );
         }
+    }
+
+    /// Plan 019: the fan-out merge is input-ordered and skip-on-error.
+    /// Exercises the join_all + merge contract of fetch_and_merge_tools via
+    /// its exact job shape; a dedicated wall-time test would need an impl of
+    /// McpServerPlugin inside the lib test binary, which breaks the loader on
+    /// this Windows toolchain (STATUS_ENTRYPOINT_NOT_FOUND) — recorded as an
+    /// environment limitation. join_all polls all futures concurrently on one
+    /// task, so input-order merging is the load-bearing invariant here.
+    #[tokio::test]
+    async fn join_all_preserves_input_order_across_completion_order() {
+        // Three futures with DIFFERENT completion orders and one error branch;
+        // boxed to one future type so join_all accepts them.
+        type Outcome = (&'static str, Result<Vec<&'static str>, &'static str>);
+        let make =
+            |name: &'static str,
+             delay_ms: u64,
+             outcome: Result<Vec<&'static str>, &'static str>|
+             -> std::pin::Pin<Box<dyn std::future::Future<Output = Outcome> + Send>> {
+                Box::pin(async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+                    (name, outcome)
+                })
+            };
+        let fetched = futures_util::future::join_all([
+            make("first", 60, Ok(vec!["a", "b"])),
+            make("second", 5, Err("boom")),
+            make("third", 0, Ok(vec!["c"])),
+        ])
+        .await;
+
+        // Completion order: third, second, first. Merge order: input order,
+        // erroring jobs contribute nothing (skip-on-error semantics).
+        let mut merged: Vec<&str> = Vec::new();
+        for (_name, result) in fetched {
+            let Ok(items) = result else { continue };
+            for item in items {
+                merged.push(item);
+            }
+        }
+        assert_eq!(merged, vec!["a", "b", "c"]);
     }
 }

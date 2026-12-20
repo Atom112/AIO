@@ -6,7 +6,7 @@
   </p>
 
   <p>
-    <img src="https://img.shields.io/badge/Tauri-2.11-blue?logo=tauri" alt="Tauri 2.11">
+    <img src="https://img.shields.io/badge/Tauri-2.12-blue?logo=tauri" alt="Tauri 2.12">
     <img src="https://img.shields.io/badge/Rust-stable-orange?logo=rust" alt="Rust stable">
     <img src="https://img.shields.io/badge/SolidJS-1.9-446b9e?logo=solid" alt="SolidJS 1.9">
     <img src="https://img.shields.io/badge/Platform-Windows%20|%20macOS%20|%20Linux-brightgreen" alt="Windows, macOS and Linux">
@@ -38,7 +38,7 @@
 - **Unified experience**: Local and remote models share the same assistant, thread, and model selector.
 
 > [!NOTE]
-> The vLLM plugin is registered in the Rust backend, but the settings UI currently only exposes llama.cpp. Regular users should use GGUF models.
+> vLLM is registered and exposed in the settings UI alongside llama.cpp and Ollama; it requires a user-installed Python/vLLM environment (no bundled download).
 
 ### 3. Coding Agent
 
@@ -74,7 +74,7 @@
 | Layer        | Technology                                   |
 | ------------ | -------------------------------------------- |
 | Frontend     | SolidJS 1.9, TypeScript, Tailwind CSS, Vite  |
-| Desktop      | Tauri 2.11                                   |
+| Desktop      | Tauri 2.12                                   |
 | Backend      | Rust, Tokio, Reqwest                         |
 | Storage      | SQLite, JSON config, system credential store |
 | Local Engine | llama.cpp; vLLM backend plugin               |

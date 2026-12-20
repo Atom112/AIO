@@ -108,7 +108,7 @@ function extractText(msg: Message): string {
   if (typeof msg.content === 'string') return msg.content;
   if (Array.isArray(msg.content))
     return msg.content
-      .map((c: any) => c?.text ?? '')
+      .map((c) => c.text ?? '')
       .filter(Boolean)
       .join('\n');
   return '';

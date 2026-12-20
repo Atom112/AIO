@@ -4,7 +4,7 @@
 // the store and the merge code never guess at shapes.
 import { setDatas } from './chat';
 import type { CloudAttachmentRef } from '../api/cloud';
-import type { AttachmentMeta, Message } from './types';
+import type { AgentMode, AttachmentMeta, Message } from './types';
 
 export function asRecord(value: unknown): Record<string, unknown> | null {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -24,6 +24,25 @@ export function asStringList(value: unknown): string[] | undefined {
   return Array.isArray(value)
     ? value.filter((item): item is string => typeof item === 'string')
     : undefined;
+}
+
+const AGENT_MODES: readonly AgentMode[] = ['off', 'normal', 'auto', 'danger', 'plan'];
+const ROLES: readonly Message['role'][] = ['user', 'assistant', 'tool', 'system'];
+const ASSISTANT_TYPES: readonly ('chat' | 'project')[] = ['chat', 'project'];
+
+/** Server strings narrowed to the AgentMode union; anything else lands as undefined (UI default). */
+export function asAgentMode(value: unknown): AgentMode | undefined {
+  return AGENT_MODES.find((mode) => mode === value);
+}
+
+/** Server strings narrowed to the message role union; anything else falls back to 'assistant'. */
+export function asRole(value: unknown): Message['role'] {
+  return ROLES.find((role) => role === value) ?? 'assistant';
+}
+
+/** Server strings narrowed to the assistant type union; anything else lands as undefined. */
+export function asAssistantType(value: unknown): 'chat' | 'project' | undefined {
+  return ASSISTANT_TYPES.find((type) => type === value);
 }
 
 export function attachmentRefs(payload: Record<string, unknown>): CloudAttachmentRef[] {
@@ -57,6 +76,7 @@ export function messageFromPayload(payload: Record<string, unknown>): Message | 
           name: ref.fileName,
           mimeType: ref.mimeType,
           size: ref.sizeBytes,
+          sha256: ref.sha256 || undefined,
         }))
       : undefined;
   const rawContent = payload.content;
@@ -66,7 +86,7 @@ export function messageFromPayload(payload: Record<string, unknown>): Message | 
       : JSON.stringify(rawContent ?? '');
   return {
     id,
-    role: (asString(payload.role) as Message['role']) ?? 'assistant',
+    role: asRole(payload.role),
     content,
     modelId: asString(payload.modelId),
     displayFiles,
@@ -106,4 +126,28 @@ export function patchMessage(
       return { ...assistant, topics };
     }),
   );
+}
+
+/** Bridges the local/cloud attachment id spaces: an id match OR a content-digest match. */
+export function matchesAttachment(
+  file: { id?: string; sha256?: string },
+  attachment: { id: string; sha256?: string },
+): boolean {
+  const bySha = attachment.sha256 && attachment.sha256 !== '' && file.sha256 === attachment.sha256;
+  return file.id === attachment.id || Boolean(bySha);
+}
+
+/** Patches one downloaded attachment's local path into its message's displayFiles. */
+export function patchDisplayFile(
+  threadId: string,
+  messageId: string,
+  attachment: { id: string; sha256?: string },
+  storagePath: string,
+): void {
+  patchMessage(threadId, messageId, (message) => ({
+    ...message,
+    displayFiles: (message.displayFiles ?? []).map((file) =>
+      matchesAttachment(file, attachment) ? { ...file, storagePath } : file,
+    ),
+  }));
 }

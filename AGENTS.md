@@ -16,20 +16,20 @@ AIO is a lightweight, cross-platform AI assistant desktop client built with **Ta
 
 ## Tech Stack & Versions
 
-| Layer             | Technology                                                                                                                           | Version                   |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- |
-| Frontend          | SolidJS                                                                                                                              | ^1.9.13                   |
-| Routing           | @solidjs/router                                                                                                                      | ^0.16.1                   |
-| Styling           | Tailwind CSS (v4, via `@tailwindcss/vite`, no tailwind.config)                                                                       | ^4.0.0                    |
-| Build Tool        | Vite                                                                                                                                 | ^8.0.16                   |
-| Desktop Framework | Tauri                                                                                                                                | 2.11.x                    |
-| Tauri Plugins     | dialog, opener, updater (fs/shell removed — zero frontend usage; all file/command operations go through the app's own command layer) | 2.x                       |
-| Backend Language  | Rust (channel `stable` in `src-tauri/rust-toolchain.toml`; use `cargo +stable`)                                                      | stable                    |
-| Database          | SQLite (rusqlite)                                                                                                                    | bundled                   |
-| i18n              | @solid-primitives/i18n (locales: zh-CN, en-US)                                                                                       | ^2.2.1                    |
-| State Management  | SolidJS Store + Signals                                                                                                              | built-in                  |
-| Models Catalog    | @aio/models-data (sibling local package; JSON bundled as tauri resource)                                                             | `file:../aio-models-data` |
-| Provider Icons    | @lobehub/icons-static-svg                                                                                                            | ^1.91.0                   |
+| Layer             | Technology                                                                                                                           | Version                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| Frontend          | SolidJS                                                                                                                              | ^1.9.13                                                                        |
+| Routing           | @solidjs/router                                                                                                                      | ^0.16.1                                                                        |
+| Styling           | Tailwind CSS (v4, via `@tailwindcss/vite`, no tailwind.config)                                                                       | ^4.0.0                                                                         |
+| Build Tool        | Vite                                                                                                                                 | ^8.0.16                                                                        |
+| Desktop Framework | Tauri                                                                                                                                | 2.12.x (crate minor must match `@tauri-apps/api` — see the Cargo.toml comment) |
+| Tauri Plugins     | dialog, opener, updater (fs/shell removed — zero frontend usage; all file/command operations go through the app's own command layer) | 2.x                                                                            |
+| Backend Language  | Rust (channel `stable` in `src-tauri/rust-toolchain.toml`; use `cargo +stable`)                                                      | stable                                                                         |
+| Database          | SQLite (rusqlite)                                                                                                                    | bundled                                                                        |
+| i18n              | @solid-primitives/i18n (locales: zh-CN, en-US)                                                                                       | ^2.2.1                                                                         |
+| State Management  | SolidJS Store + Signals                                                                                                              | built-in                                                                       |
+| Models Catalog    | @aio/models-data (sibling local package; JSON bundled as tauri resource)                                                             | `file:../aio-models-data`                                                      |
+| Provider Icons    | @lobehub/icons-static-svg                                                                                                            | ^1.91.0                                                                        |
 
 ## Directory Structure
 

@@ -46,7 +46,15 @@ npm run verify
 
 Collaboration process (issue rules, branch naming, commit messages, PR checklist) lives in the [contributing guide](../../../CONTRIBUTING.md) at the repository root; coding standards (style, comments, interfaces, gates) live in [AGENTS.md](../../../AGENTS.md). Run `npm run verify` locally before committing — PR CI runs the same baseline.
 
-The repository's `.cargo/config.toml` replaces crates.io with the rsproxy sparse mirror to avoid TLS handshake failures caused by IPv6 + Schannel on some Windows networks. Dependency versions and checksums are still constrained by `Cargo.lock`; if your organization requires direct access to the official registry, delete the local source replacement before building.
+The default registry is crates.io. On some Windows networks IPv6 + Schannel TLS negotiation with crates.io fails; in that case add the rsproxy sparse mirror to your **user-level** `~/.cargo/config.toml` (not the repository) — dependency versions and checksums stay constrained by `Cargo.lock`:
+
+```toml
+[source.crates-io]
+replace-with = "rsproxy"
+
+[source.rsproxy]
+registry = "sparse+https://rsproxy.cn/index/"
+```
 
 ## Linux
 

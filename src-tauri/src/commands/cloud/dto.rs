@@ -181,8 +181,10 @@ pub struct RemoteAssistant {
     pub skill_ids: Vec<String>,
     #[serde(default)]
     pub project_id: Option<String>,
-    #[serde(default)]
-    pub agent_mode: Option<String>,
+    /// `agentMode` is deliberately NOT deserialized (plan 024): agent mode is a
+    /// security setting (danger = unsandboxed auto-execution) and stays
+    /// local-only; a synced assistant never raises or changes it. Serde ignores
+    /// the server field by default.
     #[serde(default)]
     pub assistant_type: Option<String>,
     #[serde(default)]

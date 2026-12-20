@@ -349,14 +349,55 @@ pub(crate) fn is_valid_app_id(id: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '-' | '_'))
 }
 
-/// `1.2.3`, optionally with a pre-release/build suffix (`1.2.3-beta.1`).
+/// `1.2.3`, optionally with `-pre` and/or `+build` semver suffixes.
+/// Only path-safe ASCII is accepted: ids/versions become directory names.
 pub(crate) fn is_valid_version(version: &str) -> bool {
-    let core = version.split(['-', '+']).next().unwrap_or("");
+    if version.is_empty() || version.len() > 64 {
+        return false;
+    }
+    if !version
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'))
+    {
+        return false;
+    }
+    // Reject `..` outright; path separators are already excluded above.
+    if version.contains("..") {
+        return false;
+    }
+    let without_build = match version.split_once('+') {
+        Some((core, build)) => {
+            if build.contains('+') || !valid_semver_identifiers(build) {
+                return false;
+            }
+            core
+        }
+        None => version,
+    };
+    let core = match without_build.split_once('-') {
+        Some((core, pre)) => {
+            if !valid_semver_identifiers(pre) {
+                return false;
+            }
+            core
+        }
+        None => without_build,
+    };
     let parts: Vec<&str> = core.split('.').collect();
     parts.len() == 3
         && parts
             .iter()
             .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit()))
+}
+
+fn valid_semver_identifiers(value: &str) -> bool {
+    !value.is_empty()
+        && value.split('.').all(|identifier| {
+            !identifier.is_empty()
+                && identifier
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-')
+        })
 }
 
 /// Rejects absolute paths, `..`, NUL bytes and Windows separators in bundle-relative paths.
@@ -484,5 +525,32 @@ mod tests {
         assert!(is_allowed_bundle_extension("a.png"));
         assert!(!is_allowed_bundle_extension("run.exe"));
         assert!(!is_allowed_bundle_extension("lib.so"));
+    }
+
+    #[test]
+    fn version_validation_accepts_semver_and_rejects_path_segments() {
+        for version in [
+            "0.1.0",
+            "1.2.3-beta.1",
+            "2.0.0+build.5",
+            "1.0.0-rc.1+build.7",
+        ] {
+            assert!(is_valid_version(version), "expected valid: {version}");
+        }
+        for version in [
+            "",
+            "1.0",
+            "1.0.0.0",
+            "1.0.0-../../x",
+            "1.0.0/../x",
+            "1.0.0+build/../../x",
+            "1.0.0-",
+            "1.0.0+",
+            "1.0.0-a..b",
+            "1.0.0:evil",
+            "1.0.0-β",
+        ] {
+            assert!(!is_valid_version(version), "expected invalid: {version}");
+        }
     }
 }

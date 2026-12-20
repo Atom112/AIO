@@ -563,7 +563,21 @@ pub(crate) fn parse_registry(
         ));
     }
     for entry in &payload.apps {
-        manifest::AppManifest::parse(&serde_json::to_string(&entry.manifest).unwrap_or_default())?;
+        let manifest = manifest::AppManifest::parse(
+            &serde_json::to_string(&entry.manifest).unwrap_or_default(),
+        )?;
+        if !manifest::is_valid_app_id(&entry.id)
+            || !manifest::is_valid_version(&entry.version)
+            || entry.id != manifest.id
+            || entry.version != manifest.version
+        {
+            return Err(crate::ierr!(
+                "注册表条目与微应用清单不一致: {}@{}",
+                "Registry entry does not match its manifest: {}@{}",
+                entry.id,
+                entry.version
+            ));
+        }
         let sha256 = &entry.artifact.sha256;
         if sha256.len() != 64 || !sha256.bytes().all(|b| b.is_ascii_hexdigit()) {
             return Err(crate::ierr!(
@@ -813,6 +827,14 @@ async fn prepare_app(
             })?;
         (entry.clone(), guard.source.clone())
     };
+    if !manifest::is_valid_app_id(&entry.id) || !manifest::is_valid_version(&entry.version) {
+        return Err(crate::ierr!(
+            "注册表条目的应用 ID 或版本号非法: {}@{}",
+            "Registry entry has an illegal app id or version: {}@{}",
+            entry.id,
+            entry.version
+        ));
+    }
     let location = resolve_artifact(&entry.artifact.url, source.as_deref())?;
     let bytes = match &location {
         Location::Local(path) => std::fs::read(path)
@@ -849,19 +871,16 @@ async fn prepare_app(
     }
     // A fresh prepare supersedes anything staged earlier for this app: a declined version,
     // a half-finished download, or a sidecar from a previous attempt must not linger.
-    let app_staging = conn_paths.staging.join(&entry.id);
+    let app_staging = crate::core::path_safety::safe_join(&conn_paths.staging, &entry.id)?;
     if app_staging.exists() {
         std::fs::remove_dir_all(&app_staging).map_err(|e| e.to_string())?;
     }
     std::fs::create_dir_all(&app_staging).map_err(|e| e.to_string())?;
-    let staged = app_staging.join(&entry.version);
+    let staged = crate::core::path_safety::safe_join(&app_staging, &entry.version)?;
     extract_artifact(&bytes, &staged)?;
     // Sidecar next to the staged bundle: the artifact digest is what a revocation targets,
     // and recomputing it from extracted files would produce a different value.
-    let sidecar = conn_paths
-        .staging
-        .join(&entry.id)
-        .join(format!("{}.digest.json", entry.version));
+    let sidecar = app_staging.join(format!("{}.digest.json", entry.version));
     let _ = crate::core::fs_util::atomic_write(
         &sidecar,
         serde_json::to_string(&serde_json::json!({
@@ -945,7 +964,16 @@ pub(crate) fn commit_install(
     capabilities: &[String],
 ) -> Result<super::InstalledApp, String> {
     let staging_root = &state.registry.staging_root;
-    let staged = staging_root.join(app_id).join(version);
+    if !manifest::is_valid_app_id(app_id) || !manifest::is_valid_version(version) {
+        return Err(crate::ierr!(
+            "注册表条目的应用 ID 或版本号非法: {}@{}",
+            "Registry entry has an illegal app id or version: {}@{}",
+            app_id,
+            version
+        ));
+    }
+    let app_staging = crate::core::path_safety::safe_join(staging_root, app_id)?;
+    let staged = crate::core::path_safety::safe_join(&app_staging, version)?;
     if !staged.is_dir() {
         return Err(crate::ierr!(
             "没有已准备的安装（请重新下载）",
@@ -976,20 +1004,16 @@ pub(crate) fn commit_install(
         }
     }
 
-    let digest = std::fs::read_to_string(
-        staging_root
-            .join(app_id)
-            .join(format!("{version}.digest.json")),
-    )
-    .ok()
-    .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
-    .and_then(|value| {
-        value
-            .get("digest")
-            .and_then(Value::as_str)
-            .map(str::to_string)
-    })
-    .unwrap_or_default();
+    let digest = std::fs::read_to_string(app_staging.join(format!("{version}.digest.json")))
+        .ok()
+        .and_then(|raw| serde_json::from_str::<Value>(&raw).ok())
+        .and_then(|value| {
+            value
+                .get("digest")
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        })
+        .unwrap_or_default();
 
     let dest = state.bundle_dir(app_id, version)?;
     if dest.exists() {
@@ -1007,7 +1031,6 @@ pub(crate) fn commit_install(
             let _ = std::fs::remove_dir_all(&staged);
         }
     }
-    let app_staging = staging_root.join(app_id);
     let _ = std::fs::remove_file(app_staging.join(format!("{version}.digest.json")));
     // `rename` moved the version directory out; the app folder is empty now.
     let _ = std::fs::remove_dir(&app_staging);
@@ -1294,5 +1317,45 @@ mod tests {
         assert_eq!(entries[0].installed_version.as_deref(), Some("0.1.0"));
         assert!(entries[0].can_update);
         assert!(!entries[0].revoked);
+    }
+
+    /// Entry id/version become staging directory names; traversal shapes must be rejected
+    /// even when the embedded manifest is valid on its own.
+    #[test]
+    fn parse_registry_rejects_entry_path_segments() {
+        let payload =
+            |entry_id: &str, entry_version: &str, manifest_id: &str, manifest_version: &str| {
+                serde_json::json!({
+                    "updatedAt": "",
+                    "apps": [{
+                        "id": entry_id,
+                        "version": entry_version,
+                        "manifest": {
+                            "id": manifest_id,
+                            "name": { "en-US": "Bad" },
+                            "version": manifest_version,
+                            "entry": "index.html",
+                            "ui": { "mode": "canvas" },
+                            "capabilities": []
+                        },
+                        "artifact": { "url": "x.zip", "sha256": "a".repeat(64) }
+                    }],
+                    "revoked": []
+                })
+                .to_string()
+                .into_bytes()
+            };
+
+        // Case A: traversal id in the index entry while the manifest id is valid.
+        let bad_id = payload("../escape", "0.1.0", "io.a.bad", "0.1.0");
+        assert!(parse_registry(&envelope(&bad_id, None), None, false).is_err());
+
+        // Case B: traversal version in the index entry while the manifest version is valid.
+        let bad_version = payload("io.a.bad", "1.0.0-../../escape", "io.a.bad", "0.1.0");
+        assert!(parse_registry(&envelope(&bad_version, None), None, false).is_err());
+
+        // A consistent entry still parses.
+        let normal = payload("io.a.bad", "0.1.0", "io.a.bad", "0.1.0");
+        assert!(parse_registry(&envelope(&normal, None), None, false).is_ok());
     }
 }

@@ -47,6 +47,7 @@ const CollabRoomList: Component = () => {
           asst.id === room.assistantId && asst.topics.some((topic) => topic.id === room.threadId),
       );
     if (!present()) {
+      // Best-effort prefetch; the store's sync-pending state covers the failure.
       await syncNow().catch(() => undefined);
     }
     if (!present()) {

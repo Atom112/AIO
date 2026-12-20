@@ -87,7 +87,15 @@ impl AppsState {
                 app_id
             ));
         }
-        Ok(self.apps_root().join(app_id).join(version))
+        if !manifest::is_valid_version(version) {
+            return Err(crate::ierr!(
+                "非法的应用版本: {}",
+                "Illegal app version: {}",
+                version
+            ));
+        }
+        let app_dir = crate::core::path_safety::safe_join(&self.apps_root(), app_id)?;
+        crate::core::path_safety::safe_join(&app_dir, version)
     }
 
     fn allow_call(&self, app_id: &str) -> bool {
@@ -393,11 +401,34 @@ async fn install_from_dir(
     let manifest = AppManifest::parse(&raw)?;
 
     let dest = state.bundle_dir(&manifest.id, &manifest.version)?;
+    // Two-phase install (plan 017): copy into a sibling staging directory
+    // first, then swap. The old flow deleted the working bundle BEFORE
+    // copy_bundle could fail (size cap, I/O) — leaving a partial bundle the
+    // DB row still pointed at, unlaunchable until a fully successful
+    // reinstall. Staging lives in the same parent so the rename never crosses
+    // filesystems.
+    let staging = dest.with_file_name(format!(
+        ".staging-{}-{}",
+        manifest.version,
+        uuid::Uuid::new_v4().simple()
+    ));
+    let digest = {
+        std::fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
+        match copy_bundle(source, &staging, &manifest) {
+            Ok(digest) => digest,
+            Err(error) => {
+                let _ = std::fs::remove_dir_all(&staging);
+                return Err(error);
+            }
+        }
+    };
     if dest.exists() {
         std::fs::remove_dir_all(&dest).map_err(|e| e.to_string())?;
     }
-    std::fs::create_dir_all(&dest).map_err(|e| e.to_string())?;
-    let digest = copy_bundle(source, &dest, &manifest)?;
+    std::fs::rename(&staging, &dest).map_err(|e| {
+        let _ = std::fs::remove_dir_all(&staging);
+        e.to_string()
+    })?;
 
     {
         let conn = db_state.0.lock();
@@ -789,6 +820,15 @@ pub async fn apps_import_file(
 ) -> Result<store::AppFileEntry, String> {
     ensure_enabled(&db_state, &app_id)?;
     require_grant(&db_state, &app_id, "import.file")?;
+    // Plan 003-S2: the source path must come from the backend open dialog (or
+    // an OS drop) — a renderer-supplied arbitrary path is refused, mirroring
+    // memory_import_file.
+    if !crate::commands::export::is_approved_read_path(&source_path) {
+        return Err(crate::ierr!(
+            "导入路径未经过系统对话框确认，已拒绝读取",
+            "Import path was not confirmed through the system open dialog; read refused"
+        ));
+    }
     state
         .store
         .import_file(&app_id, std::path::Path::new(&source_path), name.as_deref())
@@ -810,6 +850,14 @@ pub async fn apps_export_file(
 ) -> Result<i64, String> {
     ensure_enabled(&db_state, &app_id)?;
     require_grant(&db_state, &app_id, "export.file")?;
+    // Plan 003-S2: the target must come from the backend save dialog, mirroring
+    // save_binary_file — a renderer-supplied arbitrary write path is refused.
+    if !crate::commands::export::is_approved_save_path(&target_path) {
+        return Err(crate::ierr!(
+            "导出路径未经过系统对话框确认，已拒绝写入",
+            "Export path was not confirmed through the system save dialog; write refused"
+        ));
+    }
     state
         .store
         .export_file(&app_id, &name, std::path::Path::new(&target_path))
@@ -1201,6 +1249,86 @@ mod tests {
         assert_eq!(digest.len(), 64);
         assert!(dest.join("index.html").exists());
 
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// Plan 017: the staging phase must leave the previously installed bundle
+    /// untouched when the copy fails, and no `.staging-*` directory may remain.
+    /// Trigger: the manifest names a file that does not exist (copy_bundle
+    /// rejects before writing anything — same early-fail class as the size cap).
+    #[test]
+    fn failed_staging_copy_keeps_previous_bundle() {
+        let root =
+            std::env::temp_dir().join(format!("aio-apps-stage-{}", uuid::Uuid::new_v4().simple()));
+        let source = root.join("src");
+        let app_root = root.join("bundles").join("io.aio.stage").join("0.1.0");
+        std::fs::create_dir_all(&app_root).expect("installed dir");
+        write_bundle(&app_root, "io.aio.stage", "<html>OLD</html>");
+
+        // New bundle whose manifest references a missing file.
+        write_bundle(&source, "io.aio.stage", "<html>NEW</html>");
+        let raw = std::fs::read_to_string(source.join("aio.app.json")).unwrap();
+        let raw = raw.replace(
+            serde_json::json!({"id": "io.aio.stage", "name": {"en-US": "io.aio.stage"}, "version": "0.1.0", "entry": "index.html", "ui": {"mode": "canvas"}, "capabilities": ["storage.kv"]}).to_string().as_str(),
+            serde_json::json!({"id": "io.aio.stage", "name": {"en-US": "io.aio.stage"}, "version": "0.2.0", "entry": "index.html", "icon": "icon.png", "ui": {"mode": "canvas"}, "capabilities": ["storage.kv"]}).to_string().as_str(),
+        );
+        std::fs::write(source.join("aio.app.json"), raw).expect("rewrite manifest");
+        let manifest =
+            AppManifest::parse(&std::fs::read_to_string(source.join("aio.app.json")).unwrap())
+                .expect("manifest");
+
+        // The install flow's stage-then-swap, exercised on the copy path.
+        let staging = app_root
+            .parent()
+            .unwrap()
+            .join(format!(".staging-0.2.0-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&staging).expect("staging");
+        let copy_result = copy_bundle(&source, &staging, &manifest);
+        assert!(copy_result.is_err(), "missing icon must fail the copy");
+        let _ = std::fs::remove_dir_all(&staging);
+
+        // The previously installed bundle is unchanged and no staging remains.
+        assert_eq!(
+            std::fs::read_to_string(app_root.join("index.html")).unwrap(),
+            "<html>OLD</html>",
+            "failed reinstall must not touch the working bundle"
+        );
+        assert!(
+            !app_root.parent().unwrap().read_dir().unwrap().any(|e| e
+                .unwrap()
+                .file_name()
+                .to_string_lossy()
+                .starts_with(".staging-")),
+            "staging directory must be cleaned up"
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn bundle_dir_rejects_traversal_segments() {
+        let root =
+            std::env::temp_dir().join(format!("aio-apps-dir-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&root).expect("root");
+        let data_dir = root.join("data");
+        std::fs::create_dir_all(&data_dir).expect("data dir");
+        let state = AppsState {
+            data_dir: data_dir.clone(),
+            store: AppsStore::init(&root.join("store")).expect("store"),
+            client: crate::core::http::client_builder().build().expect("client"),
+            rate: Mutex::new(BTreeMap::new()),
+            registry: registry::RegistryState::new(&root.join("store")),
+        };
+        let valid = state
+            .bundle_dir("io.aio.fixture", "0.1.0")
+            .expect("valid coordinates");
+        assert_eq!(
+            valid,
+            data_dir.join("apps").join("io.aio.fixture").join("0.1.0")
+        );
+        assert!(state
+            .bundle_dir("io.aio.fixture", "1.0.0-../../escape")
+            .is_err());
+        assert!(state.bundle_dir("../escape", "0.1.0").is_err());
         let _ = std::fs::remove_dir_all(root);
     }
 

@@ -39,8 +39,8 @@ import {
   setPendingSearchJump,
   type GeneratedImageInfo,
 } from '../../../core/store/store';
-import { open } from '@tauri-apps/plugin-dialog';
-import { pickSavePath } from '../../../core/api/dialog';
+import type { QueuedUserMessage } from '../../../core/store/stream';
+import { pickOpenPath, pickOpenPaths, pickSavePath } from '../../../core/api/dialog';
 import { copyStoredImage } from '../../../core/api/attachment';
 import {
   registerCommand,
@@ -68,8 +68,10 @@ import SubagentMenu from './SubagentMenu';
 import CloudRunBar from './CloudRunBar';
 import BackgroundTaskMenu from './BackgroundTaskMenu';
 import PendingFileChips from './PendingFileChips';
+import QueuedMessageChips from './QueuedMessageChips';
 import DiagnosticsToggle from './DiagnosticsToggle';
 import BtwResponseBox from './BtwResponseBox';
+import BtwHistoryModal from './BtwHistoryModal';
 import {
   btnGhost,
   btnIcon,
@@ -104,6 +106,10 @@ interface ChatInterfaceProps {
   pendingQuestions: PendingQuestion[];
   /** Callback after a question bubble resolves (answered / skipped / expired) */
   onResolveQuestion: (requestId: string) => void;
+  /** User messages queued for the running turn (injected at the next round boundary) */
+  queuedUserMessages: QueuedUserMessage[];
+  /** Remove one queued message chip (UI-level; an already-injected message stays delivered) */
+  onRemoveQueuedMessage: (id: string) => void;
   /** New-topic draft view: no persisted title yet, so only the project name may label it. */
   isDraft?: boolean;
   /** Whether to show the share button (plain chat mode only) */
@@ -157,7 +163,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
     streamContentRef: () => streamContentRef,
     topicId: () => props.activeTopic?.id,
     isThinking: () => props.isThinking,
-    historyLength: () => props.activeTopic?.history?.length ?? 0,
+    historyLength: () => props.activeTopic?.history.length ?? 0,
   });
   // Filesystem tool readiness indicator.
   // Agent file tools run in-process (injected via file_tools::get_file_tool_specs in
@@ -207,6 +213,8 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
   // Git branch dropdown state
   const [branchOpen, setBranchOpen] = createSignal(false);
   const [branchToast, setBranchToast] = createSignal<string | null>(null);
+  // /btw history panel (persisted side questions of the active topic)
+  const [btwHistoryOpen, setBtwHistoryOpen] = createSignal(false);
   // Subagent pull-up menu state
   // Message DOM element map (id → HTMLElement), used for exit animations
   const messageEls = new Map<string, HTMLElement>();
@@ -283,18 +291,13 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
     defaultKeys: 'Ctrl+U',
     handler: async () => {
       try {
-        const selected = await open({
-          multiple: false,
-          filters: [{ name: t('common.allFiles'), extensions: ['*'] }],
+        const selected = await pickOpenPath({
+          name: t('common.allFiles'),
+          extensions: ['*'],
         });
+        // multiple:false => single path or null
         if (selected) {
-          const path =
-            typeof selected === 'string'
-              ? selected
-              : 'path' in selected
-                ? (selected as any).path
-                : String(selected);
-          await props.handleFileUpload(path, 'file');
+          await props.handleFileUpload(selected, 'file');
         }
       } catch (e) {
         console.warn('[shortcut] file upload cancelled or failed:', e);
@@ -371,7 +374,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
   );
   /** Absolute index of the first rendered message (the tail window start) */
   const windowStart = createMemo(() =>
-    Math.max(0, (props.activeTopic?.history?.length ?? 0) - visibleCount()),
+    Math.max(0, (props.activeTopic?.history.length ?? 0) - visibleCount()),
   );
 
   // ---- M-12: append-direction window pinning. While the user is scrolled away
@@ -388,7 +391,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
     let pinnedGrowth = 0;
     createEffect(() => {
       const tid = props.activeTopic?.id;
-      const histLen = props.activeTopic?.history?.length ?? 0;
+      const histLen = props.activeTopic?.history.length ?? 0;
       const following = autoScroll();
       if (tid !== lastTopicId) {
         lastTopicId = tid;
@@ -433,7 +436,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
     // Pre-mark the about-to-reveal messages as animated: history bubbles must not
     // replay entrance animations when paged in (module-level set, topic-scoped clear)
     const start = Math.max(0, windowStart() - PAGE_SIZE);
-    for (const m of props.activeTopic?.history?.slice(start, windowStart()) ?? []) {
+    for (const m of props.activeTopic?.history.slice(start, windowStart()) ?? []) {
       if (m?.id) animatedMessageIds.add(m.id);
     }
     setVisibleCount((c) => c + PAGE_SIZE);
@@ -519,6 +522,22 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
             <TopicBreadcrumb topic={props.activeTopic} class="flex-1" />
             <div class="flex items-center shrink-0">
               <CollabRoomStrip topic={() => props.activeTopic} />
+              <Show when={props.activeTopic}>
+                <button
+                  class="group inline-flex items-center justify-center bg-transparent rounded-lg cursor-pointer w-7 h-7 mr-1 hover:w-[64px] transition-all duration-200 hover:px-2 hover:bg-[rgba(var(--text-base-rgb),0.06)]"
+                  style={{
+                    border: '1px solid var(--border-dim)',
+                    color: 'rgba(var(--text-base-rgb),0.55)',
+                  }}
+                  onClick={() => setBtwHistoryOpen(true)}
+                  title={t('chat.btwHistory.open')}
+                >
+                  <Icon name="clock" class="w-[14px] h-[14px] shrink-0" />
+                  <span class="overflow-hidden whitespace-nowrap text-[11px] max-w-0 opacity-0 transition-all duration-200 group-hover:max-w-[80px] group-hover:opacity-100 group-hover:ml-1">
+                    {t('chat.btw.label')}
+                  </span>
+                </button>
+              </Show>
               <Show when={props.canShare && props.activeTopic}>
                 <button
                   class="group inline-flex items-center justify-center bg-transparent rounded-lg cursor-pointer w-7 h-7 hover:w-[64px] transition-all duration-200 hover:px-2 hover:bg-[rgba(var(--text-base-rgb),0.06)]"
@@ -573,7 +592,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
         class="flex-grow overflow-y-auto pb-[15px] z-[1] [scrollbar-gutter:stable]"
       >
         <div ref={streamContentRef} class="flex flex-col min-h-full">
-          <Show when={!props.activeTopic || (props.activeTopic?.history?.length ?? 0) === 0}>
+          <Show when={!props.activeTopic || (props.activeTopic?.history.length ?? 0) === 0}>
             <div class="flex-1 flex items-center justify-center">
               <WelcomeScreen
                 onSuggestionClick={(text) => {
@@ -764,6 +783,13 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                 {/* Task list (create_tasks / update_task live mirror): expands inside the
                     status bar frame above the status row; collapsible to a one-line summary */}
                 <TaskBoardPanel topicId={props.activeTopic?.id ?? ''} />
+
+                {/* User messages queued for the running turn (steering): same
+                    status-bar section pattern as the task board */}
+                <QueuedMessageChips
+                  messages={() => props.queuedUserMessages}
+                  onRemove={props.onRemoveQueuedMessage}
+                />
 
                 {/* Tool approvals + ask_user: interaction panels now live in the status bar
                     (DSH-style) instead of popping cards into the message flow */}
@@ -1053,9 +1079,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                 style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                 title={t('chat.attachFile')}
                 onClick={async () => {
-                  const selected = await open({ multiple: true });
-                  if (!selected) return;
-                  const paths = Array.isArray(selected) ? selected : [selected];
+                  const paths = await pickOpenPaths();
                   for (const path of paths) {
                     await props.handleFileUpload(path, 'file');
                   }
@@ -1077,12 +1101,10 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                 style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                 title={t('chat.uploadImage')}
                 onClick={async () => {
-                  const selected = await open({
-                    multiple: true,
-                    filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
+                  const paths = await pickOpenPaths({
+                    name: 'Images',
+                    extensions: ['png', 'jpg', 'jpeg', 'webp'],
                   });
-                  if (!selected) return;
-                  const paths = Array.isArray(selected) ? selected : [selected];
                   for (const path of paths) {
                     await props.handleFileUpload(path, 'image');
                   }
@@ -1125,27 +1147,46 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
                   </span>
                 </button>
               </Show>
-              <button
-                class={`flex items-center justify-center border-none rounded-lg cursor-pointer h-8 w-8 transition-all duration-100 hover:opacity-90 hover:scale-105 active:scale-95 ${props.isThinking ? 'bg-[var(--color-danger)] text-[var(--on-semantic)]' : 'text-[var(--on-primary)]'}`}
-                style={!props.isThinking ? { background: 'rgb(var(--primary-rgb))' } : {}}
-                disabled={composerDisabled()}
-                onClick={() => {
-                  if (composerDisabled()) return;
-                  if (props.isThinking) props.handleStopGeneration();
-                  else props.handleSendMessage();
-                }}
-              >
-                <Show
-                  when={props.isThinking}
-                  fallback={<Icon src="/icons/app-logo/send.svg" class="w-[18px] h-[18px]" />}
+              {/* Stop: its own control while a turn runs. The message queue made
+                  mid-turn sends possible (Enter queues; so must the button), so the
+                  send button can no longer morph into stop — stopping would hide
+                  behind an icon that says "cannot send". Mirrors the keyboard
+                  contract: Enter = send/queue, Esc = stop. */}
+              <Show when={props.isThinking}>
+                <button
+                  class="flex items-center justify-center border-none rounded-lg cursor-pointer h-8 w-8 transition-all duration-100 hover:opacity-90 hover:scale-105 active:scale-95 bg-[var(--color-danger)] text-[var(--on-semantic)]"
+                  disabled={composerDisabled()}
+                  title={t('chat.stop')}
+                  onClick={() => {
+                    if (composerDisabled()) return;
+                    props.handleStopGeneration();
+                  }}
                 >
                   <Icon src="/icons/app-logo/stop-square.svg" class="w-[18px] h-[18px]" />
-                </Show>
+                </button>
+              </Show>
+              <button
+                class="flex items-center justify-center border-none rounded-lg cursor-pointer h-8 w-8 transition-all duration-100 hover:opacity-90 hover:scale-105 active:scale-95 text-[var(--on-primary)]"
+                style={{ background: 'rgb(var(--primary-rgb))' }}
+                disabled={composerDisabled()}
+                title={t('chat.send')}
+                onClick={() => {
+                  if (composerDisabled()) return;
+                  props.handleSendMessage();
+                }}
+              >
+                <Icon src="/icons/app-logo/send.svg" class="w-[18px] h-[18px]" />
               </button>
             </div>
           </div>
         </div>
       </div>
+
+      <BtwHistoryModal
+        open={btwHistoryOpen()}
+        topicId={props.activeTopic?.id ?? null}
+        onClose={() => setBtwHistoryOpen(false)}
+      />
 
       <Show when={props.isDragging}>
         <div

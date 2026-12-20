@@ -373,18 +373,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
       .slice(0, 12);
   });
 
-  const asst = () =>
-    datas.assistants.find((a: any) => a.id === props.assistantId) as
-      | {
-          id: string;
-          name: string;
-          prompt: string;
-          modelId?: string;
-          mcpServerIds?: string[];
-          skillIds?: string[];
-          agentMode?: string;
-        }
-      | undefined;
+  const asst = () => datas.assistants.find((a) => a.id === props.assistantId);
 
   /** Pick a model: bind at once + sync global state + persist (local models also start the engine) */
   const handlePickModel = (model: ActivatedModel) => {
@@ -439,7 +428,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
   // behavior differs slightly (this version lacks .trim() and the deepseek.ai check).
   // Confirm the difference is intentional before merging. See also detectProviderByUrl in core/utils/models.ts.
   const getProviderIdFor = (model: ActivatedModel): string => {
-    if ((model as any).provider_id) return (model as any).provider_id;
+    if (model.provider_id) return model.provider_id;
 
     const getHostname = (rawUrl: string): string => {
       try {
@@ -475,7 +464,7 @@ const ProjectSettingsPanel: Component<ProjectSettingsPanelProps> = (props) => {
   const getModelLogo = (modelName: string) => getLogoByIds(null, modelName);
 
   /** Currently effective model (used to echo the "in use" marker) */
-  const activeModel = () => resolveAssistantModel(asst() as any);
+  const activeModel = () => resolveAssistantModel(asst());
 
   const cloudModels = () => allAvailableModels().filter((m) => !isLocalModel(m));
   const localModels = () => allAvailableModels().filter((m) => isLocalModel(m));

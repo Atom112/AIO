@@ -47,7 +47,7 @@ pub struct MemoryListPage {
 
 /// Load app config (falls back to defaults on failure).
 fn load_cfg(app: &AppHandle) -> AppConfig {
-    crate::core::config::load_app_config(app).unwrap_or_default()
+    crate::core::config::load_app_config_or_default(app)
 }
 
 /// Resolve the project root path from project_id.
@@ -91,8 +91,11 @@ pub fn memory_get_status(app: AppHandle, project_id: String) -> Result<MemorySta
     let root = resolve_root(&app, &project_id)?;
     let store = app.state::<MemoryStoreManager>().open(&root)?;
     let stats = store.stats()?;
-    // Lazy migration: the legacy knowledge.json is merged into the fact store on first open (idempotent)
-    let _ = store.migrate_from_knowledge_json();
+    // Lazy migration: the legacy knowledge.json is merged into the fact store on
+    // first open (idempotent; retried on the next open when a fact write fails).
+    if let Err(e) = store.migrate_from_knowledge_json() {
+        tracing::warn!("[memory] knowledge.json 迁移失败（下次打开重试）: {e}");
+    }
     let project_override = store.project_enabled()?;
     // Explicit, named, auditable migration steps: project-level snapshots and online normalization of embedding/rerank config.
     // The resolve_* calls below are pure reads (resolve_project_rerank normalizes provider/model internally).
@@ -653,8 +656,7 @@ pub async fn memory_update_embedding(
             Err(e) => serde_json::json!({ "project": root, "status": "error", "error": e }),
         },
     );
-    let (done, failed) = reindex_result?;
-    let _ = (done, failed);
+    reindex_result?;
     memory_get_status(app, project_id)
 }
 

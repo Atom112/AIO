@@ -143,7 +143,7 @@ const TokenStatsBar: Component = () => {
       input,
       output,
       cached,
-      messages: topic.history?.length || 0,
+      messages: topic.history.length || 0,
       tools,
       maxContext: maxCtx,
       contextInput,

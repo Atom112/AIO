@@ -182,6 +182,7 @@ pub fn run() {
         ))
         .manage(core::state::AgentTaskBoard::new())
         .manage(core::state::PendingAgentQuestions::new())
+        .manage(core::state::PendingUserMessages::new())
         .manage(utils::computer::ComputerSnapshot::default())
         .manage(utils::browser::BrowserManager::new())
         .manage(MemoryStoreManager::new())
@@ -214,6 +215,7 @@ pub fn run() {
             commands::export::copy_stored_image,
             commands::export::pick_save_path,
             commands::export::pick_open_path,
+            commands::export::pick_open_paths,
             commands::llm::call_llm_stream,
             commands::image_gen::generate_image,
             commands::llm::stop_llm_stream,
@@ -233,7 +235,11 @@ pub fn run() {
             commands::llm::vision::vision_analyze_images,
             commands::llm::messages::append_message,
             commands::llm::btw::ask_btw_question,
+            commands::llm::btw_history::list_btw_messages,
+            commands::llm::btw_history::delete_btw_message,
+            commands::llm::btw_history::clear_btw_messages,
             commands::llm::tasks::respond_agent_question,
+            commands::llm::tasks::queue_user_message,
             commands::llm::messages::delete_topic_message,
             commands::llm::titles::generate_topic_title,
             commands::llm::usage::get_usage_summary,
@@ -486,6 +492,12 @@ pub fn run() {
             commands::harness::harness_delete_custom_agent,
         ])
         .on_window_event(|window, event| {
+            // OS drag-and-drop is a user gesture (plan 025): record dropped
+            // paths so the attachment commands can verify them. Any window —
+            // the JS drop listener still drives the UI; no new frontend event.
+            if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, .. }) = event {
+                crate::commands::export::record_dropped_paths(paths);
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 // Close-button behavior is configurable ("exit" | "tray"): in tray
                 // mode the window hides instead of closing and the app keeps

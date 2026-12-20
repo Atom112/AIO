@@ -7,6 +7,7 @@
 // from CSS variables at the component layer.
 import { createSignal } from 'solid-js';
 import paletteData from './theme-palettes.json';
+import { safeGet, safeSet } from '../utils/localStorage';
 
 export type ThemeMode = 'dark' | 'light';
 
@@ -91,13 +92,8 @@ export function normalizePaletteSelections(input: unknown): PaletteSelections {
 }
 
 const loadPersisted = (): PaletteSelections => {
-  try {
-    if (typeof localStorage === 'undefined') return { ...DEFAULT_PALETTE_IDS };
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? normalizePaletteSelections(raw) : { ...DEFAULT_PALETTE_IDS };
-  } catch {
-    return { ...DEFAULT_PALETTE_IDS };
-  }
+  const raw = safeGet(STORAGE_KEY);
+  return raw ? normalizePaletteSelections(raw) : { ...DEFAULT_PALETTE_IDS };
 };
 
 /** Selected palette id per mode (switching modes keeps each mode's own choice). */
@@ -112,11 +108,7 @@ export const choosePalette = (mode: ThemeMode, id: string): void => {
   if (!THEME_PALETTES[mode].some((palette) => palette.id === id)) return;
   const next: PaletteSelections = { ...paletteSelections(), [mode]: id };
   setPaletteSelections(next);
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // Non-fatal: the session still reflects the choice.
-  }
+  safeSet(STORAGE_KEY, JSON.stringify(next));
 };
 
 /** Palette currently selected for the requested mode. */

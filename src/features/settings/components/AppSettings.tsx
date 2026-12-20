@@ -168,20 +168,11 @@ const AppSettings: Component = () => {
     // Load the auto-start config
     try {
       const cfg = await loadAppConfig();
-      if (typeof cfg?.autoStartEnabled === 'boolean') {
-        setAutoStart(cfg.autoStartEnabled);
-      }
-      if (cfg?.closeBehavior === 'tray') {
-        setCloseBehavior('tray');
-      } else {
-        setCloseBehavior('exit');
-      }
-      if (typeof cfg?.maxToolRounds === 'number') {
-        setMaxToolRounds(cfg.maxToolRounds);
-      }
-      if (typeof cfg?.maxConcurrentSubagents === 'number') {
+      setAutoStart(cfg.autoStartEnabled);
+      setCloseBehavior(cfg.closeBehavior === 'tray' ? 'tray' : 'exit');
+      if (cfg.maxToolRounds !== undefined) setMaxToolRounds(cfg.maxToolRounds);
+      if (cfg.maxConcurrentSubagents !== undefined)
         setMaxConcurrentSubagents(cfg.maxConcurrentSubagents);
-      }
     } catch (e) {
       console.warn('Failed to load app config:', e);
     }

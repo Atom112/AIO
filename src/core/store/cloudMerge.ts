@@ -4,6 +4,7 @@
 // assistant: the sync feed already carries the authoritative payload, and a full reload
 // would drop in-progress local edits and remount the chat list.
 import {
+  asAssistantType,
   asNumber,
   asRecord,
   asString,
@@ -63,22 +64,21 @@ function upsertAssistant(payload: Record<string, unknown>): void {
   const name = asString(payload.name) ?? 'Assistant';
   const core = {
     name,
-    prompt: asString(payload.prompt),
+    prompt: asString(payload.prompt) ?? '',
     modelId: asString(payload.modelId),
     mcpServerIds: asStringList(payload.mcpServerIds),
     skillIds: asStringList(payload.skillIds),
     projectId: asString(payload.projectId),
-    agentMode: asString(payload.agentMode),
-    assistantType: asString(payload.assistantType),
+    assistantType: asAssistantType(payload.assistantType),
   };
   setDatas('assistants', (list) => {
     const index = list.findIndex((assistant) => assistant.id === id);
     if (index < 0) {
-      const created = { id, ...core, name, topics: [] } as unknown as Assistant;
+      const created: Assistant = { id, ...core, name, agentMode: 'off', topics: [] };
       return [...list, created];
     }
     const next = list.slice();
-    next[index] = { ...next[index], ...core, name } as Assistant;
+    next[index] = { ...next[index], ...core, name };
     return next;
   });
 }
@@ -141,15 +141,24 @@ function upsertMessage(payload: Record<string, unknown>): void {
   );
 }
 
-/** Keeps a locally downloaded file path when the server ref only has metadata. */
-function mergeDisplayFiles(
+/** Keeps a locally downloaded file path when the server ref only has metadata.
+ * Matches by id OR sha256: an echoed local message carries the local id while a
+ * downloaded server ref carries the cloud id — the digest bridges the two spaces.
+ * Exported for unit tests (pure over its inputs). */
+export function mergeDisplayFiles(
   previous: AttachmentMeta[] | undefined,
   incoming: AttachmentMeta[] | undefined,
 ): AttachmentMeta[] | undefined {
   if (!incoming) return previous;
   if (!previous) return incoming;
   return incoming.map((file) => {
-    const match = previous.find((candidate) => candidate.id === file.id);
+    const match = previous.find(
+      (candidate) =>
+        candidate.id === file.id ||
+        (file.sha256 !== undefined &&
+          candidate.sha256 !== undefined &&
+          candidate.sha256 === file.sha256),
+    );
     return match?.storagePath ? { ...file, storagePath: match.storagePath } : file;
   });
 }

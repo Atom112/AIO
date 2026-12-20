@@ -1,10 +1,12 @@
-// Chat layout persistence — the single entry point for all localStorage access.
+// Chat layout persistence — the domain API for chat-layout keys.
 //
 // Components (ChatPage / chatCommands / topic list) previously read and wrote
 // localStorage directly, scattering persistence keys and formats across three
 // places so any key rename had to be chased down individually. The core/store
 // domain now owns persistence; components only consume this domain API, on the
 // same level as ui-prefs' theme / reasoning / web-search settings.
+
+import { safeGet, safeSet } from '../utils/localStorage';
 
 type PanelSide = 'left' | 'right';
 
@@ -17,22 +19,6 @@ const COLLAPSED_KEY: Record<PanelSide, string> = {
   right: 'right-collapsed',
 };
 const FOLD_KEY = 'topic-fold-state';
-
-/** localStorage may be disabled by policy or throw quota errors — degrade reads to null, swallow write errors (same policy as ui-prefs). */
-const safeGet = (key: string): string | null => {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-};
-const safeSet = (key: string, value: string): void => {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    /* restricted storage: session-only behavior */
-  }
-};
 
 /** Panel width percentage; invalid/absent falls back to the default 18%. */
 export const loadPanelWidth = (side: PanelSide): number => {

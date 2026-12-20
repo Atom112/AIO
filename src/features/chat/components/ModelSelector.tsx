@@ -24,7 +24,7 @@ const ModelSelector: Component = () => {
   const [open, setOpen] = createSignal(false);
 
   /** Current assistant object (used to resolve its bound active model) */
-  const currentAssistant = () => datas.assistants.find((a) => a.id === currentAssistantId()) as any;
+  const currentAssistant = () => datas.assistants.find((a) => a.id === currentAssistantId());
 
   /** Active model (resolves via the assistant's bound modelId first, falls back to the global selectedModel when unbound) */
   const activeModel = () => resolveAssistantModel(currentAssistant());

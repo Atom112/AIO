@@ -181,7 +181,7 @@ Typing `/` opens the `SlashCommandMenu` component, which shows a fuzzy-search me
 
 **Action Class** (`/clear`, `/compact`, `/search`, `/settings`, `/help`): Execute JavaScript handlers directly, without template invocation.
 
-**Special** (`/btw`): Uses an independent streaming request that does not invoke tools, write to topic history, or interrupt the currently running main task.
+**Special** (`/btw`): Uses an independent streaming request that does not invoke tools, write to topic history, or interrupt the currently running main task. Each side question is saved to that topic's separate BTW history (never part of the main context, exports, or usage totals) and can be reviewed, deleted, or cleared via the BTW button in the chat header.
 
 ### Detailed Behavior
 

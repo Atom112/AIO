@@ -931,22 +931,41 @@ fn path_matches(rule: &PermissionRule, arguments: &Value) -> bool {
 /// Session rules valid while the app process runs (created by the approval dialog's "always allow this session" option).
 /// Priority 50 (above built-in defaults 10/20, below any higher user-defined priority);
 /// Deny rules (from any source) still always win - a session allow cannot cross the Deny line.
-static SESSION_RULES: std::sync::OnceLock<parking_lot::RwLock<Vec<PermissionRule>>> =
-    std::sync::OnceLock::new();
+#[cfg(not(test))]
+static SESSION_RULES: std::sync::LazyLock<parking_lot::RwLock<Vec<PermissionRule>>> =
+    std::sync::LazyLock::new(|| parking_lot::RwLock::new(Vec::new()));
 
-fn session_rules() -> &'static parking_lot::RwLock<Vec<PermissionRule>> {
-    SESSION_RULES.get_or_init(|| parking_lot::RwLock::new(Vec::new()))
+#[cfg(test)]
+thread_local! {
+    /// Test threads each run one test: thread-local session rules keep an
+    /// approval added by one test from leaking into a concurrently running test.
+    static SESSION_RULES_TLS: std::cell::RefCell<Vec<PermissionRule>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn with_session_rules<R>(f: impl FnOnce(&[PermissionRule]) -> R) -> R {
+    #[cfg(not(test))]
+    {
+        f(&SESSION_RULES.read())
+    }
+    #[cfg(test)]
+    {
+        SESSION_RULES_TLS.with(|rules| f(&rules.borrow()))
+    }
 }
 
 /// Registers a session-level allow rule (valid for the process lifetime).
 pub fn add_session_rule(rule: PermissionRule) {
-    session_rules().write().push(rule);
+    #[cfg(not(test))]
+    SESSION_RULES.write().push(rule);
+    #[cfg(test)]
+    SESSION_RULES_TLS.with(|rules| rules.borrow_mut().push(rule));
 }
 
 /// Clears session rules (for tests).
 #[cfg(test)]
 pub fn clear_session_rules() {
-    session_rules().write().clear();
+    SESSION_RULES_TLS.with(|rules| rules.borrow_mut().clear());
 }
 
 // ====== Rule evaluation ======
@@ -1044,7 +1063,7 @@ pub fn check_permission(
 ) -> PermissionAction {
     // 1. Collect all matching rules (built-in + custom + session always-allow), flagging which are custom.
     let builtin_rules = default_rules_for_mode(agent_mode);
-    let session = session_rules().read().clone();
+    let session = with_session_rules(|rules| rules.to_vec());
     let mut all_candidates: Vec<(&PermissionRule, bool)> = Vec::new();
 
     for rule in &builtin_rules {
@@ -1390,10 +1409,11 @@ pub fn user_allow_rule_matches(
     agent_mode: &AgentMode,
     custom_rules: &[PermissionRule],
 ) -> bool {
-    let session = session_rules().read();
-    custom_rules.iter().chain(session.iter()).any(|rule| {
-        rule.action == PermissionAction::Allow
-            && rule_matches(rule, tool_name, server_id, arguments, agent_mode)
+    with_session_rules(|session| {
+        custom_rules.iter().chain(session.iter()).any(|rule| {
+            rule.action == PermissionAction::Allow
+                && rule_matches(rule, tool_name, server_id, arguments, agent_mode)
+        })
     })
 }
 

@@ -944,14 +944,10 @@ thread_local! {
 }
 
 fn with_session_rules<R>(f: impl FnOnce(&[PermissionRule]) -> R) -> R {
-    #[cfg(not(test))]
-    {
-        f(&SESSION_RULES.read())
-    }
     #[cfg(test)]
-    {
-        SESSION_RULES_TLS.with(|rules| f(&rules.borrow()))
-    }
+    return SESSION_RULES_TLS.with(|rules| f(&rules.borrow()));
+    #[cfg(not(test))]
+    f(&SESSION_RULES.read())
 }
 
 /// Registers a session-level allow rule (valid for the process lifetime).

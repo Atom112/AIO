@@ -37,7 +37,7 @@ const NAV_PATH: Record<WorkbenchSection, string> = {
 };
 
 /** Card geometry shared by the closed trigger and the expanded menu track. */
-const CARD_PAD_PX = 4;
+const CARD_PAD_PX = 6;
 const ROW_HEIGHT_PX = 32;
 const ROW_GAP_PX = 2;
 const CLOSED_HEIGHT_PX = ROW_HEIGHT_PX + 2 * CARD_PAD_PX;
@@ -63,7 +63,7 @@ const ModeOptionRow: Component<{
     role="option"
     aria-selected={props.selected}
     tabIndex={props.tabIndex}
-    class={`h-8 w-full flex items-center gap-1 px-1 rounded-lg cursor-pointer text-left transition-colors duration-150 ${
+    class={`h-8 w-full flex items-center gap-1 px-1.5 rounded-lg cursor-pointer text-left transition-colors duration-150 ${
       props.selected
         ? 'bg-[rgba(var(--primary-rgb),0.16)] text-[rgb(var(--text-base-rgb))] hover:bg-[rgba(var(--primary-rgb),0.22)]'
         : 'bg-transparent text-[rgba(var(--text-base-rgb),0.75)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]'
@@ -139,7 +139,8 @@ export const WorkbenchModeMenu: Component<{
     <div
       ref={rootRef}
       class="relative shrink-0"
-      classList={{ 'w-[45%] h-10 [app-region:no-drag]': !props.inRail }}
+      classList={{ 'w-1/2 [app-region:no-drag]': !props.inRail }}
+      style={props.inRail ? undefined : { height: `${CLOSED_HEIGHT_PX}px` }}
     >
       <Show
         when={props.inRail}
@@ -162,7 +163,12 @@ export const WorkbenchModeMenu: Component<{
               id={triggerId}
               type="button"
               tabIndex={open() ? -1 : 0}
-              class="absolute top-[4px] left-[4px] right-[4px] h-8 flex items-center gap-1 px-1 rounded-lg border-0 bg-transparent cursor-pointer text-left transition-all duration-150"
+              class="absolute h-8 flex items-center gap-1 px-1.5 rounded-lg border-0 bg-transparent cursor-pointer text-left transition-all duration-150"
+              style={{
+                top: `${CARD_PAD_PX}px`,
+                left: `${CARD_PAD_PX}px`,
+                right: `${CARD_PAD_PX}px`,
+              }}
               classList={{
                 'opacity-0 pointer-events-none': open(),
                 'opacity-100 pointer-events-auto': !open(),

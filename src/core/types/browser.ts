@@ -11,15 +11,8 @@ export interface BrowserConfig {
   enabled: boolean;
   /** Run headless (no visible window) */
   headless: boolean;
-  /** Explicit origin allowlist; empty means public origins + loopback */
+  /** Allowed URL origins; empty allows all URLs */
   allowedOrigins: string[];
-}
-
-/** Auto-detection result. */
-export interface BrowserInstallInfo {
-  found: boolean;
-  path: string | null;
-  version: string | null;
 }
 
 /** Test-launch result. */

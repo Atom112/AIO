@@ -6,8 +6,9 @@
  * browser executable is auto-detected. "Clear" wipes every profile/screenshot
  * (signed-in data) but keeps this settings file.
  */
-import { Component, createSignal, onMount, Show } from 'solid-js';
+import { Component, createSignal, For, onMount, Show } from 'solid-js';
 import Switch from '../../../shared/components/Switch';
+import Icon from '../../../shared/components/Icon';
 import {
   btnDangerOutline,
   btnSecondarySm,
@@ -15,13 +16,12 @@ import {
 } from '../../../shared/components/buttonStyles';
 import { t } from '../../../core/i18n';
 import {
-  detectBrowser,
   loadBrowserConfig,
   resetBrowserProfiles,
   saveBrowserConfig,
   testBrowser,
 } from '../../../core/api/browser';
-import type { BrowserConfig, BrowserInstallInfo } from '../../../core/types/browser';
+import type { BrowserConfig } from '../../../core/types/browser';
 
 const CARD_CLASS = 'settings-card p-6 animate-row-in';
 const INPUT_CLASS =
@@ -37,64 +37,44 @@ type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 const BrowserSettings: Component = () => {
   const [config, setConfig] = createSignal<BrowserConfig>({ ...EMPTY });
-  const [detected, setDetected] = createSignal<BrowserInstallInfo | null>(null);
   const [testResult, setTestResult] = createSignal<{ ok: boolean; text: string } | null>(null);
   const [saveState, setSaveState] = createSignal<SaveState>('idle');
   const [confirmClear, setConfirmClear] = createSignal(false);
   const [busy, setBusy] = createSignal(false);
-  /** Origins textarea content (one origin per line; empty lines dropped on save) */
-  const [originsText, setOriginsText] = createSignal('');
+  const [urlDraft, setUrlDraft] = createSignal('');
 
   const patch = (next: Partial<BrowserConfig>) => setConfig({ ...config(), ...next });
 
-  const refreshDetection = async () => {
-    try {
-      setDetected(await detectBrowser());
-    } catch {
-      setDetected({ found: false, path: null, version: null });
-    }
-  };
-
   onMount(async () => {
     try {
-      const loaded = await loadBrowserConfig();
-      setConfig(loaded);
-      setOriginsText(loaded.allowedOrigins.join('\n'));
-      await refreshDetection();
+      setConfig(await loadBrowserConfig());
     } catch {
       setSaveState('error');
     }
   });
 
-  const currentWithOrigins = (): BrowserConfig => ({
-    ...config(),
-    allowedOrigins: originsText()
-      .split('\n')
-      .map((line) => line.trim())
-      .filter((line) => line.length > 0),
-  });
+  const addUrl = () => {
+    const value = urlDraft().trim();
+    if (!value) return;
+    const current = config().allowedOrigins;
+    if (!current.includes(value)) patch({ allowedOrigins: [...current, value] });
+    setUrlDraft('');
+  };
+
+  const removeUrl = (url: string) => {
+    patch({ allowedOrigins: config().allowedOrigins.filter((item) => item !== url) });
+  };
 
   const save = async () => {
     setSaveState('saving');
     setBusy(true);
     try {
-      const saved = await saveBrowserConfig(currentWithOrigins());
+      const saved = await saveBrowserConfig(config());
       setConfig(saved);
-      setOriginsText(saved.allowedOrigins.join('\n'));
       setSaveState('saved');
       window.setTimeout(() => setSaveState('idle'), 1500);
-      await refreshDetection();
     } catch {
       setSaveState('error');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const detect = async () => {
-    setBusy(true);
-    try {
-      await refreshDetection();
     } finally {
       setBusy(false);
     }
@@ -105,9 +85,7 @@ const BrowserSettings: Component = () => {
     setTestResult(null);
     try {
       // Persist first so the test runs against exactly what will be used.
-      const saved = await saveBrowserConfig(currentWithOrigins());
-      setConfig(saved);
-      setOriginsText(saved.allowedOrigins.join('\n'));
+      setConfig(await saveBrowserConfig(config()));
       const result = await testBrowser();
       setTestResult({ ok: true, text: t('app.browser.testOk', { version: result.version }) });
     } catch (error) {
@@ -155,25 +133,48 @@ const BrowserSettings: Component = () => {
           />
         </div>
 
-        <span class="text-[11px] text-[rgba(var(--text-base-rgb),0.5)] break-all">
-          {detected()?.found
-            ? `${t('app.browser.detected')} ${detected()!.path ?? ''} (${detected()!.version ?? ''})`
-            : detected()
-              ? t('app.browser.notFound')
-              : ''}
-        </span>
-
         <div class="flex flex-col gap-2">
           <span class="text-sm text-[rgba(var(--text-base-rgb),0.7)]">
-            {t('app.browser.allowedOrigins')}
+            {t('app.browser.allowedUrls')}
           </span>
-          <textarea
-            class={INPUT_CLASS}
-            rows={3}
-            value={originsText()}
-            placeholder={t('app.browser.allowedOriginsPlaceholder')}
-            onInput={(event) => setOriginsText(event.currentTarget.value)}
-          />
+          <div class="flex items-center gap-2">
+            <input
+              type="text"
+              class={INPUT_CLASS}
+              value={urlDraft()}
+              placeholder={t('app.browser.allowedUrlsPlaceholder')}
+              onInput={(event) => setUrlDraft(event.currentTarget.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') addUrl();
+              }}
+            />
+            <button
+              class={`shrink-0 whitespace-nowrap ${btnSecondarySm}`}
+              onClick={addUrl}
+              disabled={busy() || !urlDraft().trim()}
+            >
+              {t('app.browser.addUrl')}
+            </button>
+          </div>
+          <Show when={config().allowedOrigins.length > 0}>
+            <div class="flex flex-wrap gap-1.5">
+              <For each={config().allowedOrigins}>
+                {(url) => (
+                  <span class="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-mono border border-[rgba(var(--border-rgb),0.1)] bg-[rgba(var(--overlay-rgb),0.04)] text-[rgba(var(--text-base-rgb),0.7)]">
+                    <span class="max-w-[360px] truncate">{url}</span>
+                    <button
+                      class="text-[rgba(var(--text-base-rgb),0.4)] hover:text-danger transition-colors cursor-pointer border-none bg-transparent p-0 flex items-center"
+                      disabled={busy()}
+                      title={t('app.browser.removeUrl')}
+                      onClick={() => removeUrl(url)}
+                    >
+                      <Icon name="x" size={10} />
+                    </button>
+                  </span>
+                )}
+              </For>
+            </div>
+          </Show>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">
@@ -183,9 +184,6 @@ const BrowserSettings: Component = () => {
               : saveState() === 'saved'
                 ? t('app.browser.saved')
                 : t('app.browser.save')}
-          </button>
-          <button class={btnSecondarySm} onClick={() => void detect()} disabled={busy()}>
-            {t('app.browser.autoDetect')}
           </button>
           <button class={btnSuccessOutline} onClick={() => void test()} disabled={busy()}>
             {busy() ? t('app.browser.testing') : t('app.browser.test')}

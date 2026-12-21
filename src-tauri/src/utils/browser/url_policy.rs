@@ -10,15 +10,12 @@
 //! - `http`/`https` only; credentials in the URL are refused (they would be
 //!   echoed into approval prompts and logs).
 //! - Cloud metadata endpoints are always refused.
-//! - Loopback (`localhost`, `127.0.0.1`, `::1`) is allowed by default; private,
-//!   link-local, unspecified, multicast and broadcast addresses need their exact
-//!   origin listed in `allowedOrigins` (LAN dev servers are a deliberate choice).
-//! - A non-empty `allowedOrigins` tightens every host, loopback included.
+//! - An empty `allowedOrigins` allows every other host, loopback and private
+//!   addresses included.
+//! - A non-empty `allowedOrigins` allows only those exact origins.
 //!
 //! DNS rebinding is out of scope for a static string check; the approval prompt
 //! remains the boundary.
-
-use std::net::IpAddr;
 
 use url::Url;
 
@@ -87,79 +84,15 @@ pub fn validate_navigation_url(raw: &str, cfg: &BrowserConfig) -> Result<String,
     }
 
     let origin = parsed.origin().ascii_serialization();
-    let allowlisted = cfg.allowed_origins.iter().any(|o| o == &origin);
-
-    let is_loopback = host_lower == "localhost"
-        || bare_ip == "localhost"
-        || match bare_ip.parse::<IpAddr>() {
-            Ok(ip) => ip.is_loopback(),
-            Err(_) => false,
-        };
-    if !is_loopback && !allowlisted {
-        if let Ok(ip) = bare_ip.parse::<IpAddr>() {
-            if is_internal_ip(ip) {
-                return Err(ierr!(
-                    "不允许访问内网地址 {}（如确需访问，请将该 origin 加入浏览器设置的 allowedOrigins）",
-                    "Access to the internal address {} is not allowed (add that exact origin to allowedOrigins in Browser settings if it is really needed)",
-                    bare_ip
-                ));
-            }
-        }
-        if is_internal_hostname(&host_lower) {
-            return Err(ierr!(
-                "不允许访问内网主机名 {}（如确需访问，请将该 origin 加入浏览器设置的 allowedOrigins）",
-                "Access to the internal hostname {} is not allowed (add that exact origin to allowedOrigins in Browser settings if it is really needed)",
-                host_lower
-            ));
-        }
-    }
-
-    // A non-empty allowlist tightens every host, loopback included.
-    if !cfg.allowed_origins.is_empty() && !allowlisted {
+    // An empty allowlist means no origin restriction (metadata stays blocked above).
+    if !cfg.allowed_origins.is_empty() && !cfg.allowed_origins.iter().any(|o| o == &origin) {
         return Err(ierr!(
-            "origin {} 不在浏览器设置的 allowedOrigins 白名单中",
-            "Origin {} is not in the allowedOrigins list in Browser settings",
+            "URL {} 不在浏览器设置的允许 URL 列表中",
+            "URL {} is not in the allowed URLs list in Browser settings",
             origin
         ));
     }
     Ok(trimmed.to_string())
-}
-
-/// Private / link-local / unspecified / multicast / broadcast addresses.
-fn is_internal_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => {
-            v4.is_private()
-                || v4.is_link_local()
-                || v4.is_unspecified()
-                || v4.is_multicast()
-                || v4.is_broadcast()
-                || v4.is_documentation()
-                || v4.octets()[0] == 0
-                // 100.64.0.0/10 carrier-grade NAT (also 100.100.100.200's range)
-                || (v4.octets()[0] == 100 && (64..128).contains(&v4.octets()[1]))
-        }
-        IpAddr::V6(v6) => {
-            v6.is_unspecified()
-                || v6.is_multicast()
-                || v6.is_unique_local()
-                || v6.is_unicast_link_local()
-        }
-    }
-}
-
-/// Internal-only hostname suffixes (no DNS resolution — suffix check only).
-fn is_internal_hostname(host: &str) -> bool {
-    const SUFFIXES: &[&str] = &[
-        ".localhost",
-        ".local",
-        ".internal",
-        ".intranet",
-        ".lan",
-        ".home",
-        ".corp",
-    ];
-    SUFFIXES.iter().any(|s| host.ends_with(s))
 }
 
 /// Display/log form of a URL: query and fragment stripped, credential-free.
@@ -221,9 +154,10 @@ mod tests {
     }
 
     #[test]
-    fn private_ip_needs_exact_origin() {
+    fn private_url_allowed_without_allowlist_and_scoped_by_it() {
         let url = "http://192.168.1.10:3000/dev";
-        assert!(validate_navigation_url(url, &cfg(&[])).is_err());
+        assert!(validate_navigation_url(url, &cfg(&[])).is_ok());
+        assert!(validate_navigation_url("http://intranet.lan/x", &cfg(&[])).is_ok());
         assert!(validate_navigation_url(url, &cfg(&["http://192.168.1.10:3000"])).is_ok());
         // A different port is a different origin.
         assert!(validate_navigation_url(url, &cfg(&["http://192.168.1.10:4000"])).is_err());

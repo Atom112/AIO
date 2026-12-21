@@ -1,4 +1,4 @@
-//! Browser-control settings commands (config, detection, test launch, data reset).
+//! Browser-control settings commands (config, test launch, data reset).
 //!
 //! The runtime lives in `utils::browser`; these commands are thin wrappers that
 //! keep blocking work (file I/O, process spawn) off the async worker threads.
@@ -9,18 +9,6 @@ use tauri::{AppHandle, Manager};
 use crate::core::browser::{self, BrowserConfig};
 use crate::ierr;
 use crate::utils::browser::{detect, BrowserManager};
-
-/// Detected browser binary (Settings display).
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct BrowserInstallInfo {
-    /// Whether a browser was found
-    pub found: bool,
-    /// Absolute executable path
-    pub path: Option<String>,
-    /// Version banner (first line of `--version`)
-    pub version: Option<String>,
-}
 
 /// Result of a test launch.
 #[derive(Serialize)]
@@ -53,26 +41,6 @@ pub async fn save_browser_config(
     tokio::task::spawn_blocking(move || browser::save_config(&app, &config))
         .await
         .map_err(|e| e.to_string())?
-}
-
-/// Detect the auto-selected browser (Chrome/Edge/Chromium); `{ found: false }`
-/// when none is installed.
-#[tauri::command(async)]
-pub async fn detect_browser() -> Result<BrowserInstallInfo, String> {
-    tokio::task::spawn_blocking(|| match detect::detect_browser() {
-        Some(install) => BrowserInstallInfo {
-            found: true,
-            path: Some(install.path.to_string_lossy().into_owned()),
-            version: install.version,
-        },
-        None => BrowserInstallInfo {
-            found: false,
-            path: None,
-            version: None,
-        },
-    })
-    .await
-    .map_err(|e| e.to_string())
 }
 
 /// Launch the auto-detected browser headless against a temp profile, report its

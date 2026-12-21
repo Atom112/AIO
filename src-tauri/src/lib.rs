@@ -205,7 +205,6 @@ pub fn run() {
             commands::config::load_fetched_models,
             commands::browser::load_browser_config,
             commands::browser::save_browser_config,
-            commands::browser::detect_browser,
             commands::browser::test_browser,
             commands::browser::reset_browser_profiles,
             commands::attachment::store_chat_attachment,

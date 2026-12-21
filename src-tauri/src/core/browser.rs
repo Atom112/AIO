@@ -31,7 +31,8 @@ pub struct BrowserConfig {
     pub enabled: bool,
     /// Run the dedicated browser headless (no visible window).
     pub headless: bool,
-    /// Optional origin allowlist (`https://host[:port]`); empty = public origins + loopback.
+    /// Optional allowed URL origins (`https://host[:port]`); empty = allow all URLs
+    /// (cloud metadata endpoints stay blocked).
     pub allowed_origins: Vec<String>,
 }
 

@@ -23,7 +23,7 @@ const WorkbenchTabPane: Component<WorkbenchTabPaneProps> = (props) => (
       <div class="flex-1 h-full min-w-[24px] [app-region:drag]" />
     </div>
     <div
-      class="chat-tab-page flex-1 flex flex-col min-w-0 min-h-0 rounded-t-[10px]"
+      class="chat-tab-page flex-1 flex flex-col min-w-0 min-h-0 rounded-[10px]"
       style={{ background: 'var(--tabs-page-bg)' }}
     >
       {props.children}

@@ -148,7 +148,7 @@ export const WorkbenchModeMenu: Component<{
           <div
             class="absolute top-0 left-0 w-full rounded-xl overflow-hidden will-change-[height]"
             classList={{
-              'z-20 bg-transparent': !open(),
+              'z-20 bg-transparent hover:bg-[var(--hover-bg)] cursor-pointer': !open(),
               'z-40 bg-[rgb(var(--surface-bg))] shadow-[var(--shadow-acrylic)]': open(),
             }}
             style={{

@@ -35,9 +35,9 @@ function modeIcon(id: WorkbenchSection): JSX.Element {
   return <Icon src="/icons/app-logo/terminal.svg" class="w-5 h-5" />;
 }
 
-/** Expanded-header trigger: ghost-like 32px icon button matching the old nav buttons. */
+/** Expanded-header trigger: bare 32px icon button with no fill in any state. */
 const HEADER_TRIGGER =
-  'w-8 h-8 rounded-md text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] [app-region:no-drag]';
+  'w-8 h-8 rounded-md text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] [app-region:no-drag]';
 
 /**
  * Mode-switch dropdown shared by the brand header and collapsed rails: the

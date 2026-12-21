@@ -43,6 +43,10 @@ const sidebarEmptyHint =
 const railButton =
   'flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]';
 
+/** Mode-menu rail trigger: sizing/color like railButton, but no fill in any state. */
+const railMenuButton =
+  'flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgb(var(--text-base-rgb))]';
+
 const AppsSidebar: Component<AppsSidebarProps> = (props) => {
   const navigate = useNavigate();
   const isAppActive = (app: InstalledApp) => activeAppsTabKey() === `app:${app.id}`;
@@ -179,7 +183,7 @@ const AppsSidebar: Component<AppsSidebarProps> = (props) => {
               )}
             </For>
           </div>
-          <WorkbenchModeMenu section="apps" triggerClass={railButton} menuUp />
+          <WorkbenchModeMenu section="apps" triggerClass={railMenuButton} menuUp />
           <button
             class={railButton}
             onClick={() => {

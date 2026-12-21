@@ -611,7 +611,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
           <div class="flex-1 w-full" />
           <WorkbenchModeMenu
             section="chat"
-            triggerClass="flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
+            triggerClass="flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgb(var(--text-base-rgb))]"
             menuUp
           />
           <button

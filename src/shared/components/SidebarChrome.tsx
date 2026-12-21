@@ -241,18 +241,27 @@ export const WorkbenchModeMenu: Component<{
 };
 
 /**
- * Brand header: logo on the left, fixed-width mode-switch card on the right.
+ * Brand logo shared by the expanded header and collapsed rail: rendered once
+ * at a fixed offset inside the sidebar panel root so it never moves when the
+ * panel collapses or expands.
+ */
+export const SidebarBrandLogo: Component = () => (
+  <img
+    src="/icons/app-logo/logo.svg"
+    alt="AIO"
+    class="absolute top-[24px] left-[6px] w-9 h-9 object-contain block select-none pointer-events-none z-20 [app-region:no-drag]"
+  />
+);
+
+/**
+ * Brand header: fixed-width mode-switch card on the right; the logo is the
+ * shared SidebarBrandLogo overlay anchored to the panel root.
  * Mirrors the tab strip's 40px/34px row so icons and tab labels share one
  * horizontal centre line.
  */
 export const SidebarBrandHeader: Component<{ section: WorkbenchSection }> = (props) => (
   <div class="h-10 shrink-0 flex items-end mb-2 [app-region:drag]">
     <div class="h-9 w-full flex items-center gap-1">
-      <img
-        src="/icons/app-logo/logo.svg"
-        alt="AIO"
-        class="w-9 h-9 ml-1 object-contain block [app-region:no-drag]"
-      />
       <div class="flex-1 h-full [app-region:drag]" />
       <WorkbenchModeMenu section={props.section} />
     </div>

@@ -5,6 +5,7 @@
  */
 import { Component, type JSX } from 'solid-js';
 import Icon from './Icon';
+import { SidebarBrandLogo } from './SidebarChrome';
 
 export interface WorkbenchSidebarPanelProps {
   width: number;
@@ -79,6 +80,7 @@ export const WorkbenchSidebarPanel: Component<WorkbenchSidebarPanelProps> = (pro
       }}
       onContextMenu={(e) => e.preventDefault()}
     >
+      <SidebarBrandLogo />
       <div class="relative flex-1 min-h-0">
         {/* Expanded layer — curtain-style soft reveal: content keeps its full layout
             without reflow, clipped at the panel edge with a soft mask fade. */}

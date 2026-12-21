@@ -39,6 +39,7 @@ import ProjectCreateModal from './ProjectCreateModal';
 import TopicList from './TopicList';
 import {
   SidebarBrandHeader,
+  SidebarBrandLogo,
   SidebarSettingsRow,
   WorkbenchModeMenu,
 } from '../../../shared/components/SidebarChrome';
@@ -389,6 +390,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
       }}
       onContextMenu={(e) => e.preventDefault()}
     >
+      <SidebarBrandLogo />
       <div class="relative flex-1 min-h-0">
         {/* Expanded state - curtain-style soft reveal: content keeps its full layout without reflow, the part beyond the panel is clipped, and the right edge uses a mask fade instead of a hard clip */}
         <div
@@ -604,10 +606,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
           transition: props.isResizing ? 'none' : 'opacity 0.3s ease-out',
         }}
       >
-        <div class="flex flex-col items-center gap-3 py-2 h-full">
-          <div class="h-10 shrink-0 w-full flex items-center justify-center">
-            <img src="/icons/app-logo/logo.svg" alt="AIO" class="w-9 h-9 object-contain block" />
-          </div>
+        <div class="flex flex-col items-center gap-3 pt-[72px] pb-2 h-full">
           <WorkbenchModeMenu section="chat" inRail />
           <div class="flex-1 w-full" />
           <button

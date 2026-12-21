@@ -139,10 +139,7 @@ const AppsSidebar: Component<AppsSidebarProps> = (props) => {
         </>
       }
       rail={
-        <div class="flex flex-col items-center gap-3 py-2 h-full">
-          <div class="h-10 shrink-0 w-full flex items-center justify-center">
-            <img src="/icons/app-logo/logo.svg" alt="AIO" class="w-9 h-9 object-contain block" />
-          </div>
+        <div class="flex flex-col items-center gap-3 pt-[72px] pb-2 h-full">
           <WorkbenchModeMenu section="apps" inRail />
           <div class="flex flex-col items-center gap-1 flex-1 w-full overflow-y-auto">
             <button

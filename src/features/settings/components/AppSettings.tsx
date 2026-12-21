@@ -77,8 +77,8 @@ const CARD_CLASS = 'settings-card p-6 animate-row-in';
 const AppSettings: Component = () => {
   const [autoStart, setAutoStart] = createSignal(false);
   const [closeBehavior, setCloseBehavior] = createSignal('exit'); // Window close-button behavior: "exit" | "tray"
-  const [maxToolRounds, setMaxToolRounds] = createSignal(25); // Max tool-call rounds per agent turn (0 = unlimited; default 25)
-  const [maxConcurrentSubagents, setMaxConcurrentSubagents] = createSignal(5); // Max concurrent subagents (0 = unlimited; default 5)
+  const [maxToolRounds, setMaxToolRounds] = createSignal(25); // Max tool-call rounds per agent turn (-1 = unlimited; 0 forbidden; default 25)
+  const [maxConcurrentSubagents, setMaxConcurrentSubagents] = createSignal(5); // Max concurrent subagents (-1 = unlimited; 0 forbidden; default 5)
 
   const [version, setVersion] = createSignal(''); // App version
   const [checkUpdating, setCheckUpdating] = createSignal(false); // Manual update check in progress
@@ -461,9 +461,6 @@ const AppSettings: Component = () => {
             <span class="block text-[rgba(var(--text-base-rgb),0.93)] text-[14px]">
               {t('app.maxToolRounds.title')}
             </span>
-            <p class="text-xs text-[rgba(var(--text-base-rgb),0.45)] mt-1">
-              {t('app.maxToolRounds.description')}
-            </p>
           </div>
 
           <NumberInput
@@ -471,6 +468,8 @@ const AppSettings: Component = () => {
             min={-1}
             max={2000}
             fallback={25}
+            minLabel={t('common.unlimited')}
+            class="w-[104px]"
             onInput={(clamped) => {
               // 0 is forbidden: snap it PAST in the direction of travel — stepping up
               // from -1 lands on 1, stepping down from 1 (or typing 0) lands on -1
@@ -492,9 +491,6 @@ const AppSettings: Component = () => {
             <span class="block text-[rgba(var(--text-base-rgb),0.93)] text-[14px]">
               {t('app.maxConcurrentSubagents.title')}
             </span>
-            <p class="text-xs text-[rgba(var(--text-base-rgb),0.45)] mt-1">
-              {t('app.maxConcurrentSubagents.description')}
-            </p>
           </div>
 
           <NumberInput
@@ -502,6 +498,8 @@ const AppSettings: Component = () => {
             min={-1}
             max={32}
             fallback={5}
+            minLabel={t('common.unlimited')}
+            class="w-[104px]"
             onInput={(clamped) => {
               // 0 is forbidden: snap it PAST in the direction of travel — stepping up
               // from -1 lands on 1, stepping down from 1 (or typing 0) lands on -1

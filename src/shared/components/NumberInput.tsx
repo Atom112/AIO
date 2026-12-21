@@ -9,7 +9,7 @@
  * Arrow clicks / keyboard up-down keys / typed input are all clamped to [min, max];
  * the arrow buttons stay out of the tab order and prevent default on mousedown to keep input focus.
  */
-import { Component } from 'solid-js';
+import { Component, createEffect, createSignal } from 'solid-js';
 import Icon from './Icon';
 
 const inputClass =
@@ -25,35 +25,68 @@ const NumberInput: Component<{
   onInput: (value: number) => void;
   /** Fallback value used when input is invalid (empty/non-numeric); defaults to min */
   fallback?: number;
+  /** Label shown instead of the raw value while it equals `min` (e.g. -1 = unlimited) */
+  minLabel?: string;
   /** Container width class; defaults to w-[84px] */
   class?: string;
 }> = (props) => {
+  const [focused, setFocused] = createSignal(false);
+  const [draft, setDraft] = createSignal('');
+  createEffect(() => setDraft(String(props.value)));
+
   const clamp = (raw: number) =>
     Number.isFinite(raw)
       ? Math.min(props.max, Math.max(props.min, Math.round(raw)))
       : (props.fallback ?? props.min);
-
   return (
     <div class={`relative ${props.class ?? 'w-[84px]'}`}>
       <input
-        type="number"
+        type="text"
+        inputMode="numeric"
         class={inputClass}
-        min={props.min}
-        max={props.max}
-        step={1}
-        value={props.value}
+        value={
+          !focused() && props.minLabel && props.value === props.min
+            ? props.minLabel
+            : focused()
+              ? draft()
+              : String(props.value)
+        }
+        onFocus={(e) => {
+          const input = e.currentTarget;
+          setFocused(true);
+          setDraft(String(props.value));
+          queueMicrotask(() => input.select());
+        }}
+        onBlur={() => {
+          setFocused(false);
+          setDraft(String(props.value));
+        }}
         onInput={(e) => {
           const raw = e.currentTarget.value;
           // Cleared field -> fallback (Number('') is 0, which would otherwise masquerade as a real value)
           if (raw.trim() === '') {
+            setDraft('');
             props.onInput(props.fallback ?? props.min);
             return;
           }
           const n = Number(raw);
-          // Partial numeric input (e.g. a lone "-"): ignore the keystroke so the
-          // user can finish typing a negative value without the field resetting
-          if (!Number.isFinite(n)) return;
-          props.onInput(Math.min(props.max, Math.max(props.min, Math.round(n))));
+          // Partial numeric input (e.g. a lone "-"): keep the draft so the user
+          // can finish typing a negative value without the field resetting
+          if (!Number.isFinite(n)) {
+            setDraft(raw);
+            return;
+          }
+          setDraft(raw);
+          props.onInput(clamp(n));
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            props.onInput(clamp(props.value + 1));
+          } else if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            props.onInput(clamp(props.value - 1));
+          }
         }}
       />
       <div class="absolute right-1.5 top-1/2 -translate-y-1/2 flex flex-col">

@@ -281,12 +281,15 @@ export const Dropdown = <V extends string = string>(props: DropdownProps<V>) => 
             </>
           }
         >
-          <Show
-            when={props.trigger}
-            fallback={<span class="truncate text-xs">{current()?.label ?? ''}</span>}
-          >
-            {props.trigger!(current())}
-          </Show>
+          <span class="flex items-center gap-px">
+            <Show
+              when={props.trigger}
+              fallback={<span class="truncate text-xs">{current()?.label ?? ''}</span>}
+            >
+              {props.trigger!(current())}
+            </Show>
+            <Icon name="chevron-down" size={10} class="shrink-0 opacity-70" />
+          </span>
         </Show>
       </button>
 

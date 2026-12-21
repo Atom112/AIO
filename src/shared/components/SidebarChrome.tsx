@@ -36,13 +36,11 @@ const NAV_PATH: Record<WorkbenchSection, string> = {
   apps: '/apps',
 };
 
-/** Card geometry shared by the closed trigger and the expanded menu track. */
+/** Card geometry: the rail uses a tighter pad so 32px rows stay square in the 36px card. */
 const CARD_PAD_PX = 6;
+const RAIL_CARD_PAD_PX = 2;
 const ROW_HEIGHT_PX = 32;
 const ROW_GAP_PX = 2;
-const CLOSED_HEIGHT_PX = ROW_HEIGHT_PX + 2 * CARD_PAD_PX;
-const OPEN_HEIGHT_PX =
-  MODE_ORDER.length * ROW_HEIGHT_PX + (MODE_ORDER.length - 1) * ROW_GAP_PX + 2 * CARD_PAD_PX;
 
 /** Fresh icon element per render (shared JSX nodes would be moved between mounts). */
 function modeIcon(id: WorkbenchSection): JSX.Element {
@@ -109,6 +107,11 @@ export const WorkbenchModeMenu: Component<{
   let rootRef: HTMLDivElement | undefined;
   let triggerRef: HTMLButtonElement | undefined;
 
+  const padPx = () => (props.inRail ? RAIL_CARD_PAD_PX : CARD_PAD_PX);
+  const closedHeightPx = () => ROW_HEIGHT_PX + 2 * padPx();
+  const openHeightPx = () =>
+    MODE_ORDER.length * ROW_HEIGHT_PX + (MODE_ORDER.length - 1) * ROW_GAP_PX + 2 * padPx();
+
   const currentLabel = () => t(MODE_LABEL[props.section]);
 
   const selectMode = (mode: WorkbenchSection) => {
@@ -149,7 +152,7 @@ export const WorkbenchModeMenu: Component<{
         'w-1/2 [app-region:no-drag]': !props.inRail,
         'w-9': props.inRail,
       }}
-      style={{ height: `${CLOSED_HEIGHT_PX}px` }}
+      style={{ height: `${closedHeightPx()}px` }}
     >
       <div
         class="absolute top-0 left-0 w-full rounded-xl overflow-hidden will-change-[height]"
@@ -158,8 +161,8 @@ export const WorkbenchModeMenu: Component<{
           'z-40 bg-[rgb(var(--surface-bg))] shadow-[var(--shadow-acrylic)]': open(),
         }}
         style={{
-          height: open() ? `${OPEN_HEIGHT_PX}px` : `${CLOSED_HEIGHT_PX}px`,
-          padding: `${CARD_PAD_PX}px`,
+          height: open() ? `${openHeightPx()}px` : `${closedHeightPx()}px`,
+          padding: `${padPx()}px`,
           transition:
             'height 300ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 300ms cubic-bezier(0.16, 1, 0.3, 1), background-color 200ms ease-out',
         }}
@@ -177,9 +180,9 @@ export const WorkbenchModeMenu: Component<{
             'opacity-100 pointer-events-auto': !open(),
           }}
           style={{
-            top: `${CARD_PAD_PX}px`,
-            left: `${CARD_PAD_PX}px`,
-            right: `${CARD_PAD_PX}px`,
+            top: `${padPx()}px`,
+            left: `${padPx()}px`,
+            right: `${padPx()}px`,
           }}
           onClick={() => setOpen(!open())}
           aria-haspopup="listbox"

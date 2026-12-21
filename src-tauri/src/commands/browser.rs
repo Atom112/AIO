@@ -55,40 +55,34 @@ pub async fn save_browser_config(
         .map_err(|e| e.to_string())?
 }
 
-/// Detect the browser for the given (possibly unsaved) settings.
-///
-/// An explicit path that does not exist is an error so the UI can flag it;
-/// auto-detection returning nothing is `{ found: false }`.
+/// Detect the auto-selected browser (Chrome/Edge/Chromium); `{ found: false }`
+/// when none is installed.
 #[tauri::command(async)]
-pub async fn detect_browser(config: BrowserConfig) -> Result<BrowserInstallInfo, String> {
-    tokio::task::spawn_blocking(move || {
-        let normalized = browser::normalize_config(config)?;
-        match detect::detect_browser(&normalized)? {
-            Some(install) => Ok(BrowserInstallInfo {
-                found: true,
-                path: Some(install.path.to_string_lossy().into_owned()),
-                version: install.version,
-            }),
-            None => Ok(BrowserInstallInfo {
-                found: false,
-                path: None,
-                version: None,
-            }),
-        }
+pub async fn detect_browser() -> Result<BrowserInstallInfo, String> {
+    tokio::task::spawn_blocking(|| match detect::detect_browser() {
+        Some(install) => BrowserInstallInfo {
+            found: true,
+            path: Some(install.path.to_string_lossy().into_owned()),
+            version: install.version,
+        },
+        None => BrowserInstallInfo {
+            found: false,
+            path: None,
+            version: None,
+        },
     })
     .await
-    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
 }
 
-/// Launch the configured browser headless against a temp profile, report its
+/// Launch the auto-detected browser headless against a temp profile, report its
 /// version, and remove the temp profile. This is the Settings "Test" action.
 #[tauri::command(async)]
-pub async fn test_browser(config: BrowserConfig) -> Result<BrowserTestResult, String> {
-    let normalized = browser::normalize_config(config)?;
+pub async fn test_browser() -> Result<BrowserTestResult, String> {
     let temp = std::env::temp_dir().join(format!("aio-browser-test-{}", uuid::Uuid::new_v4()));
     let launched = tokio::time::timeout(
         std::time::Duration::from_secs(30),
-        crate::utils::browser::test_launch(&normalized, temp.clone()),
+        crate::utils::browser::test_launch(temp.clone()),
     )
     .await
     .unwrap_or_else(|_| {
@@ -99,11 +93,10 @@ pub async fn test_browser(config: BrowserConfig) -> Result<BrowserTestResult, St
     });
     let _ = std::fs::remove_dir_all(&temp);
     let version = launched?;
-    // Report the executable that the test actually resolved (auto-detected when
-    // no path is configured).
-    let detected = tokio::task::spawn_blocking(move || detect::detect_browser(&normalized))
+    // Report the executable that the test actually resolved.
+    let detected = tokio::task::spawn_blocking(detect::detect_browser)
         .await
-        .map_err(|e| e.to_string())??;
+        .map_err(|e| e.to_string())?;
     let path = detected
         .map(|install| install.path.to_string_lossy().into_owned())
         .unwrap_or_default();

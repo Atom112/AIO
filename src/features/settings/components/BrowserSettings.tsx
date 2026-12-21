@@ -2,20 +2,18 @@
  * BrowserSettings — "Browser control" settings card.
  *
  * Configures the isolated Chrome/Edge process that backs the `browser_*` agent
- * tools: enabled toggle, explicit executable (or auto-detect), headless mode, and
- * an optional origin allowlist. "Clear" wipes every profile/screenshot (signed-in
- * data) but keeps this settings file.
+ * tools: enabled toggle, headless mode, and an optional origin allowlist. The
+ * browser executable is auto-detected. "Clear" wipes every profile/screenshot
+ * (signed-in data) but keeps this settings file.
  */
 import { Component, createSignal, onMount, Show } from 'solid-js';
 import Switch from '../../../shared/components/Switch';
-import Icon from '../../../shared/components/Icon';
 import {
   btnDangerOutline,
   btnSecondarySm,
   btnSuccessOutline,
 } from '../../../shared/components/buttonStyles';
 import { t } from '../../../core/i18n';
-import { pickOpenPath } from '../../../core/api/dialog';
 import {
   detectBrowser,
   loadBrowserConfig,
@@ -31,7 +29,6 @@ const INPUT_CLASS =
 
 const EMPTY: BrowserConfig = {
   enabled: true,
-  executablePath: '',
   headless: false,
   allowedOrigins: [],
 };
@@ -50,9 +47,9 @@ const BrowserSettings: Component = () => {
 
   const patch = (next: Partial<BrowserConfig>) => setConfig({ ...config(), ...next });
 
-  const refreshDetection = async (cfg: BrowserConfig) => {
+  const refreshDetection = async () => {
     try {
-      setDetected(await detectBrowser(cfg));
+      setDetected(await detectBrowser());
     } catch {
       setDetected({ found: false, path: null, version: null });
     }
@@ -63,7 +60,7 @@ const BrowserSettings: Component = () => {
       const loaded = await loadBrowserConfig();
       setConfig(loaded);
       setOriginsText(loaded.allowedOrigins.join('\n'));
-      await refreshDetection(loaded);
+      await refreshDetection();
     } catch {
       setSaveState('error');
     }
@@ -77,15 +74,6 @@ const BrowserSettings: Component = () => {
       .filter((line) => line.length > 0),
   });
 
-  const browse = async () => {
-    try {
-      const picked = await pickOpenPath();
-      if (picked) patch({ executablePath: picked });
-    } catch {
-      // A cancelled/failed dialog leaves the current value untouched.
-    }
-  };
-
   const save = async () => {
     setSaveState('saving');
     setBusy(true);
@@ -95,7 +83,7 @@ const BrowserSettings: Component = () => {
       setOriginsText(saved.allowedOrigins.join('\n'));
       setSaveState('saved');
       window.setTimeout(() => setSaveState('idle'), 1500);
-      await refreshDetection(saved);
+      await refreshDetection();
     } catch {
       setSaveState('error');
     } finally {
@@ -106,7 +94,7 @@ const BrowserSettings: Component = () => {
   const detect = async () => {
     setBusy(true);
     try {
-      await refreshDetection(currentWithOrigins());
+      await refreshDetection();
     } finally {
       setBusy(false);
     }
@@ -120,7 +108,7 @@ const BrowserSettings: Component = () => {
       const saved = await saveBrowserConfig(currentWithOrigins());
       setConfig(saved);
       setOriginsText(saved.allowedOrigins.join('\n'));
-      const result = await testBrowser(saved);
+      const result = await testBrowser();
       setTestResult({ ok: true, text: t('app.browser.testOk', { version: result.version }) });
     } catch (error) {
       setTestResult({ ok: false, text: String(error) });
@@ -167,35 +155,13 @@ const BrowserSettings: Component = () => {
           />
         </div>
 
-        <div class="flex flex-col gap-2">
-          <span class="text-sm text-[rgba(var(--text-base-rgb),0.7)]">
-            {t('app.browser.executable')}
-          </span>
-          <div class="flex items-center gap-2">
-            <input
-              type="text"
-              class={INPUT_CLASS}
-              value={config().executablePath}
-              placeholder={t('app.browser.executablePlaceholder')}
-              onInput={(event) => patch({ executablePath: event.currentTarget.value })}
-            />
-            <button
-              class={`shrink-0 whitespace-nowrap ${btnSecondarySm}`}
-              onClick={() => void browse()}
-              disabled={busy()}
-            >
-              <Icon name="folder" size={12} />
-              <span>{t('app.browser.browse')}</span>
-            </button>
-          </div>
-          <span class="text-[11px] text-[rgba(var(--text-base-rgb),0.5)] break-all">
-            {detected()?.found
-              ? `${t('app.browser.detected')} ${detected()!.path ?? ''} (${detected()!.version ?? ''})`
-              : detected()
-                ? t('app.browser.notFound')
-                : t('app.browser.executablePlaceholder')}
-          </span>
-        </div>
+        <span class="text-[11px] text-[rgba(var(--text-base-rgb),0.5)] break-all">
+          {detected()?.found
+            ? `${t('app.browser.detected')} ${detected()!.path ?? ''} (${detected()!.version ?? ''})`
+            : detected()
+              ? t('app.browser.notFound')
+              : ''}
+        </span>
 
         <div class="flex flex-col gap-2">
           <span class="text-sm text-[rgba(var(--text-base-rgb),0.7)]">
@@ -205,11 +171,9 @@ const BrowserSettings: Component = () => {
             class={INPUT_CLASS}
             rows={3}
             value={originsText()}
+            placeholder={t('app.browser.allowedOriginsPlaceholder')}
             onInput={(event) => setOriginsText(event.currentTarget.value)}
           />
-          <span class="text-[11px] text-[rgba(var(--text-base-rgb),0.45)]">
-            {t('app.browser.allowedOriginsHint')}
-          </span>
         </div>
 
         <div class="flex flex-wrap items-center gap-2">

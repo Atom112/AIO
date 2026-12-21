@@ -9,13 +9,11 @@ export const loadBrowserConfig = () => invoke<BrowserConfig>('load_browser_confi
 export const saveBrowserConfig = (config: BrowserConfig) =>
   invoke<BrowserConfig>('save_browser_config', { config });
 
-/** Detect the browser for the given (possibly unsaved) settings. */
-export const detectBrowser = (config: BrowserConfig) =>
-  invoke<BrowserInstallInfo>('detect_browser', { config });
+/** Detect the auto-selected browser (Chrome/Edge/Chromium). */
+export const detectBrowser = () => invoke<BrowserInstallInfo>('detect_browser');
 
-/** Launch the browser headless against a temp profile and report its version. */
-export const testBrowser = (config: BrowserConfig) =>
-  invoke<BrowserTestResult>('test_browser', { config });
+/** Launch the auto-detected browser headless against a temp profile and report its version. */
+export const testBrowser = () => invoke<BrowserTestResult>('test_browser');
 
 /** Close every session and delete all profiles/screenshots (config is kept). */
 export const resetBrowserProfiles = () => invoke<void>('reset_browser_profiles');

@@ -37,7 +37,7 @@ const NAV_PATH: Record<WorkbenchSection, string> = {
 };
 
 /** Card geometry: the rail uses a tighter pad so 32px rows stay square in the 36px card. */
-const CARD_PAD_PX = 6;
+const CARD_PAD_PX = 4;
 const RAIL_CARD_PAD_PX = 2;
 const ROW_HEIGHT_PX = 32;
 const ROW_GAP_PX = 2;
@@ -63,7 +63,7 @@ const ModeOptionRow: Component<{
     aria-selected={props.selected}
     tabIndex={props.tabIndex}
     class={`h-8 w-full flex items-center rounded-lg cursor-pointer transition-colors duration-150 ${
-      props.iconOnly ? 'justify-center px-0' : 'gap-1 px-1.5 text-left'
+      props.iconOnly ? 'justify-center px-0' : 'gap-1 px-1 text-left'
     } ${
       props.selected
         ? 'bg-[rgba(var(--primary-rgb),0.16)] text-[rgb(var(--text-base-rgb))] hover:bg-[rgba(var(--primary-rgb),0.22)]'
@@ -175,7 +175,7 @@ export const WorkbenchModeMenu: Component<{
           class="absolute h-8 flex items-center rounded-lg border-0 bg-transparent cursor-pointer transition-all duration-150"
           classList={{
             'justify-center': props.inRail,
-            'gap-1 px-1.5 text-left': !props.inRail,
+            'gap-1 px-1 text-left': !props.inRail,
             'opacity-0 pointer-events-none': open(),
             'opacity-100 pointer-events-auto': !open(),
           }}

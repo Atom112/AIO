@@ -139,22 +139,22 @@ export const WorkbenchModeMenu: Component<{
     <div
       ref={rootRef}
       class="relative shrink-0"
-      classList={{ 'w-[55%] h-10 [app-region:no-drag]': !props.inRail }}
+      classList={{ 'w-[45%] h-10 [app-region:no-drag]': !props.inRail }}
     >
       <Show
         when={props.inRail}
         fallback={
           <div
-            class="absolute top-0 left-0 w-full rounded-xl bg-[rgb(var(--surface-bg))] overflow-hidden will-change-[height]"
+            class="absolute top-0 left-0 w-full rounded-xl overflow-hidden will-change-[height]"
             classList={{
-              'z-20': !open(),
-              'z-40 shadow-[var(--shadow-acrylic)]': open(),
+              'z-20 bg-transparent': !open(),
+              'z-40 bg-[rgb(var(--surface-bg))] shadow-[var(--shadow-acrylic)]': open(),
             }}
             style={{
               height: open() ? `${OPEN_HEIGHT_PX}px` : `${CLOSED_HEIGHT_PX}px`,
               padding: `${CARD_PAD_PX}px`,
               transition:
-                'height 300ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 300ms cubic-bezier(0.16, 1, 0.3, 1)',
+                'height 300ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 300ms cubic-bezier(0.16, 1, 0.3, 1), background-color 200ms ease-out',
             }}
           >
             <button
@@ -162,7 +162,7 @@ export const WorkbenchModeMenu: Component<{
               id={triggerId}
               type="button"
               tabIndex={open() ? -1 : 0}
-              class="absolute top-[4px] left-[4px] right-[4px] h-8 flex items-center gap-1 px-1 rounded-lg border-0 bg-transparent cursor-pointer text-left transition-all duration-150 hover:bg-[var(--hover-bg)]"
+              class="absolute top-[4px] left-[4px] right-[4px] h-8 flex items-center gap-1 px-1 rounded-lg border-0 bg-transparent cursor-pointer text-left transition-all duration-150"
               classList={{
                 'opacity-0 pointer-events-none': open(),
                 'opacity-100 pointer-events-auto': !open(),

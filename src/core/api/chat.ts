@@ -115,6 +115,9 @@ export const askBtwQuestion = (
   context: BtwQuestionContext,
 ) => invoke<void>('ask_btw_question', { ...creds, overlayId, messagesJson, ...context });
 
+/** Whether a topic has any persisted /btw side-question history. */
+export const hasBtwMessages = (topicId: string) => invoke<boolean>('has_btw_messages', { topicId });
+
 /** List one topic's persisted /btw side-question history (newest first). */
 export const listBtwMessages = (topicId: string) =>
   invoke<BtwMessage[]>('list_btw_messages', { topicId });

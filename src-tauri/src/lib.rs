@@ -235,6 +235,7 @@ pub fn run() {
             commands::llm::messages::append_message,
             commands::llm::btw::ask_btw_question,
             commands::llm::btw_history::list_btw_messages,
+            commands::llm::btw_history::has_btw_messages,
             commands::llm::btw_history::delete_btw_message,
             commands::llm::btw_history::clear_btw_messages,
             commands::llm::tasks::respond_agent_question,

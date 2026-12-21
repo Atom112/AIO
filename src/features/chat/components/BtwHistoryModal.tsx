@@ -24,6 +24,8 @@ interface BtwHistoryModalProps {
   /** Topic whose history is shown; null closes the content (draft/no topic). */
   topicId: string | null;
   onClose: () => void;
+  /** Called after a deletion/clear so the opener can refresh button visibility. */
+  onChanged?: () => void;
 }
 
 function formatTime(unixSecs: number): string {
@@ -70,6 +72,7 @@ const BtwHistoryModal: Component<BtwHistoryModalProps> = (props) => {
     try {
       await deleteBtwMessage(id);
       setItems((prev) => prev.filter((item) => item.id !== id));
+      props.onChanged?.();
     } catch (e) {
       setError(String(e));
     }
@@ -81,6 +84,7 @@ const BtwHistoryModal: Component<BtwHistoryModalProps> = (props) => {
     try {
       await clearBtwMessages(topicId);
       setItems([]);
+      props.onChanged?.();
     } catch (e) {
       setError(String(e));
     }

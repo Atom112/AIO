@@ -41,6 +41,7 @@ import {
 } from '../../../core/store/store';
 import type { QueuedUserMessage } from '../../../core/store/stream';
 import { pickOpenPath, pickOpenPaths, pickSavePath } from '../../../core/api/dialog';
+import { hasBtwMessages } from '../../../core/api/chat';
 import { copyStoredImage } from '../../../core/api/attachment';
 import {
   registerCommand,
@@ -215,6 +216,42 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
   const [branchToast, setBranchToast] = createSignal<string | null>(null);
   // /btw history panel (persisted side questions of the active topic)
   const [btwHistoryOpen, setBtwHistoryOpen] = createSignal(false);
+  const [btwHistoryExists, setBtwHistoryExists] = createSignal(false);
+  let btwHistoryCheckSeq = 0;
+  const refreshBtwHistoryExists = async () => {
+    const topicId = props.activeTopic?.id;
+    const seq = ++btwHistoryCheckSeq;
+    if (!topicId) {
+      setBtwHistoryExists(false);
+      return;
+    }
+    try {
+      const exists = await hasBtwMessages(topicId);
+      if (seq === btwHistoryCheckSeq) setBtwHistoryExists(exists);
+    } catch {
+      if (seq === btwHistoryCheckSeq) setBtwHistoryExists(false);
+    }
+  };
+  createEffect(
+    on(
+      () => props.activeTopic?.id,
+      () => {
+        setBtwHistoryExists(false);
+        void refreshBtwHistoryExists();
+      },
+    ),
+  );
+  const finishedBtwOverlays = new Set<string>();
+  createEffect(() => {
+    let finishedNew = false;
+    for (const overlay of props.btwOverlays) {
+      if (!overlay.loading && !finishedBtwOverlays.has(overlay.id)) {
+        finishedBtwOverlays.add(overlay.id);
+        finishedNew = true;
+      }
+    }
+    if (finishedNew) void refreshBtwHistoryExists();
+  });
   // Subagent pull-up menu state
   // Message DOM element map (id → HTMLElement), used for exit animations
   const messageEls = new Map<string, HTMLElement>();
@@ -522,7 +559,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
             <TopicBreadcrumb topic={props.activeTopic} class="flex-1" />
             <div class="flex items-center shrink-0">
               <CollabRoomStrip topic={() => props.activeTopic} />
-              <Show when={props.activeTopic}>
+              <Show when={props.activeTopic && btwHistoryExists()}>
                 <button
                   class="group inline-flex items-center justify-center bg-transparent rounded-lg cursor-pointer w-7 h-7 mr-1 hover:w-[64px] transition-all duration-200 hover:px-2 hover:bg-[rgba(var(--text-base-rgb),0.06)]"
                   style={{
@@ -1186,6 +1223,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
         open={btwHistoryOpen()}
         topicId={props.activeTopic?.id ?? null}
         onClose={() => setBtwHistoryOpen(false)}
+        onChanged={() => void refreshBtwHistoryExists()}
       />
 
       <Show when={props.isDragging}>

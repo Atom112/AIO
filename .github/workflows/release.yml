@@ -37,7 +37,7 @@ jobs:
       - name: Checkout models data
         shell: bash
         env:
-          MODELS_DATA_REF: 96b6c4fbd9c2c69ac10e12cca71110540ee19454
+          MODELS_DATA_REF: 899a196adf82f6768f182610fb1dd1123ce31886
         run: |
           MODELS_DATA_DIR="${GITHUB_WORKSPACE}/../aio-models-data"
           rm -rf "$MODELS_DATA_DIR"

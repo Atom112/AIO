@@ -2,6 +2,51 @@
 
 # Changelog
 
+## [v1.0.0-alpha.8]
+
+<sup>Released on **2026-12-21**</sup>
+
+本版本主题：**安全加固与交互补全**——原生 CDP 浏览器工具、回合中消息队列（steering）、`/btw` 历史记录与标签栏拖拽排序落地，同时完成第二轮安全审计的权限 / 云同步 / 附件 / 微应用 / 出站请求修复，并升级依赖解决 Dependabot 告警。
+
+### 原生浏览器工具（CDP）
+
+- **`browser_*` 原生工具**：新增基于 chromiumoxide 的 `browser_session` / `browser_snapshot` / `browser_action` / `browser_read` / `browser_script` / `browser_screenshot`，由独立的 Chrome/Edge 进程驱动；每个项目（无项目时为全局）使用一个持久化 profile，所有话题共享并按会话串行访问，profile 存放在应用数据目录、位于项目沙箱之外
+- **页面快照与引用**：ARIA/DOM 文本快照带 `@eN` 引用，支持标签管理、控制台/网络捕获、旧引用校验；页面脚本执行仅在「本机全权」模式可用
+- **URL 策略与权限**：仅允许 http/https（`about:blank` 例外），拒绝携带凭据的 URL 与云元数据地址，私有网段需显式 origin 白名单；快照/读取/截图允许，`browser_session` / `browser_action` 在普通模式需确认、完全权限放行、计划模式拒绝；允许规则将 `browser_action` 限定到 `<origin>/**`、`browser_session` 限定到精确 profile 路径
+- **设置卡片**：支持启用 / 无头模式 / 可执行文件 / 允许来源 / 测试 / 清理配置，新增 browser-config IPC 命令；主窗口销毁时清理进程树，空闲 15 分钟自动回收
+- **定位与点击后校验**：所有动作均按 `tab_id` 选中目标标签，读操作同步刷新当前视图；点击/输入/选择等可能触发导航的动作在派发后再次校验 URL 策略，审批提示绑定目标标签 URL
+
+### 对话与输入体验
+
+- **回合中消息队列（steering）**：Agent 运行中发送的消息不再被丢弃，而是正常持久化为用户消息并进入后端队列，在轮次边界（上一轮工具结果之后、下一次 LLM 调用之前）注入；回合提前结束（含用户停止）时未投递消息在重命名/压缩完成后作为新回合重新发送。队列在状态栏以摘要行 + 逐条移除按钮展示，发送与停止拆分为独立按钮，回合结束后空消息不再永久显示思考指示器
+- **`/btw` 历史记录**：新增 `btw_messages`（schema v24），与主消息表隔离，不进入主上下文、导出、token 统计与云同步；流式回答每 2 秒检查点、启动时将遗留 running 行标记为中断；对话页眉 BTW 按钮可打开浏览 / 删除 / 清空历史。修复侧问回答中泄漏的工具调用标记（DSML 信封），历史回放时以 `reasoning_content` 还原推理内容
+- **标签栏拖拽排序**：话题、子智能体视图与文件 Diff 标签共享同一持久化显示顺序，可互相拖拽；设置标签固定在末尾。使用稳定 tab key 对齐 store，拖动时有半透明浮层与 VSCode 风格单槽位插入提示，顺序在重挂载与重启后保持
+- **其他修复**：移除对话记录中误导性的 handoff 提示；消息流预留滚动条槽位避免跳动；分支切换失败展示 git 的真实错误；任务板移入状态栏分区并持久化折叠状态，全部完成后可手动关闭
+
+### 设置与界面
+
+- 统一所有设置页与调色板列表的卡片表面（同一边距与亚克力背景），移除独立的供应商目录同步卡片，将同步按钮与结果并入供应商搜索工具栏；本地模型硬件提示与刷新按钮合并到一行
+
+### 安全与健壮性
+
+- **命令链校验**：命令规则将换行符与裸 `&` 同样视为链式操作符（SEC-02），防止 `git status\ncurl ...` 之类绕过已批准前缀
+- **权限文件**：损坏的 `permissions.json` 在写入前先隔离为 `permissions.corrupt.bak`；自动规则写入不再确认仓库级权限规则
+- **云同步**：会话令牌绑定到签发来源 origin，所有携带令牌的命令校验同源；应用同步助手时忽略远端 `agentMode`（新同步助手以 `off` 开始，档位只能由本地修改）；附件同步失败降级且预览与 id/sha 绑定
+- **出站请求**：生成图片下载与网页抓取统一走固定 SSRF 策略的 `utils::http_fetch`（逐跳 URL 校验 + DNS 固定 + 响应体上限），默认拒绝回环 / 私有网段 / 元数据地址
+- **微应用**：KV 配额改为按 UTF-8 字节计数并在启动时自愈一次；重装改为暂存目录 + 原子交换，复制失败保留旧 bundle；导入/导出路径必须来自后端对话框确认
+- **附件读取**：聊天附件与文件内容读取必须来自用户手势（后端原生文件选择器或系统拖放审批队列），渲染层伪造路径无法读取本机文件
+- **Agent 稳定性**：修复取消时委托 worktree 泄漏、悬挂 `tool_calls` 检查点为取消占位符、后台子代理 panic 收口、会话 `ensure_session` 并发竞态；Codex harness 派生前原子预订回合并在子进程注册后立即处理提前 Stop；知识库迁移在事实写入失败时中止；`provider_id` 贯穿 `allAvailableModels`；用户操作失败不再被静默吞掉
+- **性能**：MCP 工具列表并发拉取并按输入顺序合并；助手启动加载合并为三条批量查询并补充持久化表征测试；`search_content` 默认跳过 VCS 与依赖目录（`.git` / `node_modules` / `target` / `dist` 等）
+
+### 依赖与维护
+
+- **Dependabot 告警修复**：`vite` 8.4.5、`dompurify` 3.5.2、`cross-spawn` 7.1.2、`minimatch` 11.0.20、`seroval` 1.6.12、`semver` 6.3.2、`@aio/models-data` 0.1.30（`zod` 4.6.7）；Rust `tauri-plugin-updater` 2.14.1（改用 `zip` 9，移除旧版 `zip 4.6.1`）
+- `serde_yaml` 替换为维护中的 `serde_yaml_ng` 0.10；Tauri 版本文档同步到 2.12、微应用能力表与 vLLM 说明修正；移除仓库级 crates 镜像配置；修复跨平台 CI dead-code、权限测试隔离与文件大小门禁
+
+<p align="right"><a href="#top"><img src="/public/icons/top.svg"></img></a></p>
+
+[v1.0.0-alpha.8]: https://github.com/Atom112/AIO/releases/tag/v1.0.0-alpha.8
+
 ## [v1.0.0-alpha.7]
 
 <sup>Released on **2026-12-07**</sup>

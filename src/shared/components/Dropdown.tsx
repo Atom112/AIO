@@ -20,8 +20,6 @@ export interface DropdownOption<V extends string = string> {
   value: V;
   label: string;
   icon?: IconName;
-  /** File-path SVG icon (mask-image) for options whose icon lives under /public. */
-  iconSrc?: string;
   disabled?: boolean;
   /** Render this option's label in its own CSS font stack (font pickers). */
   fontFamily?: string;
@@ -35,27 +33,18 @@ export interface DropdownProps<V extends string = string> {
   placeholder?: string;
   /** Custom class applied to the trigger */
   class?: string;
-  /**
-   * Custom class applied to the trigger button, or a function of the open
-   * state for triggers that morph visually (capsule variant).
-   */
-  triggerClass?: string | ((isOpen: boolean) => string);
+  /** Custom class applied to the trigger button (e.g. height alignment in toolbars) */
+  triggerClass?: string;
   /** Trigger alignment */
   align?: 'left' | 'right';
   /**
-   * Visual variant: "solid" (default — dark acrylic trigger, toolbars),
+   * Visual variant: "solid" (default — dark acrylic trigger, toolbars) or
    * "ghost" (transparent trigger with border-dim — settings rows, matching
-   * the language-selector style), or "capsule" (compact icon trigger that
-   * morphs into the selected item while open; the menu can omit the current
-   * option via hideSelected).
+   * the language-selector style).
    */
-  variant?: 'solid' | 'ghost' | 'capsule';
-  /** Custom trigger renderer (e.g. to insert icons); receives the open accessor. */
-  trigger?: (current: DropdownOption<V> | undefined, isOpen: () => boolean) => JSX.Element;
-  /** Native tooltip and accessible name for the trigger button */
-  triggerTitle?: string;
-  /** Omit the current value from the open menu (it is represented by the trigger). */
-  hideSelected?: boolean;
+  variant?: 'solid' | 'ghost';
+  /** Custom trigger renderer (e.g. to insert icons) */
+  trigger?: (current: DropdownOption<V> | undefined) => JSX.Element;
   /** Disables the whole dropdown */
   disabled?: boolean;
   /** Unique ID (used for aria) */
@@ -187,17 +176,11 @@ export const Dropdown = <V extends string = string>(props: DropdownProps<V>) => 
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const dir = e.key === 'ArrowDown' ? 1 : -1;
-      const enabledOptions = (
-        props.hideSelected ? props.options.filter((o) => o.value !== props.value) : props.options
-      ).filter((o) => !o.disabled);
+      const enabledOptions = props.options.filter((o) => !o.disabled);
       if (enabledOptions.length === 0) return;
       const currentIdx = enabledOptions.findIndex((o) => o.value === props.value);
       const nextIdx =
-        currentIdx < 0
-          ? dir > 0
-            ? 0
-            : enabledOptions.length - 1
-          : (currentIdx + dir + enabledOptions.length) % enabledOptions.length;
+        currentIdx < 0 ? 0 : (currentIdx + dir + enabledOptions.length) % enabledOptions.length;
       props.onChange(enabledOptions[nextIdx].value);
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
@@ -222,29 +205,14 @@ export const Dropdown = <V extends string = string>(props: DropdownProps<V>) => 
         type="button"
         id={props.id}
         disabled={props.disabled}
-        title={props.triggerTitle}
         class={
-          props.variant === 'capsule'
-            ? `inline-flex items-center justify-center cursor-pointer outline-none select-none transition-all duration-200 focus-visible:ring-2 focus-visible:ring-[rgba(var(--primary-rgb),0.35)] ${
-                typeof props.triggerClass === 'function'
-                  ? props.triggerClass(open())
-                  : (props.triggerClass ?? '')
-              }`
-            : props.variant === 'ghost'
-              ? // Ghost variant: transparent trigger matching the language-selector style
-                `w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-xs text-left cursor-pointer outline-none border border-[var(--border-dim)] transition-all duration-150 text-[rgba(var(--text-base-rgb),0.8)] hover:border-[rgba(var(--primary-rgb),0.5)] ${
-                  typeof props.triggerClass === 'function'
-                    ? props.triggerClass(open())
-                    : (props.triggerClass ?? '')
-                }`
-              : `border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] px-[14px] cursor-pointer hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none focus:border-[rgba(var(--primary-rgb),0.55)] focus:bg-[rgba(0,0,0,0.35)] focus:shadow-[0_0_0_3px_rgba(var(--primary-rgb),0.12)] flex items-center gap-1.5 w-full text-center py-1 text-xs ${
-                  typeof props.triggerClass === 'function'
-                    ? props.triggerClass(open())
-                    : (props.triggerClass ?? '')
-                }`
+          props.variant === 'ghost'
+            ? // Ghost variant: transparent trigger matching the language-selector style
+              'w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-xs text-left cursor-pointer outline-none border border-[var(--border-dim)] transition-all duration-150 text-[rgba(var(--text-base-rgb),0.8)] hover:border-[rgba(var(--primary-rgb),0.5)]'
+            : `border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] px-[14px] cursor-pointer hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none focus:border-[rgba(var(--primary-rgb),0.55)] focus:bg-[rgba(0,0,0,0.35)] focus:shadow-[0_0_0_3px_rgba(var(--primary-rgb),0.12)] flex items-center gap-1.5 w-full text-center py-1 text-xs ${props.triggerClass ?? ''}`
         }
         style={
-          props.variant === 'ghost' || props.variant === 'capsule'
+          props.variant === 'ghost'
             ? undefined
             : {
                 appearance: 'none',
@@ -263,58 +231,38 @@ export const Dropdown = <V extends string = string>(props: DropdownProps<V>) => 
         }}
         aria-haspopup="listbox"
         aria-expanded={open()}
-        aria-label={props.triggerTitle}
       >
-        <Show
-          when={props.variant === 'capsule'}
-          fallback={
-            <>
-              <span class="flex-1 min-w-0 text-left">
-                <Show
-                  when={current() || props.trigger}
-                  fallback={
-                    <span class="text-[rgba(var(--text-base-rgb),0.5)]">
-                      {props.placeholder ?? t('common.placeholder')}
-                    </span>
-                  }
-                >
-                  <Show when={!props.trigger} fallback={props.trigger!(current(), open)}>
-                    <span
-                      class="truncate"
-                      style={
-                        current()!.fontFamily ? { 'font-family': current()!.fontFamily } : undefined
-                      }
-                    >
-                      {current()!.label}
-                    </span>
-                  </Show>
-                </Show>
+        <span class="flex-1 min-w-0 text-left">
+          <Show
+            when={current() || props.trigger}
+            fallback={
+              <span class="text-[rgba(var(--text-base-rgb),0.5)]">
+                {props.placeholder ?? t('common.placeholder')}
               </span>
-              {/* Chevron: inline Icon (currentColor follows the theme).
-                  The old data-URI SVG background never rendered: CSS vars do not
-                  resolve inside data-URI images, so the stroke fell back to none. */}
-              <Icon
-                name="chevron-down"
-                size={props.variant === 'ghost' ? 10 : 14}
-                class={
-                  props.variant === 'ghost'
-                    ? 'shrink-0 text-[rgba(var(--text-base-rgb),0.4)]'
-                    : 'shrink-0 opacity-60'
-                }
-              />
-            </>
-          }
-        >
-          <span class="flex items-center gap-px">
-            <Show
-              when={props.trigger}
-              fallback={<span class="truncate text-xs">{current()?.label ?? ''}</span>}
-            >
-              {props.trigger!(current(), open)}
+            }
+          >
+            <Show when={!props.trigger} fallback={props.trigger!(current())}>
+              <span
+                class="truncate"
+                style={current()!.fontFamily ? { 'font-family': current()!.fontFamily } : undefined}
+              >
+                {current()!.label}
+              </span>
             </Show>
-            <Icon name="chevron-down" size={10} class="shrink-0 opacity-70" />
-          </span>
-        </Show>
+          </Show>
+        </span>
+        {/* Chevron: inline Icon (currentColor follows the theme).
+            The old data-URI SVG background never rendered: CSS vars do not
+            resolve inside data-URI images, so the stroke fell back to none. */}
+        <Icon
+          name="chevron-down"
+          size={props.variant === 'ghost' ? 10 : 14}
+          class={
+            props.variant === 'ghost'
+              ? 'shrink-0 text-[rgba(var(--text-base-rgb),0.4)]'
+              : 'shrink-0 opacity-60'
+          }
+        />
       </button>
 
       <Portal mount={portalTarget()}>
@@ -329,13 +277,7 @@ export const Dropdown = <V extends string = string>(props: DropdownProps<V>) => 
           role="listbox"
           onClick={(e) => e.stopPropagation()}
         >
-          <For
-            each={
-              props.hideSelected
-                ? props.options.filter((o) => o.value !== props.value)
-                : props.options
-            }
-          >
+          <For each={props.options}>
             {(opt) => (
               <div
                 class="menu-item"
@@ -349,13 +291,8 @@ export const Dropdown = <V extends string = string>(props: DropdownProps<V>) => 
                   triggerRef?.focus();
                 }}
               >
-                <Show when={opt.iconSrc || opt.icon}>
-                  <Show
-                    when={opt.iconSrc}
-                    fallback={<Icon name={opt.icon!} size={13} class="shrink-0 opacity-70" />}
-                  >
-                    <Icon src={opt.iconSrc!} class="w-[13px] h-[13px] shrink-0 opacity-70" />
-                  </Show>
+                <Show when={opt.icon}>
+                  <Icon name={opt.icon} size={13} class="opacity-70" />
                 </Show>
                 <span
                   class="grow truncate"

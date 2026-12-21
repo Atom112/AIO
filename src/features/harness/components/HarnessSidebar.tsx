@@ -7,7 +7,11 @@ import { Component, For, createSignal } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import Icon from '../../../shared/components/Icon';
 import WorkbenchSidebarPanel from '../../../shared/components/WorkbenchSidebarPanel';
-import { SidebarBrandHeader, SidebarSettingsRow } from '../../../shared/components/SidebarChrome';
+import {
+  SidebarBrandHeader,
+  SidebarSettingsRow,
+  WorkbenchModeMenu,
+} from '../../../shared/components/SidebarChrome';
 import { openSettingsTab } from '../../../core/store/store';
 import {
   currentHarnessToolId,
@@ -173,20 +177,7 @@ const HarnessSidebar: Component<HarnessSidebarProps> = (props) => {
               <Icon name="plus" size={16} />
             </button>
           </div>
-          <button
-            class={railButton}
-            onClick={() => navigate('/chat')}
-            title={t('nav.chat') as string}
-          >
-            <Icon name="chat" size={16} />
-          </button>
-          <button
-            class={railButton}
-            onClick={() => navigate('/apps')}
-            title={t('nav.apps') as string}
-          >
-            <Icon src="/icons/app-logo/app-grid.svg" class="w-5 h-5" />
-          </button>
+          <WorkbenchModeMenu section="harness" triggerClass={railButton} menuUp />
           <button
             class={railButton}
             onClick={() => {

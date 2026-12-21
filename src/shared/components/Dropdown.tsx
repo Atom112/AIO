@@ -20,6 +20,8 @@ export interface DropdownOption<V extends string = string> {
   value: V;
   label: string;
   icon?: IconName;
+  /** File-path SVG icon (mask-image) for options whose icon lives under /public. */
+  iconSrc?: string;
   disabled?: boolean;
   /** Render this option's label in its own CSS font stack (font pickers). */
   fontFamily?: string;
@@ -38,13 +40,16 @@ export interface DropdownProps<V extends string = string> {
   /** Trigger alignment */
   align?: 'left' | 'right';
   /**
-   * Visual variant: "solid" (default — dark acrylic trigger, toolbars) or
+   * Visual variant: "solid" (default — dark acrylic trigger, toolbars),
    * "ghost" (transparent trigger with border-dim — settings rows, matching
-   * the language-selector style).
+   * the language-selector style), or "icon" (bare icon trigger with no
+   * chevron; sizing/colors come from triggerClass).
    */
-  variant?: 'solid' | 'ghost';
+  variant?: 'solid' | 'ghost' | 'icon';
   /** Custom trigger renderer (e.g. to insert icons) */
   trigger?: (current: DropdownOption<V> | undefined) => JSX.Element;
+  /** Native tooltip and accessible name for the trigger button */
+  triggerTitle?: string;
   /** Disables the whole dropdown */
   disabled?: boolean;
   /** Unique ID (used for aria) */
@@ -205,14 +210,17 @@ export const Dropdown = <V extends string = string>(props: DropdownProps<V>) => 
         type="button"
         id={props.id}
         disabled={props.disabled}
+        title={props.triggerTitle}
         class={
-          props.variant === 'ghost'
-            ? // Ghost variant: transparent trigger matching the language-selector style
-              'w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-xs text-left cursor-pointer outline-none border border-[var(--border-dim)] transition-all duration-150 text-[rgba(var(--text-base-rgb),0.8)] hover:border-[rgba(var(--primary-rgb),0.5)]'
-            : `border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] px-[14px] cursor-pointer hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none focus:border-[rgba(var(--primary-rgb),0.55)] focus:bg-[rgba(0,0,0,0.35)] focus:shadow-[0_0_0_3px_rgba(var(--primary-rgb),0.12)] flex items-center gap-1.5 w-full text-center py-1 text-xs ${props.triggerClass ?? ''}`
+          props.variant === 'icon'
+            ? `flex items-center justify-center p-0 border-0 bg-transparent cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[rgba(var(--primary-rgb),0.35)] ${props.triggerClass ?? ''}`
+            : props.variant === 'ghost'
+              ? // Ghost variant: transparent trigger matching the language-selector style
+                `w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-xs text-left cursor-pointer outline-none border border-[var(--border-dim)] transition-all duration-150 text-[rgba(var(--text-base-rgb),0.8)] hover:border-[rgba(var(--primary-rgb),0.5)] ${props.triggerClass ?? ''}`
+              : `border border-[rgba(var(--border-rgb),0.08)] rounded-lg text-[rgb(var(--text-base-rgb))] px-[14px] cursor-pointer hover:border-[rgba(var(--border-rgb),0.14)] focus:outline-none focus:border-[rgba(var(--primary-rgb),0.55)] focus:bg-[rgba(0,0,0,0.35)] focus:shadow-[0_0_0_3px_rgba(var(--primary-rgb),0.12)] flex items-center gap-1.5 w-full text-center py-1 text-xs ${props.triggerClass ?? ''}`
         }
         style={
-          props.variant === 'ghost'
+          props.variant === 'ghost' || props.variant === 'icon'
             ? undefined
             : {
                 appearance: 'none',
@@ -231,38 +239,55 @@ export const Dropdown = <V extends string = string>(props: DropdownProps<V>) => 
         }}
         aria-haspopup="listbox"
         aria-expanded={open()}
+        aria-label={props.triggerTitle}
       >
-        <span class="flex-1 min-w-0 text-left">
-          <Show
-            when={current() || props.trigger}
-            fallback={
-              <span class="text-[rgba(var(--text-base-rgb),0.5)]">
-                {props.placeholder ?? t('common.placeholder')}
+        <Show
+          when={props.variant === 'icon'}
+          fallback={
+            <>
+              <span class="flex-1 min-w-0 text-left">
+                <Show
+                  when={current() || props.trigger}
+                  fallback={
+                    <span class="text-[rgba(var(--text-base-rgb),0.5)]">
+                      {props.placeholder ?? t('common.placeholder')}
+                    </span>
+                  }
+                >
+                  <Show when={!props.trigger} fallback={props.trigger!(current())}>
+                    <span
+                      class="truncate"
+                      style={
+                        current()!.fontFamily ? { 'font-family': current()!.fontFamily } : undefined
+                      }
+                    >
+                      {current()!.label}
+                    </span>
+                  </Show>
+                </Show>
               </span>
-            }
-          >
-            <Show when={!props.trigger} fallback={props.trigger!(current())}>
-              <span
-                class="truncate"
-                style={current()!.fontFamily ? { 'font-family': current()!.fontFamily } : undefined}
-              >
-                {current()!.label}
-              </span>
-            </Show>
-          </Show>
-        </span>
-        {/* Chevron: inline Icon (currentColor follows the theme).
-            The old data-URI SVG background never rendered: CSS vars do not
-            resolve inside data-URI images, so the stroke fell back to none. */}
-        <Icon
-          name="chevron-down"
-          size={props.variant === 'ghost' ? 10 : 14}
-          class={
-            props.variant === 'ghost'
-              ? 'shrink-0 text-[rgba(var(--text-base-rgb),0.4)]'
-              : 'shrink-0 opacity-60'
+              {/* Chevron: inline Icon (currentColor follows the theme).
+                  The old data-URI SVG background never rendered: CSS vars do not
+                  resolve inside data-URI images, so the stroke fell back to none. */}
+              <Icon
+                name="chevron-down"
+                size={props.variant === 'ghost' ? 10 : 14}
+                class={
+                  props.variant === 'ghost'
+                    ? 'shrink-0 text-[rgba(var(--text-base-rgb),0.4)]'
+                    : 'shrink-0 opacity-60'
+                }
+              />
+            </>
           }
-        />
+        >
+          <Show
+            when={props.trigger}
+            fallback={<span class="truncate text-xs">{current()?.label ?? ''}</span>}
+          >
+            {props.trigger!(current())}
+          </Show>
+        </Show>
       </button>
 
       <Portal mount={portalTarget()}>
@@ -291,8 +316,13 @@ export const Dropdown = <V extends string = string>(props: DropdownProps<V>) => 
                   triggerRef?.focus();
                 }}
               >
-                <Show when={opt.icon}>
-                  <Icon name={opt.icon} size={13} class="opacity-70" />
+                <Show when={opt.iconSrc || opt.icon}>
+                  <Show
+                    when={opt.iconSrc}
+                    fallback={<Icon name={opt.icon!} size={13} class="shrink-0 opacity-70" />}
+                  >
+                    <Icon src={opt.iconSrc!} class="w-[13px] h-[13px] shrink-0 opacity-70" />
+                  </Show>
                 </Show>
                 <span
                   class="grow truncate"

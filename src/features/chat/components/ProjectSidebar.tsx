@@ -9,7 +9,6 @@ import {
   onCleanup,
 } from 'solid-js';
 import { Portal } from 'solid-js/web';
-import { useNavigate } from '@solidjs/router';
 import {
   datas,
   currentAssistantId,
@@ -38,7 +37,11 @@ import {
 } from '../../../shared/components/buttonStyles';
 import ProjectCreateModal from './ProjectCreateModal';
 import TopicList from './TopicList';
-import { SidebarBrandHeader, SidebarSettingsRow } from '../../../shared/components/SidebarChrome';
+import {
+  SidebarBrandHeader,
+  SidebarSettingsRow,
+  WorkbenchModeMenu,
+} from '../../../shared/components/SidebarChrome';
 import { t } from '../../../core/i18n';
 
 interface ProjectSidebarProps {
@@ -84,7 +87,6 @@ const DIALOG_ASST_ID = 'default-assistant-id';
  * keep the project/agent context.
  */
 const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
-  const navigate = useNavigate();
   const [showMenuDiv, setShowMenuDiv] = createSignal(false);
   const [isMenuAnimatingOut, setIsMenuAnimatingOut] = createSignal(false);
   const [menuState, setMenuState] = createSignal({
@@ -607,20 +609,11 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
             <img src="/icons/app-logo/logo.svg" alt="AIO" class="w-9 h-9 object-contain block" />
           </div>
           <div class="flex-1 w-full" />
-          <button
-            class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
-            onClick={() => navigate('/apps')}
-            title={t('nav.apps') as string}
-          >
-            <Icon src="/icons/app-logo/app-grid.svg" class="w-5 h-5" />
-          </button>
-          <button
-            class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
-            onClick={() => navigate('/harness')}
-            title={t('nav.harness') as string}
-          >
-            <Icon src="/icons/app-logo/terminal.svg" class="w-5 h-5" />
-          </button>
+          <WorkbenchModeMenu
+            section="chat"
+            triggerClass="flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
+            menuUp
+          />
           <button
             class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
             onClick={() => openSettingsTab()}

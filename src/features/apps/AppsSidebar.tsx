@@ -8,7 +8,11 @@ import { Component, For, Show } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import Icon from '../../shared/components/Icon';
 import WorkbenchSidebarPanel from '../../shared/components/WorkbenchSidebarPanel';
-import { SidebarBrandHeader, SidebarSettingsRow } from '../../shared/components/SidebarChrome';
+import {
+  SidebarBrandHeader,
+  SidebarSettingsRow,
+  WorkbenchModeMenu,
+} from '../../shared/components/SidebarChrome';
 import { sidebarRow } from '../../shared/components/buttonStyles';
 import { openSettingsTab } from '../../core/store/store';
 import { appDisplayName, installedApps } from '../../core/store/apps';
@@ -175,20 +179,7 @@ const AppsSidebar: Component<AppsSidebarProps> = (props) => {
               )}
             </For>
           </div>
-          <button
-            class={railButton}
-            onClick={() => navigate('/chat')}
-            title={t('nav.chat') as string}
-          >
-            <Icon name="chat" size={16} />
-          </button>
-          <button
-            class={railButton}
-            onClick={() => navigate('/harness')}
-            title={t('nav.harness') as string}
-          >
-            <Icon src="/icons/app-logo/terminal.svg" class="w-5 h-5" />
-          </button>
+          <WorkbenchModeMenu section="apps" triggerClass={railButton} menuUp />
           <button
             class={railButton}
             onClick={() => {

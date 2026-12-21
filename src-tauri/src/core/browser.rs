@@ -281,6 +281,10 @@ mod tests {
         assert!(!cfg.enabled);
         assert!(cfg.headless);
         assert!(cfg.allowed_origins.is_empty());
+        // Legacy configs with the removed executablePath field still parse.
+        let cfg: BrowserConfig = serde_json::from_str(r#"{"executablePath":"/usr/bin/chrome"}"#)
+            .expect("legacy config parses");
+        assert_eq!(cfg, BrowserConfig::default());
     }
 
     #[test]

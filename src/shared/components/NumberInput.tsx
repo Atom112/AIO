@@ -45,7 +45,7 @@ const NumberInput: Component<{
         inputMode="numeric"
         class={inputClass}
         value={
-          !focused() && props.minLabel && props.value === props.min
+          props.minLabel && props.value === props.min
             ? props.minLabel
             : focused()
               ? draft()

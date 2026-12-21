@@ -52,10 +52,6 @@ const MIN_SPLIT_PANE_PX = 150;
 const railButton =
   'flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]';
 
-/** Mode-menu rail trigger: sizing/color like railButton, but no fill in any state. */
-const railMenuButton =
-  'flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgb(var(--text-base-rgb))]';
-
 const HarnessSidebar: Component<HarnessSidebarProps> = (props) => {
   const navigate = useNavigate();
   // Local-only split ratio (not persisted), default slightly favouring topics.
@@ -181,7 +177,7 @@ const HarnessSidebar: Component<HarnessSidebarProps> = (props) => {
               <Icon name="plus" size={16} />
             </button>
           </div>
-          <WorkbenchModeMenu section="harness" triggerClass={railMenuButton} menuUp />
+          <WorkbenchModeMenu section="harness" inRail />
           <button
             class={railButton}
             onClick={() => {

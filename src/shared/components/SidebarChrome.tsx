@@ -4,7 +4,7 @@
  * (chat), HarnessSidebar and AppsSidebar all render these so the three pages
  * share one sidebar skeleton; collapsed rails reuse WorkbenchModeMenu.
  */
-import { Component, type JSX } from 'solid-js';
+import { Component, Show, type JSX } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import Icon from './Icon';
 import Dropdown, { type DropdownOption } from './Dropdown';
@@ -16,9 +16,9 @@ export type WorkbenchSection = 'chat' | 'harness' | 'apps';
 /** Menu order matches how the three modes are presented in the UI. */
 const MODE_ORDER: WorkbenchSection[] = ['chat', 'harness', 'apps'];
 
-const NAV_TITLE = {
+const MODE_LABEL = {
   chat: 'nav.chat',
-  harness: 'nav.harness',
+  harness: 'harness.sidebar.toolsSection',
   apps: 'nav.apps',
 } as const;
 
@@ -35,25 +35,36 @@ function modeIcon(id: WorkbenchSection): JSX.Element {
   return <Icon src="/icons/app-logo/terminal.svg" class="w-5 h-5" />;
 }
 
-/** Expanded-header trigger: bare 32px icon button with no fill in any state. */
-const HEADER_TRIGGER =
-  'w-8 h-8 rounded-md text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] [app-region:no-drag]';
+/** Rail trigger sizing/colors: closed matches a rail button, open becomes a compact pill. */
+function railTriggerClass(isOpen: boolean): string {
+  if (!isOpen) {
+    return 'w-8 h-8 p-0 rounded-lg border-0 bg-transparent text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgb(var(--text-base-rgb))]';
+  }
+  return 'w-10 h-8 rounded-full border border-[rgba(var(--primary-rgb),0.3)] bg-[rgba(var(--primary-rgb),0.12)] text-[rgb(var(--primary-rgb))] shadow-[0_2px_8px_rgba(0,0,0,0.12)]';
+}
+
+/** Header trigger sizing/colors: closed is a bare icon; open expands into the selected pill. */
+function headerTriggerClass(isOpen: boolean): string {
+  if (!isOpen) {
+    return 'w-8 h-8 p-0 rounded-md border-0 bg-transparent text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] [app-region:no-drag]';
+  }
+  return 'h-8 rounded-full px-2.5 border border-[rgba(var(--primary-rgb),0.3)] bg-[rgba(var(--primary-rgb),0.12)] text-[rgb(var(--primary-rgb))] shadow-[0_2px_8px_rgba(0,0,0,0.12)] [app-region:no-drag]';
+}
 
 /**
- * Mode-switch dropdown shared by the brand header and collapsed rails: the
- * trigger shows only the current mode icon, while the menu lists all three
- * modes with their icons/labels and marks the active one.
+ * Mode-switch dropdown shared by the brand header and collapsed rails. While
+ * open the trigger itself morphs into the selected item (a capsule), and the
+ * menu below/above it lists only the other modes.
  */
 export const WorkbenchModeMenu: Component<{
   section: WorkbenchSection;
-  triggerClass?: string;
-  menuUp?: boolean;
+  inRail?: boolean;
 }> = (props) => {
   const navigate = useNavigate();
   const options = (): DropdownOption<WorkbenchSection>[] =>
     MODE_ORDER.map((id) => ({
       value: id,
-      label: t(NAV_TITLE[id]),
+      label: t(MODE_LABEL[id]),
       ...(id === 'chat'
         ? { icon: 'chat' as const }
         : {
@@ -64,17 +75,34 @@ export const WorkbenchModeMenu: Component<{
 
   return (
     <Dropdown
-      variant="icon"
+      variant="capsule"
       class="shrink-0"
       value={props.section}
       onChange={(mode) => {
         if (mode !== props.section) navigate(NAV_PATH[mode]);
       }}
       options={options()}
-      trigger={(current) => modeIcon(current?.value ?? props.section)}
-      triggerClass={props.triggerClass ?? HEADER_TRIGGER}
-      triggerTitle={t(NAV_TITLE[props.section])}
-      menuUp={props.menuUp}
+      trigger={(current, isOpen) => (
+        <span class="flex items-center">
+          {modeIcon(current?.value ?? props.section)}
+          <Show when={!props.inRail}>
+            <span
+              class="inline-block overflow-hidden whitespace-nowrap text-xs transition-all duration-200"
+              classList={{
+                'max-w-0 opacity-0': !isOpen(),
+                'max-w-[8rem] opacity-100 ml-1.5': isOpen(),
+              }}
+            >
+              {current?.label}
+            </span>
+          </Show>
+        </span>
+      )}
+      triggerClass={props.inRail ? railTriggerClass : headerTriggerClass}
+      triggerTitle={t(MODE_LABEL[props.section])}
+      align={props.inRail ? 'left' : 'right'}
+      menuUp={props.inRail}
+      hideSelected
     />
   );
 };

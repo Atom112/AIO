@@ -26,7 +26,7 @@ import {
   checkAndSummarize,
 } from './hooks/chatTurnEffects';
 import { registerChatCommands } from './hooks/chatCommands';
-import { usePanelResize } from './hooks/usePanelResize';
+import { usePanelResize } from '../../shared/hooks/usePanelResize';
 import { useBtwQuestion } from './hooks/useBtwQuestion';
 import { useAttachments } from './hooks/useAttachments';
 import { useChatSend } from './hooks/useChatSend';

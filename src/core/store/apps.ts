@@ -1,4 +1,4 @@
-// Micro-app state: installed apps and the currently hosted app.
+// Micro-app state: installed apps and store catalogs.
 //
 // Deliberately thin: install/uninstall go through the Rust layer (validation, copying,
 // data purge), and the hosted app's runtime lives in `features/apps/AppHost`. Nothing
@@ -29,8 +29,6 @@ import {
 
 /** Installed micro-apps (newest first). */
 export const [installedApps, setInstalledApps] = createSignal<InstalledApp[]>([]);
-/** The app currently shown in the host, or `null`. */
-export const [activeAppId, setActiveAppId] = createSignal<string | null>(null);
 /** Bundled catalog entries (store content shipped with the app). */
 export const [catalogApps, setCatalogApps] = createSignal<CatalogApp[]>([]);
 /** Registry configuration (URL + public key). */
@@ -65,15 +63,15 @@ export function appDisplayName(app: InstalledApp, locale: string): string {
   return app.name[locale] || app.name['en-US'] || app.name['zh-CN'] || app.id;
 }
 
-/** Reloads the installed list; keeps the active app if it is still installed. */
-export async function refreshInstalledApps(): Promise<void> {
+/** Reloads the installed list; returns false on failure so callers can keep persisted state. */
+export async function refreshInstalledApps(): Promise<boolean> {
   try {
     const list = await appsList();
     setInstalledApps(list);
-    const active = activeAppId();
-    if (active && !list.some((app) => app.id === active)) setActiveAppId(null);
+    return true;
   } catch (error) {
     setAppsError(typeof error === 'string' ? error : String(error));
+    return false;
   }
 }
 
@@ -86,15 +84,14 @@ export async function refreshCatalog(): Promise<void> {
   }
 }
 
-/** Installs one catalog entry and selects it. */
+/** Installs one catalog entry. */
 export async function installCatalogApp(catalogId: string): Promise<void> {
   setAppsInstalling(true);
   setAppsError(null);
   try {
-    const app = await appsInstallCatalog(catalogId);
+    await appsInstallCatalog(catalogId);
     await refreshInstalledApps();
     await refreshCatalog();
-    setActiveAppId(app.id);
   } catch (error) {
     setAppsError(typeof error === 'string' ? error : String(error));
   } finally {
@@ -102,14 +99,13 @@ export async function installCatalogApp(catalogId: string): Promise<void> {
   }
 }
 
-/** Installs from a bundle folder and selects it. */
+/** Installs from a bundle folder. */
 export async function installMicroApp(path: string): Promise<InstalledApp | null> {
   setAppsInstalling(true);
   setAppsError(null);
   try {
     const app = await appsInstallLocal(path);
     await refreshInstalledApps();
-    setActiveAppId(app.id);
     return app;
   } catch (error) {
     setAppsError(typeof error === 'string' ? error : String(error));
@@ -119,7 +115,7 @@ export async function installMicroApp(path: string): Promise<InstalledApp | null
   }
 }
 
-/** Uninstalls and clears the selection. */
+/** Uninstalls a micro-app and refreshes the installed list + store badges. */
 export async function removeMicroApp(appId: string): Promise<void> {
   setAppsError(null);
   try {
@@ -127,7 +123,6 @@ export async function removeMicroApp(appId: string): Promise<void> {
   } catch (error) {
     setAppsError(typeof error === 'string' ? error : String(error));
   } finally {
-    if (activeAppId() === appId) setActiveAppId(null);
     await refreshInstalledApps();
     // Keep the store's installed badges in sync (it renders "open" vs "install").
     await refreshCatalog();
@@ -220,11 +215,10 @@ export async function confirmRegistryInstall(capabilities: string[]): Promise<vo
   setAppsInstalling(true);
   setAppsError(null);
   try {
-    const app = await appsRegistryCommit(prepared.id, prepared.version, capabilities);
+    await appsRegistryCommit(prepared.id, prepared.version, capabilities);
     setPreparedApp(null);
     await refreshInstalledApps();
     await refreshRegistryCatalog();
-    setActiveAppId(app.id);
   } catch (error) {
     setAppsError(typeof error === 'string' ? error : String(error));
   } finally {

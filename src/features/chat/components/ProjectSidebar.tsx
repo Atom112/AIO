@@ -38,6 +38,7 @@ import {
 } from '../../../shared/components/buttonStyles';
 import ProjectCreateModal from './ProjectCreateModal';
 import TopicList from './TopicList';
+import { SidebarBrandHeader, SidebarSettingsRow } from '../../../shared/components/SidebarChrome';
 import { t } from '../../../core/i18n';
 
 interface ProjectSidebarProps {
@@ -403,32 +404,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
           >
             {/* Sidebar header: brand + app-section entries. Mirrors the tab strip's
                 40px/34px row so icons and tab labels share one horizontal centre line. */}
-            <div class="h-10 shrink-0 flex items-end mb-2 [app-region:drag]">
-              <div class="h-9 w-full flex items-center gap-1">
-                <img
-                  src="/icons/app-logo/logo.svg"
-                  alt="AIO"
-                  class="w-9 h-9 ml-1 object-contain block [app-region:no-drag]"
-                />
-                <div class="flex-1 h-full [app-region:drag]" />
-                <button
-                  type="button"
-                  class="flex items-center justify-center w-8 h-8 rounded-md text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors [app-region:no-drag]"
-                  title={t('nav.apps')}
-                  onClick={() => navigate('/apps')}
-                >
-                  <Icon src="/icons/app-logo/app-grid.svg" class="w-5 h-5" />
-                </button>
-                <button
-                  type="button"
-                  class="flex items-center justify-center w-8 h-8 rounded-md text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors [app-region:no-drag]"
-                  title={t('nav.harness')}
-                  onClick={() => navigate('/harness')}
-                >
-                  <Icon src="/icons/app-logo/terminal.svg" class="w-5 h-5" />
-                </button>
-              </div>
-            </div>
+            <SidebarBrandHeader section="chat" />
 
             <div ref={splitAreaRef} class="flex-1 flex flex-col min-h-0 overflow-hidden">
               {/* Pure-chat topics: always the default assistant. Selecting one leaves
@@ -611,15 +587,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
             </div>
 
             {/* Settings entry: bottom-left corner of the sidebar */}
-            <div
-              class="shrink-0 mt-1 pt-2 border-t"
-              style={{ 'border-color': 'var(--border-dim)' }}
-            >
-              <div class={sidebarRow + ' my-0.5'} onClick={() => openSettingsTab()}>
-                <Icon src="/icons/app-logo/settings-gear.svg" class="w-4 h-4 shrink-0" />
-                <span class="flex-1 min-w-0 truncate">{t('nav.settings')}</span>
-              </div>
-            </div>
+            <SidebarSettingsRow onOpen={() => openSettingsTab()} />
           </div>
         </div>
       </div>

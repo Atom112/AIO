@@ -1,13 +1,12 @@
 /**
  * Harness workbench page — the CLI-agent GUI compatibility layer.
  *
- * Three-column layout mirroring the chat page (reuses usePanelResize + the
- * layout persistence helpers): left = two-level tool/workspace sidebar, middle =
- * harness conversation column, right = topic list. Data flows through
- * core/store/harness; the global listeners (registered in Layout) keep feeding
- * it while the user is on any page.
+ * Workbench layout mirroring the chat page: collapsible left sidebar (topics
+ * above, CLI tools below) and a right tab pane (topic tabs + conversation /
+ * empty state). Data flows through core/store/harness; the global listeners
+ * (registered in Layout) keep feeding it while the user is on any page.
  */
-import { Component, createEffect, createSignal, onMount, Show } from 'solid-js';
+import { Component, batch, createEffect, createMemo, createSignal, onMount, Show } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import { Portal } from 'solid-js/web';
 import {
@@ -16,7 +15,7 @@ import {
   savePanelCollapsed,
   savePanelWidth,
 } from '../../core/store/layout';
-import { usePanelResize } from '../chat/hooks/usePanelResize';
+import { usePanelResize } from '../../shared/hooks/usePanelResize';
 import { openToolSettingsTab } from '../../core/store/store';
 import {
   harnessAddWorkspace,
@@ -65,21 +64,32 @@ import {
 } from '../../core/store/harness';
 import { t } from '../../core/i18n';
 import { harnessNewSession } from '../../core/api/harness';
-import HarnessToolSidebar from './components/HarnessToolSidebar';
-import HarnessTopicSidebar from './components/HarnessTopicSidebar';
+import Icon from '../../shared/components/Icon';
+import { btnSecondarySm } from '../../shared/components/buttonStyles';
+import WorkbenchTabPane from '../../shared/components/WorkbenchTabPane';
+import type { PageTab } from '../../shared/components/PageTabStrip';
+import HarnessSidebar from './components/HarnessSidebar';
 import HarnessChatInterface from './components/HarnessChatInterface';
 import HarnessAddWorkspaceModal from './components/HarnessAddWorkspaceModal';
 import HarnessCustomAgentModal from './components/HarnessCustomAgentModal';
 import HarnessImportSessionModal from './components/HarnessImportSessionModal';
 import HarnessInstructionModal from './components/HarnessInstructionModal';
+import {
+  closeHarnessTab,
+  closeHarnessTabsWhere,
+  harnessTabs,
+  openHarnessTab,
+  pruneHarnessTabs,
+  syncHarnessTabTitles,
+  type HarnessOpenTab,
+} from './harnessTabs';
+import { getHarnessLogo } from './utils/harnessLogos';
 
 const HarnessPage: Component = () => {
   const navigate = useNavigate();
   // ===== Panel layout (same persistence/pattern as the chat page) =====
   const [leftPanelWidth, setLeftPanelWidth] = createSignal(loadPanelWidth('left'));
-  const [rightPanelWidth, setRightPanelWidth] = createSignal(loadPanelWidth('right'));
   const [isLeftCollapsed, setIsLeftCollapsed] = createSignal(loadPanelCollapsed('left'));
-  const [isRightCollapsed, setIsRightCollapsed] = createSignal(loadPanelCollapsed('right'));
   const [inputMessage, setInputMessage] = createSignal('');
   const [sending, setSending] = createSignal(false);
   const [showAddWorkspace, setShowAddWorkspace] = createSignal(false);
@@ -94,14 +104,7 @@ const HarnessPage: Component = () => {
   } | null>(null);
   let pageRef: HTMLDivElement | undefined;
 
-  const {
-    isResizing,
-    leftDragWidth,
-    leftRevealMinPx,
-    rightDragWidth,
-    startLeftResize,
-    startResizeRight,
-  } = usePanelResize({
+  const { isResizing, leftDragWidth, leftRevealMinPx, startLeftResize } = usePanelResize({
     chatPageRef: () => pageRef,
     isLeftCollapsed,
     setLeftCollapsed: (collapsed: boolean) => {
@@ -114,17 +117,13 @@ const HarnessPage: Component = () => {
       setLeftPanelWidth(v);
       savePanelWidth('left', v);
     },
-    setRightPanelWidth: (v: number) => {
-      setRightPanelWidth(v);
-      savePanelWidth('right', v);
-    },
   });
 
   const displayLeftWidth = () => leftDragWidth() ?? leftPanelWidth();
   const leftPanelCollapsed = () => isLeftCollapsed() && leftDragWidth() === null;
-  // H-3: right panel shows the drag preview while dragging (persisted width commits on release)
-  const displayRightWidth = () =>
-    isRightCollapsed() ? 0 : (rightDragWidth() ?? rightPanelWidth());
+
+  /** Currently selected tool row (undefined when the id points at a deleted tool). */
+  const currentTool = createMemo(() => harnessTools().find((x) => x.id === currentHarnessToolId()));
 
   // ===== Initial load + selection restore + running reconciliation =====
   const loadMessages = async (topicId: string) => {
@@ -151,6 +150,50 @@ const HarnessPage: Component = () => {
     }
   };
 
+  /** Reload tools and workspaces together (after custom-tool removal). */
+  const reloadToolsAndWorkspaces = async () => {
+    try {
+      const [statuses, workspaces] = await Promise.all([
+        harnessDetectTools(),
+        harnessListWorkspaces(),
+      ]);
+      setHarnessTools(statuses);
+      setHarnessWorkspaces(workspaces);
+    } catch (e) {
+      console.error('[harness] reload tools/workspaces failed:', e);
+    }
+  };
+
+  // Activate a tab; when its tool/workspace vanished, drop it and follow the neighbour.
+  function activateTab(tab: HarnessOpenTab) {
+    const tool = harnessTools().find((x) => x.id === tab.toolId);
+    const ws = harnessWorkspaces().find((w) => w.id === tab.workspaceId);
+    if (!tool || !ws) {
+      followTabRemoval(closeHarnessTabsWhere((x) => x.topicId === tab.topicId));
+      return;
+    }
+    batch(() => {
+      selectHarnessTool(tab.toolId);
+      selectHarnessWorkspace(tab.workspaceId);
+      selectHarnessTopic(tab.topicId);
+    });
+  }
+
+  /**
+   * Apply the neighbour returned by a tab-removal helper: switch context when a
+   * different topic should become active, clear the current topic on null, and
+   * leave the current selection alone when it survived.
+   */
+  function followTabRemoval(next: string | null) {
+    const current = currentHarnessTopicId();
+    if (next && next !== current) {
+      const neighbor = harnessTabs().find((tab) => tab.topicId === next);
+      if (neighbor) activateTab(neighbor);
+      return;
+    }
+    if (!next) selectHarnessTopic(null);
+  }
+
   onMount(async () => {
     try {
       const [statuses, workspaces] = await Promise.all([
@@ -173,8 +216,36 @@ const HarnessPage: Component = () => {
     } catch {
       /* backend cold start — nothing running */
     }
+
+    // Restore persisted tabs: validate their tool/workspace and backend sessions.
+    const toolIds = new Set(harnessTools().map((x) => x.id));
+    const wsList = harnessWorkspaces();
+    const groups = new Map<string, { toolId: string; workspacePath: string }>();
+    for (const tab of harnessTabs()) {
+      const ws = wsList.find((w) => w.id === tab.workspaceId && w.toolId === tab.toolId);
+      if (!ws || !toolIds.has(tab.toolId)) continue;
+      groups.set(`${tab.toolId}\u0000${tab.workspacePath}`, {
+        toolId: tab.toolId,
+        workspacePath: tab.workspacePath,
+      });
+    }
+    const keep = new Set<string>();
+    await Promise.all(
+      [...groups.values()].map(async (group) => {
+        try {
+          const topics = await harnessListSessions(group.toolId, group.workspacePath);
+          syncHarnessTabTitles(topics);
+          for (const topic of topics) keep.add(topic.id);
+        } catch (e) {
+          console.error('[harness] restore tab sessions failed:', e);
+        }
+      }),
+    );
+    pruneHarnessTabs(keep);
+
     // Restore last selection (tool → workspace → topic)
     const sel = restoreHarnessSelection();
+    let activated = false;
     if (sel.toolId && harnessWorkspaces().some((w) => w.toolId === sel.toolId)) {
       selectHarnessTool(sel.toolId);
       const ws = harnessWorkspaces().find((w) => w.id === sel.workspaceId);
@@ -183,15 +254,26 @@ const HarnessPage: Component = () => {
         try {
           const topics = await harnessListSessions(ws.toolId, ws.path);
           setHarnessTopics(topics);
-          if (sel.topicId && topics.some((t) => t.id === sel.topicId)) {
-            selectHarnessTopic(sel.topicId);
+          syncHarnessTabTitles(topics);
+          const selected = sel.topicId && topics.find((topic) => topic.id === sel.topicId);
+          if (selected) {
+            openHarnessTab(selected, ws.id);
+            selectHarnessTopic(selected.id);
+            activated = true;
           } else if (topics.length > 0) {
+            openHarnessTab(topics[0], ws.id);
             selectHarnessTopic(topics[0].id);
+            activated = true;
           }
         } catch (e) {
           console.error('[harness] restore topics failed:', e);
         }
       }
+    }
+    // Selection had no usable topic: fall back to the first restored tab.
+    if (!activated) {
+      const first = harnessTabs()[0];
+      if (first) activateTab(first);
     }
   });
 
@@ -206,7 +288,9 @@ const HarnessPage: Component = () => {
       try {
         const topics = await harnessListSessions(ws.toolId, ws.path);
         setHarnessTopics(topics);
+        syncHarnessTabTitles(topics);
         if (!currentHarnessTopicId() && topics.length > 0) {
+          openHarnessTab(topics[0], ws.id);
           selectHarnessTopic(topics[0].id);
         }
       } catch (e) {
@@ -284,7 +368,9 @@ const HarnessPage: Component = () => {
       setHarnessMessages([...harnessMessages(), stored]);
       if (firstTurn) {
         const title = text.slice(0, 24);
-        setHarnessTopics(harnessTopics().map((t) => (t.id === topicId ? { ...t, title } : t)));
+        const updated = harnessTopics().map((t) => (t.id === topicId ? { ...t, title } : t));
+        setHarnessTopics(updated);
+        syncHarnessTabTitles(updated);
         void harnessRenameSession(topicId, title).catch(() => undefined);
       }
     } catch (e) {
@@ -304,6 +390,8 @@ const HarnessPage: Component = () => {
     if (!harnessTopics().some((t) => t.id === topic.id)) {
       setHarnessTopics([topic, ...harnessTopics()]);
     }
+    const ws = currentHarnessWorkspace();
+    if (ws) openHarnessTab(topic, ws.id);
     selectHarnessTopic(topic.id);
     setShowImportSession(false);
   };
@@ -315,6 +403,7 @@ const HarnessPage: Component = () => {
     try {
       const topic = await harnessNewSession(toolId, ws.path, t('harness.topic.untitled'));
       setHarnessTopics([topic, ...harnessTopics()]);
+      openHarnessTab(topic, ws.id);
       selectHarnessTopic(topic.id);
     } catch (e) {
       console.error('[harness] new topic failed:', e);
@@ -322,7 +411,9 @@ const HarnessPage: Component = () => {
   };
 
   const handleRenameTopic = async (topicId: string, title: string) => {
-    setHarnessTopics(harnessTopics().map((t) => (t.id === topicId ? { ...t, title } : t)));
+    const updated = harnessTopics().map((t) => (t.id === topicId ? { ...t, title } : t));
+    setHarnessTopics(updated);
+    syncHarnessTabTitles(updated);
     try {
       await harnessRenameSession(topicId, title);
     } catch (e) {
@@ -339,9 +430,7 @@ const HarnessPage: Component = () => {
     }
     const remaining = harnessTopics().filter((t) => t.id !== topicId);
     setHarnessTopics(remaining);
-    if (currentHarnessTopicId() === topicId) {
-      selectHarnessTopic(remaining[0]?.id ?? null);
-    }
+    followTabRemoval(closeHarnessTab(topicId));
   };
 
   const handleRemoveWorkspace = async (workspaceId: string) => {
@@ -351,11 +440,35 @@ const HarnessPage: Component = () => {
       console.error('[harness] remove workspace failed:', e);
       return;
     }
+    const wasCurrentWorkspace = currentHarnessWorkspaceId() === workspaceId;
     const remaining = harnessWorkspaces().filter((w) => w.id !== workspaceId);
     setHarnessWorkspaces(remaining);
-    if (currentHarnessWorkspaceId() === workspaceId) {
+    const next = closeHarnessTabsWhere((tab) => tab.workspaceId === workspaceId);
+    followTabRemoval(next);
+    if (!next && wasCurrentWorkspace) {
       selectHarnessWorkspace(remaining[0]?.id ?? null);
     }
+  };
+
+  const handleDeleteCustomAgent = (id: string, name: string) => {
+    if (!confirm(t('harness.sidebar.deleteCustomConfirm', { name }))) return;
+    void harnessDeleteCustomAgent(id)
+      .then(async () => {
+        await reloadToolsAndWorkspaces();
+        const toolIds = new Set(harnessTools().map((x) => x.id));
+        const wsIds = new Set(
+          harnessWorkspaces()
+            .filter((w) => toolIds.has(w.toolId))
+            .map((w) => w.id),
+        );
+        const validTabIds = new Set(
+          harnessTabs()
+            .filter((tab) => toolIds.has(tab.toolId) && wsIds.has(tab.workspaceId))
+            .map((tab) => tab.topicId),
+        );
+        followTabRemoval(pruneHarnessTabs(validTabIds));
+      })
+      .catch(console.error);
   };
 
   const handleAddWorkspace = async (path: string, name?: string) => {
@@ -368,6 +481,45 @@ const HarnessPage: Component = () => {
     selectHarnessWorkspace(ws.id);
   };
 
+  const handleSelectTopic = (topic: HarnessTopic) => {
+    const ws = currentHarnessWorkspace();
+    if (!ws) return;
+    openHarnessTab(topic, ws.id);
+    const tab = harnessTabs().find((x) => x.topicId === topic.id);
+    if (tab) activateTab(tab);
+  };
+
+  const handleActivateTabKey = (key: string) => {
+    const tab = harnessTabs().find((x) => x.topicId === key);
+    if (tab) activateTab(tab);
+  };
+
+  const handleCloseTabKey = (key: string) => {
+    followTabRemoval(closeHarnessTab(key));
+  };
+
+  /** Tab strip items: one tab per open harness topic. */
+  const tabItems = (): PageTab[] =>
+    harnessTabs().map((tab) => {
+      const tool = harnessTools().find((x) => x.id === tab.toolId);
+      const ws = harnessWorkspaces().find((w) => w.id === tab.workspaceId);
+      const logo = getHarnessLogo(tab.toolId);
+      return {
+        key: tab.topicId,
+        label: tab.title,
+        title: `${tool?.name ?? tab.toolId} / ${ws?.name ?? tab.workspacePath} / ${tab.title}`,
+        icon: logo ? (
+          <img src={logo} alt="" class="w-4 h-4 shrink-0 object-contain" />
+        ) : (
+          <Icon name="terminal" size={14} class="shrink-0 text-[rgba(var(--text-base-rgb),0.5)]" />
+        ),
+        active: currentHarnessTopicId() === tab.topicId,
+      };
+    });
+
+  const hasTool = () => !!currentTool();
+  const hasWorkspace = () => !!currentHarnessWorkspace();
+
   return (
     <div
       class="h-full flex gap-[3px] px-[6px] pt-[1px] pb-[6px]"
@@ -375,7 +527,7 @@ const HarnessPage: Component = () => {
       classList={{ 'is-resizing': isResizing() }}
       ref={pageRef}
     >
-      <HarnessToolSidebar
+      <HarnessSidebar
         width={displayLeftWidth()}
         isCollapsed={leftPanelCollapsed()}
         revealMinPx={leftRevealMinPx()}
@@ -393,16 +545,19 @@ const HarnessPage: Component = () => {
         }}
         onResize={(e) => startLeftResize(e)}
         isResizing={isResizing()}
-        onAddWorkspace={() => setShowAddWorkspace(true)}
-        onRemoveWorkspace={handleRemoveWorkspace}
-        onAddCustomAgent={() => setShowCustomAgent(true)}
-        onDeleteCustomAgent={(id, name) => {
-          if (confirm(t('harness.sidebar.deleteCustomConfirm', { name }))) {
-            void harnessDeleteCustomAgent(id)
-              .then(() => reloadTools())
-              .catch(console.error);
-          }
+        onSelectTopic={handleSelectTopic}
+        onAddTopic={() => void handleAddTopic()}
+        onImportSession={() => {
+          const toolId = currentHarnessToolId();
+          const ws = currentHarnessWorkspace();
+          if (toolId && ws) setShowImportSession(true);
         }}
+        onRenameTopic={(id, title) => void handleRenameTopic(id, title)}
+        onDeleteTopic={(id) => void handleDeleteTopic(id)}
+        onAddWorkspace={() => setShowAddWorkspace(true)}
+        onRemoveWorkspace={(id) => void handleRemoveWorkspace(id)}
+        onAddCustomAgent={() => setShowCustomAgent(true)}
+        onDeleteCustomAgent={handleDeleteCustomAgent}
         onToolSettings={(toolId) => {
           navigate('/chat');
           openToolSettingsTab(toolId);
@@ -421,41 +576,47 @@ const HarnessPage: Component = () => {
         }}
       />
 
-      <div class="flex-1 flex flex-col min-w-0 min-h-0">
-        <HarnessChatInterface
-          inputMessage={inputMessage()}
-          setInputMessage={setInputMessage}
-          isBusy={isBusy()}
-          onSend={() => void handleSend()}
-          onStop={handleStop}
-          onOpenAddWorkspace={() => setShowAddWorkspace(true)}
-        />
-      </div>
-
-      <HarnessTopicSidebar
-        width={displayRightWidth()}
-        isCollapsed={isRightCollapsed()}
-        onToggle={(e) => {
-          e.stopPropagation();
-          const next = !isRightCollapsed();
-          setIsRightCollapsed(next);
-          savePanelCollapsed('right', next);
-          if (!next && rightPanelWidth() < 5) {
-            setRightPanelWidth(18);
-            savePanelWidth('right', 18);
+      <WorkbenchTabPane
+        tabs={tabItems()}
+        onActivate={handleActivateTabKey}
+        onClose={handleCloseTabKey}
+      >
+        <Show
+          when={currentHarnessTopicId()}
+          fallback={
+            <div class="flex-1 flex flex-col items-center justify-center gap-3 px-6 text-center">
+              <div class="text-sm text-[rgba(var(--text-base-rgb),0.55)]">
+                {hasTool() ? t('harness.chat.noTopic') : t('harness.chat.selectTool')}
+              </div>
+              <div class="flex items-center gap-3">
+                <Show when={!hasTool() || !hasWorkspace()}>
+                  <button
+                    class="text-xs text-pri hover:underline bg-transparent border-none cursor-pointer p-0"
+                    onClick={() => setShowAddWorkspace(true)}
+                  >
+                    {t('harness.chat.addWorkspaceHint')}
+                  </button>
+                </Show>
+                <Show when={hasTool() && hasWorkspace()}>
+                  <button class={btnSecondarySm} onClick={() => void handleAddTopic()}>
+                    <Icon name="plus" size={13} />
+                    <span>{t('harness.topic.newTopic')}</span>
+                  </button>
+                </Show>
+              </div>
+            </div>
           }
-        }}
-        onResize={(e) => !isRightCollapsed() && startResizeRight(e)}
-        onAddTopic={() => void handleAddTopic()}
-        onImportSession={() => {
-          const toolId = currentHarnessToolId();
-          const ws = currentHarnessWorkspace();
-          if (toolId && ws) setShowImportSession(true);
-        }}
-        onRenameTopic={(id, title) => void handleRenameTopic(id, title)}
-        onDeleteTopic={(id) => void handleDeleteTopic(id)}
-        isResizing={isResizing()}
-      />
+        >
+          <HarnessChatInterface
+            inputMessage={inputMessage()}
+            setInputMessage={setInputMessage}
+            isBusy={isBusy()}
+            onSend={() => void handleSend()}
+            onStop={handleStop}
+            onOpenAddWorkspace={() => setShowAddWorkspace(true)}
+          />
+        </Show>
+      </WorkbenchTabPane>
 
       <Show when={showAddWorkspace()}>
         <Portal>

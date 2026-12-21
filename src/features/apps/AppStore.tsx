@@ -70,9 +70,7 @@ function localized(map: Record<string, string>, locale: string): string {
   return map[locale] || map['en-US'] || map['zh-CN'] || '';
 }
 
-const AppStore: Component<{ onClose: () => void; onOpenApp: (appId: string) => void }> = (
-  props,
-) => {
+const AppStore: Component<{ onOpenApp: (appId: string) => void }> = (props) => {
   const installed = createMemo(() => new Map(installedApps().map((app) => [app.id, app] as const)));
   /** Entry whose uninstall confirmation is showing (inline, never a native dialog). */
   const [confirmRemoveId, setConfirmRemoveId] = createSignal<string | null>(null);
@@ -244,13 +242,12 @@ const AppStore: Component<{ onClose: () => void; onOpenApp: (appId: string) => v
   return (
     <div class="flex flex-col h-full min-h-0">
       <div class="flex items-center gap-2 px-1 pb-3 shrink-0">
-        <button
-          class={btnSecondarySm}
-          onClick={() => (detail() ? setDetailKey(null) : props.onClose())}
-        >
-          <Icon name="arrow-left" size={13} />
-          <span class="ml-1">{detail() ? t('apps.detail.back') : t('apps.launcher.back')}</span>
-        </button>
+        <Show when={detail()}>
+          <button class={btnSecondarySm} onClick={() => setDetailKey(null)}>
+            <Icon name="arrow-left" size={13} />
+            <span class="ml-1">{t('apps.detail.back')}</span>
+          </button>
+        </Show>
         <span class="text-sm font-medium ml-1" style={{ color: 'rgba(var(--text-base-rgb),0.75)' }}>
           {t('apps.store.title')}
         </span>

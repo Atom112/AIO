@@ -114,13 +114,6 @@ export const WorkbenchSidebarPanel: Component<WorkbenchSidebarPanelProps> = (pro
         {props.rail}
       </div>
 
-      {/* Panel divider line */}
-      <span
-        aria-hidden="true"
-        class="absolute top-0 bottom-0 w-px pointer-events-none"
-        style={{ right: '-0.5px', background: 'rgba(var(--text-base-rgb),0.07)' }}
-      />
-
       {/* Resize handle: 6px grab strip centered on the panel edge; when collapsed it
           can still be dragged outward to expand. */}
       <div

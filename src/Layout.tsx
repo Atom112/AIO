@@ -11,7 +11,6 @@ import UpdateNotification from './shared/components/UpdateNotification';
 import TooltipHost from './shared/components/TooltipHost';
 import GlobalKeyboardHandler from './shared/components/GlobalKeyboardHandler';
 import CommandPalette from './shared/components/CommandPalette';
-import { Transition } from 'solid-transition-group';
 import {
   Component,
   createEffect,
@@ -261,9 +260,7 @@ const Layout: Component<ParentProps> = (props) => {
             </button>
           </div>
         </Show>
-        <main class="flex-1 relative overflow-hidden">
-          <Transition name="page-fade">{props.children}</Transition>
-        </main>
+        <main class="flex-1 relative overflow-hidden">{props.children}</main>
         <UpdateNotification />
       </div>
       <WindowControls />

@@ -161,6 +161,10 @@ mod tests {
         assert!(validate_navigation_url(url, &cfg(&["http://192.168.1.10:3000"])).is_ok());
         // A different port is a different origin.
         assert!(validate_navigation_url(url, &cfg(&["http://192.168.1.10:4000"])).is_err());
+        assert!(
+            validate_navigation_url("http://intranet.lan/x", &cfg(&["https://example.com"]))
+                .is_err()
+        );
     }
 
     #[test]

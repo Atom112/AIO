@@ -177,6 +177,7 @@ const HarnessConfigControls: Component<HarnessConfigControlsProps> = (props) => 
       .then((options) => {
         if (options.length > 0) setSynth((prev) => ({ ...prev, [toolId]: options }));
       })
+      // Synthesis is a display fallback only; persisted snapshots remain the baseline.
       .catch(() => undefined);
   });
 

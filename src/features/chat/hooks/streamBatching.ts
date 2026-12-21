@@ -56,9 +56,9 @@ export interface BatchingDeps {
   /** Monotonic-ish wall clock for step timestamps/durations. */
   now: () => number;
   /** Schedules the flush; returns a handle `clearTimeout` accepts. */
-  setTimeout: (fn: () => void, ms: number) => unknown;
+  setTimeout: (fn: () => void, ms: number) => number;
   /** Cancels a `setTimeout` handle. */
-  clearTimeout: (handle: unknown) => void;
+  clearTimeout: (handle: number) => void;
 }
 
 /**
@@ -200,10 +200,7 @@ export class StreamBatchState {
       timer: 0,
     };
     const keyFn = key;
-    fresh.timer = this.deps.setTimeout(
-      () => this.flushStreamBatch(keyFn),
-      FLUSH_MS,
-    ) as unknown as number;
+    fresh.timer = this.deps.setTimeout(() => this.flushStreamBatch(keyFn), FLUSH_MS);
     this.streamBatches.set(key, fresh);
   }
 
@@ -327,10 +324,7 @@ export class StreamBatchState {
     }
     const fresh: SubagentBatch = { kind, round, text: content, timer: 0 };
     const keyFn = key;
-    fresh.timer = this.deps.setTimeout(
-      () => this.flushSubagentBatch(keyFn),
-      FLUSH_MS,
-    ) as unknown as number;
+    fresh.timer = this.deps.setTimeout(() => this.flushSubagentBatch(keyFn), FLUSH_MS);
     this.subagentBatches.set(key, fresh);
   }
 }

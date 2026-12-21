@@ -6,6 +6,7 @@
  */
 
 import { createSignal } from 'solid-js';
+import { safeGet, safeSet } from '../utils/localStorage';
 import type { Message, AgentStep } from './types';
 import type {
   HarnessApprovalRequest,
@@ -88,7 +89,7 @@ const NATIVE_PREFS_KEY = 'aio-harness-native-prefs-v1';
 
 function loadNativePrefs(): Record<string, NativePrefs> {
   try {
-    const raw = localStorage.getItem(NATIVE_PREFS_KEY);
+    const raw = safeGet(NATIVE_PREFS_KEY);
     if (raw) return JSON.parse(raw);
   } catch {
     /* corrupted entry — fall through */
@@ -103,11 +104,7 @@ const [harnessNativePrefs, setHarnessNativePrefs] =
 const saveHarnessNativePref = (toolId: string, key: 'model' | 'thinking', value: string) => {
   setHarnessNativePrefs((prev) => {
     const next = { ...prev, [toolId]: { ...prev[toolId], [key]: value } };
-    try {
-      localStorage.setItem(NATIVE_PREFS_KEY, JSON.stringify(next));
-    } catch {
-      /* restricted storage — session-only */
-    }
+    safeSet(NATIVE_PREFS_KEY, JSON.stringify(next));
     return next;
   });
 };
@@ -121,7 +118,7 @@ const CONFIG_CACHE_KEY = 'aio-harness-config-cache-v1';
 
 function loadConfigCache(): Record<string, HarnessConfigOption[]> {
   try {
-    const raw = localStorage.getItem(CONFIG_CACHE_KEY);
+    const raw = safeGet(CONFIG_CACHE_KEY);
     if (raw) return JSON.parse(raw);
   } catch {
     /* corrupted entry — fall through */
@@ -138,7 +135,7 @@ const SPAWN_PREFS_KEY = 'aio-harness-spawn-prefs-v1';
 
 function loadSpawnPrefs(): Record<string, Record<string, string>> {
   try {
-    const raw = localStorage.getItem(SPAWN_PREFS_KEY);
+    const raw = safeGet(SPAWN_PREFS_KEY);
     if (raw) return JSON.parse(raw);
   } catch {
     /* corrupted entry — fall through */
@@ -153,11 +150,7 @@ const [harnessSpawnPrefs, setHarnessSpawnPrefs] =
 const saveHarnessSpawnPref = (toolId: string, optionId: string, value: string) => {
   setHarnessSpawnPrefs((prev) => {
     const next = { ...prev, [toolId]: { ...prev[toolId], [optionId]: value } };
-    try {
-      localStorage.setItem(SPAWN_PREFS_KEY, JSON.stringify(next));
-    } catch {
-      /* restricted storage — session-only */
-    }
+    safeSet(SPAWN_PREFS_KEY, JSON.stringify(next));
     return next;
   });
 };
@@ -166,11 +159,7 @@ const saveHarnessSpawnPref = (toolId: string, optionId: string, value: string) =
 const saveHarnessConfigCacheEntry = (toolId: string, options: HarnessConfigOption[]) => {
   setHarnessConfigCache((prev) => {
     const next = { ...prev, [toolId]: options };
-    try {
-      localStorage.setItem(CONFIG_CACHE_KEY, JSON.stringify(next));
-    } catch {
-      /* restricted storage — session-only */
-    }
+    safeSet(CONFIG_CACHE_KEY, JSON.stringify(next));
     return next;
   });
 };
@@ -184,18 +173,14 @@ const [currentHarnessTopicId, setCurrentHarnessTopicId] = createSignal<string | 
 const SELECTION_KEY = 'aio-harness-selection-v1';
 
 function persistSelection() {
-  try {
-    localStorage.setItem(
-      SELECTION_KEY,
-      JSON.stringify({
-        toolId: currentHarnessToolId(),
-        workspaceId: currentHarnessWorkspaceId(),
-        topicId: currentHarnessTopicId(),
-      }),
-    );
-  } catch {
-    /* storage unavailable — selection just stops persisting */
-  }
+  safeSet(
+    SELECTION_KEY,
+    JSON.stringify({
+      toolId: currentHarnessToolId(),
+      workspaceId: currentHarnessWorkspaceId(),
+      topicId: currentHarnessTopicId(),
+    }),
+  );
 }
 
 function loadSelection(): {
@@ -204,7 +189,7 @@ function loadSelection(): {
   topicId: string | null;
 } {
   try {
-    const raw = localStorage.getItem(SELECTION_KEY);
+    const raw = safeGet(SELECTION_KEY);
     if (raw) return JSON.parse(raw);
   } catch {
     /* corrupted entry — fall through to defaults */
@@ -216,23 +201,13 @@ function loadSelection(): {
 // switched live via harness_set_permission_mode when a session runs) =====
 
 const MODE_KEY = 'aio-harness-claude-mode';
-const loadClaudeMode = (): string => {
-  try {
-    return localStorage.getItem(MODE_KEY) || 'default';
-  } catch {
-    return 'default';
-  }
-};
+const loadClaudeMode = (): string => safeGet(MODE_KEY) || 'default';
 const [harnessClaudeMode, setHarnessClaudeMode] = createSignal<string>(loadClaudeMode());
 
 /** Set + persist the Claude permission-mode choice. */
 const saveHarnessClaudeMode = (mode: string) => {
   setHarnessClaudeMode(mode);
-  try {
-    localStorage.setItem(MODE_KEY, mode);
-  } catch {
-    /* restricted storage — session-only choice */
-  }
+  safeSet(MODE_KEY, mode);
 };
 
 // ===== Selectors =====

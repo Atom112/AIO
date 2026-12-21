@@ -447,9 +447,11 @@ impl AcpDriver {
         let result = self
             .session_lifecycle("session/load", session_id, cwd)
             .await;
-        let replay = self.replay_buffer.lock().take();
+        // The buffer was installed as Some above and this take() is its only
+        // remover, so the default only satisfies the type checker.
+        let replay = self.replay_buffer.lock().take().unwrap_or_default();
         match result {
-            Ok(resp) => Ok((resp, replay.unwrap_or_default())),
+            Ok(resp) => Ok((resp, replay)),
             Err(e) => Err(e),
         }
     }

@@ -117,6 +117,8 @@ export interface AttachmentMeta {
   size?: number;
   /** Absolute on-disk path of the attachment, used to render image thumbnails (convertFileSrc asset URL) */
   storagePath?: string;
+  /** Content digest; binds a downloaded cloud copy to its local record across local/cloud id spaces */
+  sha256?: string;
 }
 
 /** Model-generated image metadata (assistant messages), for the download button and history replay */
@@ -132,6 +134,7 @@ export interface StoredAttachment extends AttachmentMeta {
   mimeType: string;
   size: number;
   storagePath: string;
+  sha256: string;
 }
 
 export interface PendingAttachment extends StoredAttachment {
@@ -286,6 +289,8 @@ export interface ActivatedModel {
   api_key: string; // API key required to access the model
   model_id: string; // Model unique identifier, e.g. 'gpt-4o', 'llama3'
   owned_by: string; // Model provider or vendor name
+  /** Owning provider config id (cloud models from providerConfigs); absent for legacy local-model entries — those classify via URL heuristics. */
+  provider_id?: string;
   local_path?: string; // Absolute filesystem path of the local model; valid only for local models
   engine_type?: string; // Local inference engine type identifier, e.g. "llama_cpp", "vllm"
 }

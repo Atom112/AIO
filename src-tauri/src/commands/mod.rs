@@ -3,6 +3,7 @@
 
 pub mod apps;
 pub mod attachment;
+pub mod browser;
 pub mod catalog;
 pub mod cloud;
 pub mod config;

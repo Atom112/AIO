@@ -32,7 +32,13 @@ export default defineConfig(async () => ({
   server: {
     port: 1420,
     strictPort: true,
-    host: host || false,
+    // Bind IPv4 loopback explicitly: with `host: false` Node resolves
+    // "localhost" to ::1, and where IPv6 loopback is blocked (WSAEACCES) the
+    // Tauri CLI's dev-server probe on http://localhost:1420 never succeeds — the
+    // CLI then waits forever on "Waiting for your frontend dev server to start"
+    // while Vite reports itself ready. TAURI_DEV_HOST still wins, so on-device
+    // (mobile/LAN) debugging is unaffected.
+    host: host || '127.0.0.1',
     hmr: host
       ? {
           protocol: 'ws',

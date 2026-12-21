@@ -164,7 +164,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
       void loadList();
       void loadStats();
     } catch {
-      // Ignore
+      setNotice(t('project.memoryPanel.opFail'));
     } finally {
       setConsolidating(false);
     }
@@ -185,7 +185,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
         }),
       );
     } catch {
-      // Ignore
+      setNotice(t('project.memoryPanel.opFail'));
     } finally {
       setGraphExtracting(false);
     }
@@ -332,7 +332,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
       await loadList();
       await loadStats();
     } catch {
-      // Ignore edit failure
+      setNotice(t('project.memoryPanel.editFail'));
     }
   };
 
@@ -341,7 +341,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
       await memorySetPinned(props.projectId, f.id, !f.pinned);
       await loadList();
     } catch {
-      // Ignore
+      setNotice(t('project.memoryPanel.opFail'));
     }
   };
 
@@ -351,7 +351,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
       await loadList();
       await loadStats();
     } catch {
-      // Ignore
+      setNotice(t('project.memoryPanel.opFail'));
     }
   };
 
@@ -362,7 +362,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
       await loadList();
       await loadStats();
     } catch {
-      // Ignore
+      setNotice(t('project.memoryPanel.deleteFail'));
     }
   };
 
@@ -378,7 +378,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
       const vs = await memoryGetVersions(props.projectId, id);
       setExpanded((prev) => ({ ...prev, [id]: vs }));
     } catch {
-      // Ignore
+      setNotice(t('project.memoryPanel.opFail'));
     }
   };
 
@@ -397,7 +397,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
       );
       await loadStats();
     } catch {
-      // Ignore
+      setNotice(t('project.memoryPanel.opFail'));
     }
   };
 
@@ -516,7 +516,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
       await loadList();
       await loadStats();
     } catch {
-      // Ignore
+      setNotice(t('project.memoryPanel.opFail'));
     }
   };
 
@@ -527,7 +527,7 @@ const MemoryPanel: Component<MemoryPanelProps> = (props) => {
       await loadList();
       await loadStats();
     } catch {
-      // Ignore
+      setNotice(t('project.memoryPanel.deleteFail'));
     }
   };
 

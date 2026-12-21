@@ -269,7 +269,7 @@ impl super::McpServerPlugin for HttpPlugin {
         // The HTTP transport does not need McpConnection's pending-map mechanism,
         // but a dummy connection is still returned to satisfy the trait.
         // Real calls go through the HttpTransportState path.
-        let headers = super::resolve_env_placeholders(&app, &config.id, &headers)?;
+        let headers = super::resolve_env_placeholders(&app, &config.id, "header", &headers)?;
         // SEC-7: resolve + judge now, pin the connection. MCP endpoints are
         // user-configured (localhost/LAN allowed — local bridges are legitimate),
         // but metadata ranges are refused outright and the pinned resolution closes

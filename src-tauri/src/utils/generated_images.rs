@@ -11,11 +11,9 @@
 //! path, then converts it to a displayable URL via `convertFileSrc`.
 
 use crate::core::models::GeneratedImage;
-use crate::ierr;
 use base64::Engine;
 use std::path::PathBuf;
 use tauri::{AppHandle, Manager};
-use url::Url;
 
 /// URL scheme the frontend markdown renderer uses to recognize locally generated images.
 pub const IMAGE_TOKEN_SCHEME: &str = "aio-image://";
@@ -221,19 +219,13 @@ async fn save_images_to_dir(
     Ok(images)
 }
 
-/// Resolves a redirect Location (relative paths supported) to an absolute URL.
-fn resolve_redirect(base: &str, location: &str) -> Option<String> {
-    Url::parse(base)
-        .ok()?
-        .join(location)
-        .ok()
-        .map(|u| u.to_string())
-}
-
 /// Fetches the bytes of a single image.
 ///
 /// - data URI → decoded directly (the caller validates the mime against the safe whitelist)
-/// - http(s) → downloaded after per-hop SSRF validation (30s timeout, no auth headers; every redirect hop is re-validated)
+/// - http(s) → downloaded through the policy-checked helper: per-hop static
+///   validation + DNS pinning, `ModelControlled` (public unicast only — a
+///   model-written localhost/private image URL is refused), 30s timeout, body
+///   capped at [`MAX_IMAGE_BYTES`]
 /// - other → `Ok(None)`
 async fn fetch_image(url: &str) -> Result<Option<(String, Vec<u8>)>, String> {
     if url.starts_with("data:image/") {
@@ -243,64 +235,19 @@ async fn fetch_image(url: &str) -> Result<Option<(String, Vec<u8>)>, String> {
         return Ok(None);
     }
 
-    let client = reqwest::Client::builder()
-        .connect_timeout(std::time::Duration::from_secs(10))
-        .timeout(std::time::Duration::from_secs(30))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|e| e.to_string())?;
-
-    let mut current = url.to_string();
-    for _hop in 0..=5u32 {
-        crate::utils::url_validation::validate_http_url(
-            &current,
-            &crate::utils::url_validation::HttpUrlOptions::local_engine(),
-        )
-        .map_err(|e| e.to_string())?;
-
-        let resp = client
-            .get(&current)
-            .send()
-            .await
-            .map_err(|e| e.to_string())?;
-
-        if resp.status().is_redirection() {
-            let loc = resp
-                .headers()
-                .get(reqwest::header::LOCATION)
-                .and_then(|v| v.to_str().ok())
-                .ok_or_else(|| {
-                    ierr!(
-                        "重定向缺少 Location 头",
-                        "Redirect is missing the Location header"
-                    )
-                })?;
-            current = resolve_redirect(&current, loc).ok_or_else(|| {
-                ierr!(
-                    "无法解析重定向地址",
-                    "Failed to resolve the redirect address"
-                )
-            })?;
-            continue;
-        }
-
-        if !resp.status().is_success() {
-            return Err(format!("HTTP {}", resp.status()));
-        }
-        let mime = resp
-            .headers()
-            .get(reqwest::header::CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or("image/png")
-            .to_string();
-        let bytes = resp.bytes().await.map_err(|e| e.to_string())?.to_vec();
-        return Ok(Some((mime, bytes)));
+    match crate::utils::http_fetch::fetch_bytes(
+        url,
+        crate::utils::http_fetch::FetchPolicy::ModelControlled,
+        crate::utils::http_fetch::FetchLimits {
+            max_bytes: MAX_IMAGE_BYTES,
+            timeout: std::time::Duration::from_secs(30),
+        },
+    )
+    .await
+    {
+        Ok((mime, bytes)) => Ok(Some((mime, bytes))),
+        Err(e) => Err(e),
     }
-
-    Err(ierr!(
-        "重定向次数超过上限 (5)",
-        "Redirect limit exceeded (5)"
-    ))
 }
 
 #[cfg(test)]

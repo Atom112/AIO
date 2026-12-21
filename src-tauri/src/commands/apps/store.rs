@@ -88,6 +88,20 @@ impl AppsStore {
              );",
         )
         .map_err(|e| e.to_string())?;
+        // Self-heal byte accounting: older builds counted characters (SQLite
+        // LENGTH on TEXT) but added bytes, so repeated CJK overwrites inflated
+        // bytes_used and deletes undercounted. The sweep runs once per launch
+        // and is O(keys); quota values are bytes everywhere after this.
+        conn.execute(
+            "UPDATE app_meta
+                SET bytes_used = (
+                  SELECT COALESCE(SUM(LENGTH(CAST(value AS BLOB))), 0)
+                    FROM app_kv
+                   WHERE app_kv.app_id = app_meta.app_id
+                )",
+            [],
+        )
+        .map_err(|e| e.to_string())?;
         Ok(Self {
             db: Mutex::new(conn),
             root,
@@ -168,7 +182,7 @@ impl AppsStore {
 
         let previous: i64 = tx
             .query_row(
-                "SELECT LENGTH(value) FROM app_kv WHERE app_id = ?1 AND key = ?2",
+                "SELECT LENGTH(CAST(value AS BLOB)) FROM app_kv WHERE app_id = ?1 AND key = ?2",
                 params![app_id, key],
                 |row| row.get(0),
             )
@@ -218,7 +232,7 @@ impl AppsStore {
         if removed > 0 {
             let _ = conn.execute(
                 "UPDATE app_meta
-                    SET bytes_used = (SELECT COALESCE(SUM(LENGTH(value)), 0) FROM app_kv WHERE app_id = ?1)
+                    SET bytes_used = (SELECT COALESCE(SUM(LENGTH(CAST(value AS BLOB))), 0) FROM app_kv WHERE app_id = ?1)
                   WHERE app_id = ?1",
                 params![app_id],
             );
@@ -721,6 +735,30 @@ mod tests {
         assert!(listed.is_empty());
         let listed = store.kv_list("io.a.one", "al").unwrap();
         assert_eq!(listed.len(), 1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Plan 017: quota counts UTF-8 bytes, not characters. Overwriting the same
+    /// key with CJK text must not inflate bytes_used (the old character read
+    /// minus byte add grew usage by 2×(bytes−chars) per save).
+    #[test]
+    fn kv_quota_counts_utf8_bytes_not_characters() {
+        let (store, dir) = temp_store();
+        // "汉字" = 6 bytes, 2 chars
+        store.kv_set("io.a.one", "k", "汉字").expect("set");
+        assert_eq!(store.bytes_used("io.a.one"), 6);
+        // Overwrite: usage follows the new value's byte length exactly.
+        store.kv_set("io.a.one", "k", "日本語").expect("set"); // 9 bytes
+        assert_eq!(store.bytes_used("io.a.one"), 9);
+        store.kv_set("io.a.one", "k", "abc").expect("set");
+        assert_eq!(store.bytes_used("io.a.one"), 3);
+        // A second key adds, delete recomputes from the table.
+        store.kv_set("io.a.one", "k2", "汉字").expect("set2");
+        assert_eq!(store.bytes_used("io.a.one"), 9);
+        store.kv_delete("io.a.one", "k").expect("delete");
+        assert_eq!(store.bytes_used("io.a.one"), 6);
+        store.kv_delete("io.a.one", "k2").expect("delete2");
+        assert_eq!(store.bytes_used("io.a.one"), 0);
         let _ = std::fs::remove_dir_all(dir);
     }
 

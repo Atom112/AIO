@@ -15,6 +15,8 @@ import {
   generateImage,
   llmCreds,
   loadAssistants,
+  queueUserMessage,
+  hasActiveStream,
 } from '../../core/api/chat';
 import { registerChatUiListeners } from './hooks/chatEventListeners';
 import {
@@ -41,6 +43,7 @@ import { useCheckpointResume } from './hooks/useCheckpointResume';
 import { useCollabHost } from './hooks/useCollabHost';
 import { sanitizeLoadedAssistants } from './utils/interruptedCleanup';
 import { buildOutgoingMessages, resolveOutgoingContent } from './utils/sendMessagePrep';
+import { resolveProfileOverrides as resolveProfileOverridesShared } from './utils/profileOverrides';
 import { handleSlashActionMessage, handleSlashPromptMessage } from './utils/slashHandlers';
 import { cleanupFailedPlaceholder } from './utils/failedTurnCleanup';
 import { autoDetectLsp, startLspServer } from '../../core/api/lsp';
@@ -70,8 +73,6 @@ import {
   resolveAssistantSkills,
   currentProjectId,
   currentProject,
-  profileModelOverrides,
-  allAvailableModels,
   customSubagentProfiles,
   isChatMode,
   projects,
@@ -89,6 +90,9 @@ import {
   setPendingApprovals,
   pendingQuestions,
   setPendingQuestions,
+  queuedUserMessages,
+  appendQueuedUserMessage,
+  removeQueuedUserMessage,
   activeDiffTabId,
   diffTabs,
   resetDiffTabs,
@@ -387,6 +391,13 @@ const ChatPage: Component = () => {
     selectedModel,
     currentAssistant,
     activeTopic,
+    projectInfo: () => {
+      const project = currentProject();
+      return project ? { path: project.path, name: project.name } : null;
+    },
+    projectId: currentProjectId,
+    webSearchEnabled,
+    isChatMode,
   });
 
   const { handleFileUpload } = useAttachments({
@@ -425,27 +436,10 @@ const ChatPage: Component = () => {
   } = useMessageSelection({ currentAssistant, activeTopic });
   const { activeCheckpoint, handleResumeTurn } = useCheckpointResume({ startAgentTurn });
 
-  /**
-   * Per-profile model overrides for one agent turn. Extracted so the collaboration host
-   * path (a guest prompt executed here) resolves overrides exactly like a local send.
-   */
-  const resolveProfileOverrides = () => {
-    const resolved: Array<{ profileId: string; modelId: string; apiUrl: string; apiKey: string }> =
-      [];
-    for (const [profileId, mKey] of Object.entries(profileModelOverrides())) {
-      if (!mKey) continue;
-      const mdl = allAvailableModels().find((m) => modelKey(m) === mKey);
-      if (mdl) {
-        resolved.push({
-          profileId,
-          modelId: mdl.model_id,
-          apiUrl: mdl.api_url,
-          apiKey: mdl.api_key ?? '',
-        });
-      }
-    }
-    return resolved;
-  };
+  // Per-profile model overrides live in the shared util (utils/profileOverrides.ts):
+  // the collaboration host path and the turn-done follow-up listener resolve them
+  // through the same function.
+  const resolveProfileOverrides = resolveProfileOverridesShared;
 
   /** Collaboration host orchestration: runs a guest prompt under the forced-approval policy. */
   const { approveGuestPrompt, rejectGuestPrompt, publishApprovalDecision } = useCollabHost({
@@ -493,8 +487,57 @@ const ChatPage: Component = () => {
 
     const userInput = inputMessage().trim();
     const files = pendingFiles();
-    // block normal message sends while isThinking (/btw is handled separately below)
-    if (isThinking() && !userInput.startsWith('/btw')) return;
+
+    // A turn is running for THIS stream: queue the message (omp steering) instead of
+    // dropping it — the backend loop injects it before the next LLM call. Only plain
+    // text queues; slash commands keep their priority (interception below /btw first),
+    // and attachments mid-turn stay unsupported (v1 boundary: the queue is text-only).
+    if (isThinking()) {
+      if (!userInput.startsWith('/btw')) {
+        const asstIdQ = currentAssistantId();
+        const topicIdQ = currentTopicId();
+        if (
+          userInput &&
+          !userInput.startsWith('/') &&
+          files.length === 0 &&
+          asstIdQ &&
+          topicIdQ &&
+          hasActiveStream(asstIdQ, topicIdQ)
+        ) {
+          // Persist as a normal user row FIRST (frontend owns transcript writes),
+          // then enqueue on the backend for round-boundary injection.
+          const queuedMsg: Message = {
+            id: crypto.randomUUID(),
+            role: 'user',
+            content: userInput,
+            displayText: userInput,
+          };
+          try {
+            await appendMessage(topicIdQ, queuedMsg);
+          } catch (err) {
+            alert(`${t('error.save')}\n${err}`);
+            return;
+          }
+          setDatas(
+            'assistants',
+            (a: Assistant) => a.id === asstIdQ,
+            'topics',
+            (tp: Topic) => tp.id === topicIdQ,
+            'history',
+            (h: Message[]) => [...h, queuedMsg],
+          );
+          await queueUserMessage(asstIdQ, topicIdQ, userInput);
+          appendQueuedUserMessage(asstIdQ, topicIdQ, userInput);
+          setInputMessage('');
+        }
+        // Plain return for: / commands, attachments, no active stream for this topic
+        // (isThinking left over from another topic's stream), or empty input — the
+        // composer keeps the text, exactly the pre-queue behavior.
+        return;
+      }
+      // /btw falls through: handled by the slash interception below.
+    }
+
     // require text input or file attachments
     if (!userInput && files.length === 0) return;
 
@@ -657,7 +700,7 @@ const ChatPage: Component = () => {
             modelId: currentMdl?.model_id,
             reasoning: '',
             agentStartTime: Date.now(),
-            agentSteps: [] as any[],
+            agentSteps: [],
           },
         ],
       );
@@ -1097,6 +1140,16 @@ const ChatPage: Component = () => {
                                           prev.filter((q) => q.requestId !== id),
                                         )
                                       }
+                                      queuedUserMessages={
+                                        queuedUserMessages().get(
+                                          `${currentAssistantId()}::${currentTopicId()}`,
+                                        ) ?? []
+                                      }
+                                      onRemoveQueuedMessage={(id) => {
+                                        const a = currentAssistantId();
+                                        const tp = currentTopicId();
+                                        if (a && tp) removeQueuedUserMessage(a, tp, id);
+                                      }}
                                       canShare={
                                         !!activeTopic() && draftTopic()?.id !== currentTopicId()
                                       }

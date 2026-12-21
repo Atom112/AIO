@@ -15,6 +15,11 @@ use super::dto::RemoteAttachmentRef;
 /// Maximum number of files uploaded per sync tick (keeps a tick short).
 const MAX_UPLOADS_PER_TICK: usize = 3;
 
+/// Retry cap per attachment. Plan 015: a permanently broken file (deleted from
+/// disk, checksum mismatch) must not block every later attachment forever; at
+/// the cap the row is skipped by `pending_uploads` and its messages sync without it.
+pub(crate) const MAX_UPLOAD_ATTEMPTS: i64 = 5;
+
 /// Queued attachments that still need a server id.
 pub(crate) fn pending_uploads(
     conn: &Connection,
@@ -26,12 +31,13 @@ pub(crate) fn pending_uploads(
              FROM cloud_outbox o
              JOIN attachments a ON a.id = o.entity_id
              WHERE o.entity_type = 'attachment' AND a.cloud_id IS NULL
+               AND o.attempts < ?2
              ORDER BY o.priority ASC, o.enqueued_at ASC
              LIMIT ?1",
         )
         .map_err(|e| e.to_string())?;
     let rows = stmt
-        .query_map([limit as i64], |row| {
+        .query_map([limit as i64, MAX_UPLOAD_ATTEMPTS], |row| {
             Ok(UploadCandidate {
                 attachment_id: row.get(0)?,
                 file_name: row.get(1)?,
@@ -101,6 +107,7 @@ pub(crate) async fn upload_pending(
     };
 
     let mut uploaded = 0usize;
+    let mut first_error: Option<HttpError> = None;
     for candidate in candidates {
         match upload_one(client_http, server_url, token, workspace_id, &candidate).await {
             Ok(cloud_id) => {
@@ -111,10 +118,47 @@ pub(crate) async fn upload_pending(
                 }
                 uploaded += 1;
             }
-            Err(error) => return (uploaded, Some(error)),
+            Err(error) => {
+                // Plan 015: keep draining — one dead file must not block the
+                // whole queue. The outbox row carries the failure; at
+                // MAX_UPLOAD_ATTEMPTS the attachment is skipped and its
+                // messages sync without it.
+                let state = app.state::<crate::core::state::DbState>();
+                let conn = state.0.lock();
+                if let Err(db_error) =
+                    mark_upload_failed(&conn, &candidate.attachment_id, &error.message)
+                {
+                    tracing::warn!("[cloud] 记录附件上传失败计数失败: {db_error}");
+                }
+                tracing::warn!(
+                    "[cloud] 附件上传失败（{}，将重试至 {} 次后放弃）: {}",
+                    candidate.file_name,
+                    MAX_UPLOAD_ATTEMPTS,
+                    error.message
+                );
+                if first_error.is_none() {
+                    first_error = Some(error);
+                }
+            }
         }
     }
-    (uploaded, None)
+    (uploaded, first_error)
+}
+
+/// Counts one failed upload attempt on the outbox row (bounded by
+/// [`MAX_UPLOAD_ATTEMPTS`]).
+pub(crate) fn mark_upload_failed(
+    conn: &Connection,
+    local_id: &str,
+    error: &str,
+) -> Result<(), String> {
+    conn.execute(
+        "UPDATE cloud_outbox SET attempts = attempts + 1, last_error = ?2
+         WHERE entity_type = 'attachment' AND entity_id = ?1",
+        params![local_id, error],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 /// Uploads one file: init -> presigned PUT -> complete.
@@ -226,7 +270,7 @@ pub(crate) async fn download(
     .map_err(|e| e.to_string())?;
     let stored = conn
         .query_row(
-            "SELECT id, file_name, mime_type, size, storage_path FROM attachments WHERE sha256 = ?1",
+            "SELECT id, file_name, mime_type, size, storage_path, sha256 FROM attachments WHERE sha256 = ?1",
             [&digest],
             |row| {
                 Ok(crate::core::models::StoredAttachment {
@@ -235,6 +279,7 @@ pub(crate) async fn download(
                     mime_type: row.get(2)?,
                     size: row.get::<_, i64>(3)? as u64,
                     storage_path: row.get(4)?,
+                    sha256: row.get(5)?,
                 })
             },
         )
@@ -255,7 +300,7 @@ fn local_attachment(
     let conn = state.0.lock();
     let found: Option<crate::core::models::StoredAttachment> = conn
         .query_row(
-            "SELECT id, file_name, mime_type, size, storage_path FROM attachments WHERE sha256 = ?1",
+            "SELECT id, file_name, mime_type, size, storage_path, sha256 FROM attachments WHERE sha256 = ?1",
             [sha256],
             |row| {
                 Ok(crate::core::models::StoredAttachment {
@@ -264,6 +309,7 @@ fn local_attachment(
                     mime_type: row.get(2)?,
                     size: row.get::<_, i64>(3)? as u64,
                     storage_path: row.get(4)?,
+                    sha256: row.get(5)?,
                 })
             },
         )

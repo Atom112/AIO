@@ -222,9 +222,12 @@ impl MemoryStore {
                 source_refs: Some(format!("knowledge.json:{}", entry.key)),
                 pinned: false,
             };
-            if self.upsert_fact(&fact, None).is_ok() {
-                count += 1;
-            }
+            // Any fact write failure aborts BEFORE the migrated flag is set, so
+            // the next open retries the whole migration. Keyed upserts are
+            // idempotent, so a retry after partial success rewrites the same
+            // facts (with version audit) instead of duplicating them.
+            self.upsert_fact(&fact, None)?;
+            count += 1;
         }
         let conn = self.conn.lock().map_err(|e| e.to_string())?;
         conn.execute(

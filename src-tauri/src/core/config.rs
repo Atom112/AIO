@@ -352,6 +352,7 @@ fn config_cache() -> &'static parking_lot::Mutex<Option<ConfigCacheEntry>> {
 /// executor's dispatch path has none). Reads config.json directly, defaulting
 /// to "appcontainer" on any read/parse failure — the fail-closed direction for
 /// a mode gate is the established default, not a novel bypass.
+#[cfg(windows)]
 pub fn current_sandbox_windows_mode() -> String {
     let Ok(dir) = crate::core::paths::app_config_dir() else {
         return crate::core::models::default_sandbox_windows();
@@ -400,6 +401,23 @@ pub fn load_app_config(app: &AppHandle) -> Result<AppConfig, String> {
     Ok(config)
 }
 
+/// Load the app config for read paths that must not fail (tool execution,
+/// memory pipeline, directory resolution). Policy (decided once, audit here):
+/// the loader returns Err only when the app-config dir is unresolvable — an
+/// environment that is broken anyway — so these readers fall back to defaults
+/// and warn. If load_app_config ever gains a real error mode (cache poison,
+/// keychain outage), revisit EVERY caller of this helper; write paths continue
+/// to propagate with `?`.
+pub fn load_app_config_or_default(app: &AppHandle) -> AppConfig {
+    match load_app_config(app) {
+        Ok(cfg) => cfg,
+        Err(e) => {
+            tracing::warn!("[config] 读取 app config 失败，使用默认值: {e}");
+            AppConfig::default()
+        }
+    }
+}
+
 /// The uncached loader — the historic load_app_config body (file read + schema
 /// migration + keychain api_key resolution).
 fn load_app_config_uncached(app: &AppHandle, path: &std::path::Path) -> Result<AppConfig, String> {
@@ -433,13 +451,18 @@ fn load_app_config_uncached(app: &AppHandle, path: &std::path::Path) -> Result<A
                     ..AppConfigDisk::default()
                 };
                 if key_migrated {
-                    if let Err(e) = crate::core::fs_util::atomic_write(
-                        path,
-                        serde_json::to_string_pretty(&disk)
-                            .unwrap_or_default()
-                            .as_bytes(),
-                    ) {
-                        tracing::error!("迁移写回 config.json 失败: {e}");
+                    // Same best-effort posture as the write failure below: the
+                    // migration result is returned in-memory; a failed disk
+                    // write-back only logs (the plaintext key is already gone).
+                    match serde_json::to_string_pretty(&disk) {
+                        Ok(json) => {
+                            if let Err(e) =
+                                crate::core::fs_util::atomic_write(path, json.as_bytes())
+                            {
+                                tracing::error!("迁移写回 config.json 失败: {e}");
+                            }
+                        }
+                        Err(e) => tracing::error!("序列化迁移 config.json 失败: {e}"),
                     }
                 }
                 // Field mapping is centralized in AppConfigDisk::into_config (auto_retry_* reads back from here)

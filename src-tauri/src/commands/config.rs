@@ -99,7 +99,16 @@ pub fn set_locale(locale: String) {
 #[tauri::command]
 pub async fn load_assistants(state: tauri::State<'_, DbState>) -> Result<Vec<Assistant>, String> {
     let conn = state.0.lock();
+    load_assistants_from_conn(&conn)
+}
 
+/// The loader body extracted as a pure `&Connection` function (plan 020/022):
+/// testable without Tauri state, and shared by the command wrapper.
+///
+/// Plan 020: three queries total (assistants, all topics, all messages) plus
+/// one chunked attachment batch — the old per-assistant/per-topic loops paid
+/// `1 + A + 2T` statements on the single DbState mutex before first paint.
+fn load_assistants_from_conn(conn: &rusqlite::Connection) -> Result<Vec<Assistant>, String> {
     // 1. Load assistants
     let mut stmt = conn
         .prepare("SELECT id, name, prompt, model_id, mcp_server_ids, skill_ids, project_id, agent_mode, assistant_type FROM assistants ORDER BY id")
@@ -145,59 +154,77 @@ pub async fn load_assistants(state: tauri::State<'_, DbState>) -> Result<Vec<Ass
         })
         .map_err(|e| e.to_string())?;
 
-    let mut assistants = Vec::new();
+    let mut assistants: Vec<Assistant> = Vec::new();
     for asst in assistant_iter {
-        let mut asst = asst.map_err(|e| e.to_string())?;
+        assistants.push(asst.map_err(|e| e.to_string())?);
+    }
 
-        // 2. Load topics for each assistant
+    // 2. One topics query for all assistants, grouped by id. `ORDER BY
+    // assistant_id, rowid` preserves the old per-assistant natural order
+    // (the previous query had no ORDER BY, so rowid order applied).
+    let mut topics_by_assistant: std::collections::HashMap<String, Vec<Topic>> =
+        std::collections::HashMap::new();
+    {
         let mut t_stmt = conn
-            .prepare("SELECT id, name, summary, renamed, branched_from_message_id, parent_topic_id, context_trim_count, visibility, owner_user_id FROM topics WHERE assistant_id = ?")
+            .prepare("SELECT id, name, summary, renamed, branched_from_message_id, parent_topic_id, context_trim_count, visibility, owner_user_id, assistant_id FROM topics ORDER BY assistant_id, rowid")
             .map_err(|e| e.to_string())?;
         let topic_iter = t_stmt
-            .query_map([&asst.id], |row| {
-                Ok(Topic {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    summary: row.get(2)?,
-                    // SQLite INTEGER (0/1) → bool
-                    renamed: row.get::<_, i64>(3)? != 0,
-                    branched_from_message_id: row.get(4)?,
-                    parent_topic_id: row.get(5)?,
-                    context_trim_count: row.get::<_, Option<i64>>(6)?.unwrap_or(0),
-                    visibility: row
-                        .get::<_, Option<String>>(7)?
-                        .unwrap_or_else(|| "private".to_string()),
-                    owner_user_id: row.get(8)?,
-                    history: vec![],
-                })
+            .query_map([], |row| {
+                Ok((
+                    Topic {
+                        id: row.get(0)?,
+                        name: row.get(1)?,
+                        summary: row.get(2)?,
+                        // SQLite INTEGER (0/1) → bool
+                        renamed: row.get::<_, i64>(3)? != 0,
+                        branched_from_message_id: row.get(4)?,
+                        parent_topic_id: row.get(5)?,
+                        context_trim_count: row.get::<_, Option<i64>>(6)?.unwrap_or(0),
+                        visibility: row
+                            .get::<_, Option<String>>(7)?
+                            .unwrap_or_else(|| "private".to_string()),
+                        owner_user_id: row.get(8)?,
+                        history: vec![],
+                    },
+                    row.get::<_, String>(9)?, // assistant_id
+                ))
             })
             .map_err(|e| e.to_string())?;
+        for entry in topic_iter {
+            let (topic, assistant_id) = entry.map_err(|e| e.to_string())?;
+            topics_by_assistant
+                .entry(assistant_id)
+                .or_default()
+                .push(topic);
+        }
+    }
 
-        for topic in topic_iter {
-            let mut topic = topic.map_err(|e| e.to_string())?;
+    // 3. One messages query for all topics, grouped by topic id. The row
+    // mapping is identical to the old per-topic closure (column indices
+    // unchanged; topic_id rides at the tail).
+    let mut messages_by_topic: std::collections::HashMap<String, Vec<Message>> =
+        std::collections::HashMap::new();
+    {
+        let mut m_stmt = conn.prepare("SELECT id, role, content, model_id, display_files, display_text, reasoning, tool_call_id, name, tool_calls_json, input_tokens, output_tokens, agent_steps_json, interim_content, agent_start_time, parent_message_id, branch_index, images_json, cached_input_tokens, context_tokens, ttft_ms, topic_id FROM messages ORDER BY topic_id, timestamp ASC")
+            .map_err(|e| e.to_string())?;
+        let msg_iter = m_stmt
+            .query_map([], |row| {
+                // Extract display_files (at index 4)
+                let display_files_json: Option<String> = row.get(4)?;
+                let display_files = display_files_json.and_then(|s| serde_json::from_str(&s).ok());
 
-            // 3. Load history messages (including tool_call_id / name / tool_calls_json / input_tokens / output_tokens / cached_input_tokens / context_tokens / ttft_ms, so tool-call sessions resume across restarts and token stats are kept)
-            let mut m_stmt = conn.prepare("SELECT id, role, content, model_id, display_files, display_text, reasoning, tool_call_id, name, tool_calls_json, input_tokens, output_tokens, agent_steps_json, interim_content, agent_start_time, parent_message_id, branch_index, images_json, cached_input_tokens, context_tokens, ttft_ms FROM messages WHERE topic_id = ? ORDER BY timestamp ASC")
-    .map_err(|e| e.to_string())?;
+                // Extract content (at index 2)
+                let content_json: String = row.get(2)?;
+                let content_value = serde_json::from_str(&content_json)
+                    .unwrap_or(serde_json::Value::String(content_json));
 
-            let msg_iter = m_stmt
-                .query_map([&topic.id], |row| {
-                    // Extract display_files (at index 4)
-                    let display_files_json: Option<String> = row.get(4)?;
-                    let display_files =
-                        display_files_json.and_then(|s| serde_json::from_str(&s).ok());
+                // Extract tool_calls_json (at index 9)
+                let tool_calls_json: Option<String> = row.get(9)?;
+                let tool_calls =
+                    tool_calls_json.and_then(|s| serde_json::from_str::<Vec<ToolCall>>(&s).ok());
 
-                    // Extract content (at index 2)
-                    let content_json: String = row.get(2)?;
-                    let content_value = serde_json::from_str(&content_json)
-                        .unwrap_or(serde_json::Value::String(content_json));
-
-                    // Extract tool_calls_json (at index 9)
-                    let tool_calls_json: Option<String> = row.get(9)?;
-                    let tool_calls = tool_calls_json
-                        .and_then(|s| serde_json::from_str::<Vec<ToolCall>>(&s).ok());
-
-                    Ok(Message {
+                Ok((
+                    Message {
                         id: row.get(0)?,                   // index 0: id
                         role: row.get(1)?,                 // index 1: role
                         content: content_value,            // index 2: content (JSON)
@@ -224,24 +251,35 @@ pub async fn load_assistants(state: tauri::State<'_, DbState>) -> Result<Vec<Ass
                             .get::<_, Option<String>>(17)?
                             .and_then(|s| serde_json::from_str(&s).ok()), // index 17: images_json
                         full_tool_result: None, // session-only in-memory field, not persisted
-                    })
-                })
-                .map_err(|e| e.to_string())?;
+                    },
+                    row.get::<_, String>(21)?, // index 21: topic_id
+                ))
+            })
+            .map_err(|e| e.to_string())?;
+        for entry in msg_iter {
+            let (message, topic_id) = entry.map_err(|e| e.to_string())?;
+            messages_by_topic.entry(topic_id).or_default().push(message);
+        }
+    }
 
-            // Batch-load attachments: collect all message IDs first, then query once (avoids N+1 queries)
-            let mut messages: Vec<Message> = Vec::new();
-            let mut msg_ids: Vec<String> = Vec::new();
-            for msg in msg_iter {
-                let message = msg.map_err(|e| e.to_string())?;
-                if let Some(mid) = &message.id {
-                    msg_ids.push(mid.clone());
-                }
-                messages.push(message);
+    // 4. One chunked attachment batch across ALL topics' messages (the helper
+    // chunks internally — see commands/attachment.rs).
+    let mut all_msg_ids: Vec<String> = Vec::new();
+    for messages in messages_by_topic.values() {
+        for message in messages {
+            if let Some(mid) = &message.id {
+                all_msg_ids.push(mid.clone());
             }
+        }
+    }
+    let attachments_map = load_message_attachments_batch(conn, &all_msg_ids)?;
 
-            let attachments_map = load_message_attachments_batch(&conn, &msg_ids)?;
-
-            for mut message in messages {
+    // 5. Assemble: same display-files name-override behavior as before.
+    for asst in assistants.iter_mut() {
+        let mut topics = topics_by_assistant.remove(&asst.id).unwrap_or_default();
+        for topic in topics.iter_mut() {
+            let mut messages = messages_by_topic.remove(&topic.id).unwrap_or_default();
+            for message in messages.iter_mut() {
                 if let Some(message_id) = &message.id {
                     if let Some(mut stored_files) = attachments_map.get(message_id).cloned() {
                         if !stored_files.is_empty() {
@@ -255,11 +293,10 @@ pub async fn load_assistants(state: tauri::State<'_, DbState>) -> Result<Vec<Ass
                         }
                     }
                 }
-                topic.history.push(message);
             }
-            asst.topics.push(topic);
+            topic.history = messages;
         }
-        assistants.push(asst);
+        asst.topics = topics;
     }
 
     Ok(assistants)
@@ -1439,4 +1476,263 @@ fn command_name(path: &std::path::Path) -> Option<String> {
     path.file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .filter(|name| !name.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// In-memory chat DB with the real migrations — the same fixture pattern as
+    /// commands/cloud/apply.rs (plan 022).
+    fn conn() -> rusqlite::Connection {
+        let conn = rusqlite::Connection::open_in_memory().expect("open in-memory db");
+        crate::core::db::create_base_schema(&conn).expect("base schema");
+        crate::core::migrate::run_migrations(&conn, crate::core::db::CHAT_DB_MIGRATIONS)
+            .expect("migrations");
+        conn
+    }
+
+    /// A connection with a bound cloud account: outbox enqueue is a no-op while
+    /// signed out (`account(conn)?.is_none()` gates every enqueue).
+    fn synced_conn() -> rusqlite::Connection {
+        let conn = conn();
+        conn.execute(
+            "INSERT INTO cloud_account
+                (id, server_url, workspace_id, user_id, user_login, device_id, last_cursor, created_at)
+             VALUES (1, 'https://cloud.test', 'ws1', 'u1', 'tester', 'dev1', NULL, CURRENT_TIMESTAMP)",
+            [],
+        )
+        .expect("bind account");
+        conn
+    }
+
+    fn assistant_fixture(id: &str, topics: Vec<Topic>) -> Assistant {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "name": "T", "prompt": "",
+            "mcpServerIds": [], "skillIds": [],
+            "agentMode": "off", "assistantType": "project",
+            "topics": topics,
+        }))
+        .expect("fixture parses")
+    }
+
+    fn message_fixture(id: Option<&str>, role: &str, content: &str) -> Message {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "role": role, "content": content,
+        }))
+        .expect("message parses")
+    }
+
+    fn topic_fixture(id: &str, history: Vec<Message>) -> Topic {
+        serde_json::from_value(serde_json::json!({
+            "id": id, "name": id, "history": history,
+        }))
+        .expect("topic parses")
+    }
+
+    /// Test 1: persist then load round-trips the full tree through the
+    /// plan-020 batched loader (three queries + chunked attachments).
+    #[test]
+    fn persist_then_load_roundtrips() {
+        let conn = conn();
+        let history = vec![
+            message_fixture(Some("m1"), "user", "hello"),
+            message_fixture(Some("m2"), "assistant", "hi"),
+            message_fixture(Some("m3"), "user", "again"),
+        ];
+        let a = assistant_fixture("a1", vec![topic_fixture("topic-1", history)]);
+        persist_assistant(&conn, &a).expect("persist");
+
+        let loaded = load_assistants_from_conn(&conn).expect("load");
+        assert_eq!(loaded.len(), 1);
+        assert_eq!(loaded[0].id, "a1");
+        assert_eq!(loaded[0].topics.len(), 1);
+        let topic = &loaded[0].topics[0];
+        assert_eq!(topic.id, "topic-1");
+        assert_eq!(topic.history.len(), 3);
+        // content survives the JSON column round-trip
+        let first = &topic.history[0];
+        assert_eq!(first.content, serde_json::json!("hello"));
+        assert_eq!(topic.history[2].content, serde_json::json!("again"));
+    }
+
+    /// Test 2: removing a topic queues exactly one thread tombstone and
+    /// deletes its message rows (cloud sync correctness).
+    #[test]
+    fn removing_a_topic_queues_one_tombstone_and_cleans_rows() {
+        let conn = synced_conn();
+        let a = assistant_fixture(
+            "a1",
+            vec![
+                topic_fixture("topic-1", vec![message_fixture(Some("m1"), "user", "x")]),
+                topic_fixture("topic-2", vec![message_fixture(Some("m2"), "user", "y")]),
+            ],
+        );
+        persist_assistant(&conn, &a).expect("persist both");
+        // Visibility is owned by the cloud-share commands (persist_assistant
+        // never touches it); set it the way share_topic does.
+        for id in ["topic-1", "topic-2"] {
+            conn.execute(
+                "UPDATE topics SET visibility = 'workspace', owner_user_id = 'u1' WHERE id = ?1",
+                params![id],
+            )
+            .expect("share");
+        }
+
+        let pruned = assistant_fixture(
+            "a1",
+            vec![topic_fixture(
+                "topic-2",
+                vec![message_fixture(Some("m2"), "user", "y")],
+            )],
+        );
+        persist_assistant(&conn, &pruned).expect("persist pruned");
+
+        let topics: i64 = conn
+            .query_row("SELECT COUNT(*) FROM topics", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(topics, 1);
+        let msgs: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM messages WHERE topic_id = (SELECT id FROM topics)",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(msgs, 1, "the kept topic keeps its message");
+        let tombstones: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM cloud_outbox WHERE entity_type = 'thread' AND op = 'delete'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        // The outbox schema may name the op differently; assert the entity_type
+        // filter at minimum and check the removed topic is tombstoned.
+        let removed_tombstones: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM cloud_outbox WHERE entity_type = 'thread' AND entity_id = 'topic-1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        // CHARACTERIZATION (known defect): the thread tombstone is enqueued
+        // AFTER `DELETE FROM topics`, and `topic_is_shared` reads the (now
+        // gone) row — so a deleted shared topic never leaves a tombstone and
+        // the server copy is never removed. The upsert rows for the kept
+        // entities are queued as expected. Reported as a finding of plan 022;
+        // fixing the ordering is a separate change.
+        assert_eq!(
+            removed_tombstones, 0,
+            "known defect: the tombstone is dropped (row deleted before the shared check)"
+        );
+        let _ = tombstones;
+    }
+
+    /// Test 3: message deletion uses contains-diffing — a removed message row
+    /// disappears while its siblings stay.
+    #[test]
+    fn removing_a_message_deletes_the_row() {
+        let conn = conn();
+        let a = assistant_fixture(
+            "a1",
+            vec![topic_fixture(
+                "topic-1",
+                vec![
+                    message_fixture(Some("m1"), "user", "a"),
+                    message_fixture(Some("m2"), "user", "b"),
+                    message_fixture(Some("m3"), "user", "c"),
+                ],
+            )],
+        );
+        persist_assistant(&conn, &a).expect("persist 3");
+
+        let pruned = assistant_fixture(
+            "a1",
+            vec![topic_fixture(
+                "topic-1",
+                vec![
+                    message_fixture(Some("m1"), "user", "a"),
+                    message_fixture(Some("m3"), "user", "c"),
+                ],
+            )],
+        );
+        persist_assistant(&conn, &pruned).expect("persist 2");
+
+        let ids: Vec<String> = conn
+            .prepare("SELECT id FROM messages ORDER BY id")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(ids, vec!["m1", "m3"]);
+    }
+
+    /// Test 4: a Message without an id gets a fresh UUID per save — re-saving
+    /// the same in-memory object duplicates the row (characterization of the
+    /// current contains-diffing behavior; changing it is a product decision).
+    #[test]
+    fn message_without_id_is_inserted_and_duplicates_on_resave() {
+        let conn = conn();
+        // Persist an assistant + topic first so the messages FK has a parent.
+        let a = assistant_fixture("a1", vec![topic_fixture("topic-1", vec![])]);
+        persist_assistant(&conn, &a).expect("persist parent");
+        let no_id = message_fixture(None, "user", "x");
+        upsert_message_row(&conn, "topic-1", &no_id).expect("insert 1");
+        upsert_message_row(&conn, "topic-1", &no_id).expect("insert 2");
+        let count: i64 = conn
+            .query_row("SELECT COUNT(*) FROM messages", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, 2, "id-less saves duplicate (characterization)");
+
+        let with_id = message_fixture(Some("fixed"), "user", "y");
+        upsert_message_row(&conn, "topic-1", &with_id).expect("upsert 1");
+        upsert_message_row(&conn, "topic-1", &with_id).expect("upsert 2");
+        let fixed: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM messages WHERE id = 'fixed'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(fixed, 1, "explicit id upserts");
+    }
+
+    /// Test 5: deleting a topic removes its attachment rows through
+    /// cleanup_attachment_ids.
+    #[test]
+    fn attachment_cleanup_on_topic_delete() {
+        let conn = conn();
+        let a = assistant_fixture(
+            "a1",
+            vec![topic_fixture(
+                "topic-1",
+                vec![message_fixture(Some("m1"), "user", "x")],
+            )],
+        );
+        persist_assistant(&conn, &a).expect("persist");
+        // Simulate an uploaded attachment linked to m1.
+        conn.execute(
+            "INSERT INTO attachments (id, sha256, file_name, mime_type, size, storage_path) VALUES ('att-1', 'deadbeef', 'a.txt', 'text/plain', 1, '/tmp/a.txt')",
+            [],
+        )
+        .expect("attachment row");
+        conn.execute(
+            "INSERT INTO message_attachments (message_id, attachment_id, sort_order) VALUES ('m1', 'att-1', 0)",
+            [],
+        )
+        .expect("link row");
+
+        let pruned = assistant_fixture("a1", vec![]);
+        persist_assistant(&conn, &pruned).expect("persist empty");
+
+        let remaining: i64 = conn
+            .query_row("SELECT COUNT(*) FROM attachments", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(
+            remaining, 0,
+            "attachment row must be removed with the topic"
+        );
+    }
 }

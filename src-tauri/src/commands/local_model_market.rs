@@ -411,6 +411,10 @@ pub async fn local_model_market_list(
     let hf_models = hf.map(hf_to_models);
     let ms_models = ms.map(ms_to_models);
     let (models, hf_models, ms_models) = match source.as_str() {
+        // Single-source arms: the failed_sources.len() == queried guard above has
+        // already rejected the None case, so the defaults only satisfy the type
+        // checker. The `_` (auto) arm genuinely needs its defaults (partial
+        // failure is allowed there).
         "modelscope" => {
             let m = ms_models.clone().unwrap_or_default();
             (m, None, ms_models)

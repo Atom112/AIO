@@ -141,6 +141,10 @@ pub struct FileMeta {
     /// Absolute on-disk path of the attachment, used by the frontend to render image thumbnails (convertFileSrc asset URL); only newer records carry it
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub storage_path: Option<String>,
+    /// Content digest of the stored file; binds a downloaded cloud copy to its
+    /// local record across local/cloud id spaces (cloud preview merge).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
 }
 
 /// Full metadata after uploading into the app attachment directory.
@@ -152,6 +156,9 @@ pub struct StoredAttachment {
     pub mime_type: String,
     pub size: u64,
     pub storage_path: String,
+    /// Content digest of the stored file (see [`FileMeta::sha256`]).
+    #[serde(default)]
+    pub sha256: String,
 }
 
 /// Metadata of a model-generated image (assistant message). Used for the frontend download button and history replay (re-expanded into an image_url block).

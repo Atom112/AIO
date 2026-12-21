@@ -80,7 +80,7 @@ impl super::McpServerPlugin for StdioPlugin {
         };
 
         // Resolve ${KEYRING:...} placeholders in env
-        let env = super::resolve_env_placeholders(&app, &config.id, &env_raw)?;
+        let env = super::resolve_env_placeholders(&app, &config.id, "env", &env_raw)?;
 
         // Windows: `npx`/`npm`/`pnpm` are actually `.cmd` batch scripts; CreateProcess does
         // not resolve extensions via PATHEXT, so `Command::new("npx")` fails with "program not found".

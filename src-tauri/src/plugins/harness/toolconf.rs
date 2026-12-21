@@ -10,7 +10,7 @@
 //! - only USER-level files declared in the registry ([`registry::ToolSetupSpec::config_files`])
 //!   are writable — never managed/enterprise layers, never secrets files;
 //! - every write is validated by re-parsing (json/jsonc → serde_json after
-//!   comment stripping, toml → toml, yaml → serde_yaml) and rejected on error;
+//!   comment stripping, toml → toml, yaml → serde_yaml_ng) and rejected on error;
 //! - the first AIO write to an existing file creates a one-time `<path>.aio-bak`
 //!   backup of the pre-AIO state (subsequent writes keep it);
 //! - writes go through `fs_util::atomic_write` (temp + rename);
@@ -240,7 +240,7 @@ fn validate(format: &str, content: &str) -> Result<(), String> {
         "toml" => toml::from_str::<toml::Value>(content)
             .map(|_| ())
             .map_err(|e| e.to_string()),
-        "yaml" => serde_yaml::from_str::<serde_yaml::Value>(content)
+        "yaml" => serde_yaml_ng::from_str::<serde_yaml_ng::Value>(content)
             .map(|_| ())
             .map_err(|e| e.to_string()),
         // Instruction/context files: user-authored prose, no syntax to check.
@@ -647,8 +647,8 @@ pub fn mcp_list(tool_id: &str) -> Result<Vec<McpEntryInfo>, String> {
             Ok(out)
         }
         "goose" => {
-            let root: serde_yaml::Value =
-                serde_yaml::from_str(&content).map_err(|e| format!("config.yaml 解析失败: {e}"))?;
+            let root: serde_yaml_ng::Value = serde_yaml_ng::from_str(&content)
+                .map_err(|e| format!("config.yaml 解析失败: {e}"))?;
             let Some(map) = root.get("extensions").and_then(|v| v.as_mapping()) else {
                 return Ok(Vec::new());
             };
@@ -798,10 +798,11 @@ pub fn mcp_set(tool_id: &str, name: &str, entry: &McpEntryInfo) -> Result<(), St
             } else {
                 String::new()
             };
-            let mut root: serde_yaml::Value = if content.trim().is_empty() {
-                serde_yaml::Value::Mapping(Default::default())
+            let mut root: serde_yaml_ng::Value = if content.trim().is_empty() {
+                serde_yaml_ng::Value::Mapping(Default::default())
             } else {
-                serde_yaml::from_str(&content).map_err(|e| format!("config.yaml 解析失败: {e}"))?
+                serde_yaml_ng::from_str(&content)
+                    .map_err(|e| format!("config.yaml 解析失败: {e}"))?
             };
             if !root.is_mapping() {
                 return Err(ierr!(
@@ -809,13 +810,13 @@ pub fn mcp_set(tool_id: &str, name: &str, entry: &McpEntryInfo) -> Result<(), St
                     "The config file's top level is not a mapping"
                 ));
             }
-            let mut entry_map = serde_yaml::Mapping::new();
+            let mut entry_map = serde_yaml_ng::Mapping::new();
             entry_map.insert("type".into(), "stdio".into());
             entry_map.insert("cmd".into(), entry.command.trim().into());
             if !entry.args.is_empty() {
                 entry_map.insert(
                     "args".into(),
-                    serde_yaml::Value::Sequence(
+                    serde_yaml_ng::Value::Sequence(
                         entry.args.iter().map(|a| a.as_str().into()).collect(),
                     ),
                 );
@@ -824,11 +825,11 @@ pub fn mcp_set(tool_id: &str, name: &str, entry: &McpEntryInfo) -> Result<(), St
             let map = root.as_mapping_mut().unwrap();
             let ext = map
                 .entry("extensions".into())
-                .or_insert(serde_yaml::Value::Mapping(Default::default()));
+                .or_insert(serde_yaml_ng::Value::Mapping(Default::default()));
             ext.as_mapping_mut()
                 .ok_or_else(|| ierr!("extensions 不是映射", "extensions is not a mapping"))?
-                .insert(name.into(), serde_yaml::Value::Mapping(entry_map));
-            let serialized = serde_yaml::to_string(&root).map_err(|e| e.to_string())?;
+                .insert(name.into(), serde_yaml_ng::Value::Mapping(entry_map));
+            let serialized = serde_yaml_ng::to_string(&root).map_err(|e| e.to_string())?;
             write_with_fresh_mtime(tool_id, slot_id, &path, &serialized)
         }
         _ => {
@@ -910,12 +911,12 @@ pub fn mcp_delete(tool_id: &str, name: &str) -> Result<(), String> {
         }
         "goose" => {
             let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-            let mut root: serde_yaml::Value =
-                serde_yaml::from_str(&content).map_err(|e| format!("config.yaml 解析失败: {e}"))?;
+            let mut root: serde_yaml_ng::Value = serde_yaml_ng::from_str(&content)
+                .map_err(|e| format!("config.yaml 解析失败: {e}"))?;
             if let Some(map) = root.get_mut("extensions").and_then(|v| v.as_mapping_mut()) {
                 map.remove(name);
             }
-            let serialized = serde_yaml::to_string(&root).map_err(|e| e.to_string())?;
+            let serialized = serde_yaml_ng::to_string(&root).map_err(|e| e.to_string())?;
             write_with_fresh_mtime(tool_id, slot_id, &path, &serialized)
         }
         _ => {
@@ -1316,19 +1317,19 @@ fn structured_keys_yaml(
     let slot = slot_spec(tool_id, slot_id)?;
     let path = resolve_template_path(&slot.path)
         .ok_or_else(|| ierr!("无法解析配置路径", "Cannot resolve the config path"))?;
-    let root: serde_yaml::Value = if path.exists() {
+    let root: serde_yaml_ng::Value = if path.exists() {
         let content = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-        serde_yaml::from_str(&content).map_err(|e| format!("config.yaml 解析失败: {e}"))?
+        serde_yaml_ng::from_str(&content).map_err(|e| format!("config.yaml 解析失败: {e}"))?
     } else {
-        serde_yaml::Value::Null
+        serde_yaml_ng::Value::Null
     };
     let mut out = Vec::new();
     for (key, label, kind, options) in decl {
         let v = root.get(*key);
         let value = match v {
-            Some(serde_yaml::Value::Bool(b)) => StructuredValue::Bool { value: Some(*b) },
-            Some(serde_yaml::Value::Number(n)) => StructuredValue::Num { value: n.as_f64() },
-            Some(serde_yaml::Value::String(s)) => StructuredValue::Str {
+            Some(serde_yaml_ng::Value::Bool(b)) => StructuredValue::Bool { value: Some(*b) },
+            Some(serde_yaml_ng::Value::Number(n)) => StructuredValue::Num { value: n.as_f64() },
+            Some(serde_yaml_ng::Value::String(s)) => StructuredValue::Str {
                 value: Some(s.clone()),
             },
             _ => default_structured(kind),
@@ -1615,7 +1616,7 @@ fn yaml_scalar(v: &serde_json::Value) -> String {
                 || s == "null"
                 || s == "~";
             if needs_quotes {
-                serde_yaml::to_string(s)
+                serde_yaml_ng::to_string(s)
                     .unwrap_or_default()
                     .trim()
                     .to_string()
@@ -1623,7 +1624,7 @@ fn yaml_scalar(v: &serde_json::Value) -> String {
                 s.clone()
             }
         }
-        other => serde_yaml::to_string(other)
+        other => serde_yaml_ng::to_string(other)
             .unwrap_or_default()
             .trim()
             .to_string(),

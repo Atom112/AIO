@@ -7,9 +7,21 @@
  * border): created tasks expand the strip to show the detailed rows; the collapse
  * button reduces it to a single summary line ("Tasks: N, done M, pending K").
  * Colors are CSS-variable based and follow the active theme.
+ *
+ * UI state lives in the task-board store (module-level), not in a component signal:
+ * ChatInterface unmounts on page switches, which reset a local collapse signal and
+ * the user's collapsed list sprang open again on return. When every task is
+ * completed, an x button lets the user close the board manually (it reappears if a
+ * later board update carries unfinished work again).
  */
-import { Component, createSignal, For, Show } from 'solid-js';
-import { agentTaskBoard } from '../../../core/store/store';
+import { Component, For, Show } from 'solid-js';
+import {
+  agentTaskBoard,
+  dismissTaskBoard,
+  isTaskBoardCollapsed,
+  isTaskBoardDismissed,
+  toggleTaskBoardCollapsed,
+} from '../../../core/store/store';
 import Icon from '../../../shared/components/Icon';
 import { t } from '../../../core/i18n';
 
@@ -19,8 +31,6 @@ interface TaskBoardPanelProps {
 }
 
 const TaskBoardPanel: Component<TaskBoardPanelProps> = (props) => {
-  const [collapsed, setCollapsed] = createSignal(false);
-
   const board = () => {
     const b = agentTaskBoard();
     return b && b.topicId === props.topicId && b.tasks.length > 0 ? b : null;
@@ -28,9 +38,14 @@ const TaskBoardPanel: Component<TaskBoardPanelProps> = (props) => {
 
   const doneCount = () => board()!.tasks.filter((tk) => tk.status === 'completed').length;
   const pendingCount = () => board()!.tasks.filter((tk) => tk.status === 'pending').length;
+  const allDone = () => board()!.tasks.every((tk) => tk.status === 'completed');
+
+  // Hidden = the user dismissed an all-complete board and it has stayed complete.
+  // Any new unfinished work (agent reopens a task / creates a new board) shows it again.
+  const hidden = () => allDone() && isTaskBoardDismissed(props.topicId);
 
   return (
-    <Show when={board()}>
+    <Show when={board() && !hidden()}>
       <div class="border-b" style={{ 'border-color': 'rgba(var(--border-rgb), 0.15)' }}>
         {/* Summary / toggle row: collapsed state shows only this line.
             rounded-t matches the strip's rounded-2xl so the hover background
@@ -38,8 +53,12 @@ const TaskBoardPanel: Component<TaskBoardPanelProps> = (props) => {
         <button
           type="button"
           class="flex items-center gap-2 w-full px-3 py-1.5 text-left cursor-pointer rounded-t-2xl bg-transparent border-none hover:bg-[rgba(var(--text-base-rgb),0.04)] transition-colors"
-          onClick={() => setCollapsed((p) => !p)}
-          title={collapsed() ? t('agent.tasks.expand') : t('agent.tasks.collapse')}
+          onClick={() => toggleTaskBoardCollapsed(props.topicId)}
+          title={
+            isTaskBoardCollapsed(props.topicId)
+              ? t('agent.tasks.expand')
+              : t('agent.tasks.collapse')
+          }
         >
           <Icon
             name="clipboard"
@@ -54,11 +73,26 @@ const TaskBoardPanel: Component<TaskBoardPanelProps> = (props) => {
               pending: pendingCount(),
             })}
           </span>
+          {/* All done: manual close (x). Not shown while work is unfinished — the
+              board is the live progress mirror then, and closing it hides state. */}
+          <Show when={allDone()}>
+            <button
+              type="button"
+              class="flex items-center bg-none border-none text-[rgba(var(--text-base-rgb),0.5)] cursor-pointer leading-none ml-1 p-1 transition-colors duration-200 hover:text-[var(--color-danger)]"
+              onClick={(e) => {
+                e.stopPropagation();
+                dismissTaskBoard(props.topicId);
+              }}
+              title={t('common.close')}
+            >
+              <Icon name="x" size={12} />
+            </button>
+          </Show>
           <Icon
             name="triangle-down"
             size={11}
             class="shrink-0 ml-auto transition-transform duration-200"
-            classList={{ '-rotate-90': collapsed() }}
+            classList={{ '-rotate-90': isTaskBoardCollapsed(props.topicId) }}
             style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
           />
         </button>
@@ -67,12 +101,18 @@ const TaskBoardPanel: Component<TaskBoardPanelProps> = (props) => {
             height transition without measuring the content; rows stay mounted. */}
         <div
           class="grid transition-[grid-template-rows] duration-200 ease-out"
-          classList={{ 'grid-rows-[0fr]': collapsed(), 'grid-rows-[1fr]': !collapsed() }}
+          classList={{
+            'grid-rows-[0fr]': isTaskBoardCollapsed(props.topicId),
+            'grid-rows-[1fr]': !isTaskBoardCollapsed(props.topicId),
+          }}
         >
           <div class="overflow-hidden min-h-0">
             <div
               class="px-2 pb-2 space-y-1 max-h-[200px] overflow-y-auto scrollbar-thin transition-opacity duration-200"
-              classList={{ 'opacity-0': collapsed(), 'opacity-100': !collapsed() }}
+              classList={{
+                'opacity-0': isTaskBoardCollapsed(props.topicId),
+                'opacity-100': !isTaskBoardCollapsed(props.topicId),
+              }}
             >
               <For each={board()!.tasks}>
                 {(task) => (

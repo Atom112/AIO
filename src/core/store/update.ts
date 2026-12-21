@@ -1,6 +1,7 @@
 // App update state (self-contained domain: signals + localStorage ignored-version record).
 
 import { createSignal } from 'solid-js';
+import { safeGet, safeSet, safeRemove } from '../utils/localStorage';
 
 // ====== App update state ======
 
@@ -34,26 +35,16 @@ const IGNORED_UPDATE_VERSION_KEY = 'aio_ignored_update_version';
  * Read the user's "ignore this version" record.
  * @returns The ignored version (v prefix stripped), or null if none.
  */
-export const getIgnoredUpdateVersion = (): string | null => {
-  try {
-    return localStorage.getItem(IGNORED_UPDATE_VERSION_KEY);
-  } catch {
-    return null;
-  }
-};
+export const getIgnoredUpdateVersion = (): string | null => safeGet(IGNORED_UPDATE_VERSION_KEY);
 
 /**
  * Record the user's "ignore this version" choice, or clear it.
  * @param version - The version to ignore; pass null to clear.
  */
 export const setIgnoredUpdateVersion = (version: string | null): void => {
-  try {
-    if (version) {
-      localStorage.setItem(IGNORED_UPDATE_VERSION_KEY, version);
-    } else {
-      localStorage.removeItem(IGNORED_UPDATE_VERSION_KEY);
-    }
-  } catch (e) {
-    console.warn('Failed to save update-ignore record:', e);
+  if (version) {
+    safeSet(IGNORED_UPDATE_VERSION_KEY, version);
+  } else {
+    safeRemove(IGNORED_UPDATE_VERSION_KEY);
   }
 };

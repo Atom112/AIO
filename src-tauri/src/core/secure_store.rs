@@ -661,6 +661,13 @@ pub mod accounts {
         "cloud-session-token".to_string()
     }
 
+    /// Origin of the cloud server whose device flow issued the session token.
+    /// The token is bound to this origin; token-bearing commands must present
+    /// the same normalized URL (see `require_signin_origin` in commands/cloud).
+    pub fn cloud_server_url() -> String {
+        "cloud-server-url".to_string()
+    }
+
     /// API Key for an activated model (identified by the SHA-256 hash of api_url + model_id,
     /// avoiding writing the URL in plaintext into the keyring account name).
     pub fn activated_model_key(api_url: &str, model_id: &str) -> String {

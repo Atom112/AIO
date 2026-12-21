@@ -61,3 +61,65 @@ export const [pendingApprovals, setPendingApprovals] = createSignal<PendingAppro
 
 /** Pending ask_user requests awaiting the user's answers. */
 export const [pendingQuestions, setPendingQuestions] = createSignal<PendingQuestion[]>([]);
+
+// ---- Queued user messages (omp-style steering) ----
+// A turn is running and the user sends more input: the message is persisted as a
+// normal user row + enqueued on the backend, and the running turn's loop injects
+// it before the next LLM call (round boundary). These signals mirror the backend
+// queue for the chip row; the turn-done listener clears them (undelivered
+// messages are re-sent as a fresh turn).
+
+/** Queued user message entry for the chip row. */
+export interface QueuedUserMessage {
+  id: string;
+  text: string;
+  /** Enqueue timestamp (display only). */
+  sentAt: number;
+}
+
+/** Queued user messages for running turns, keyed by `assistantId::topicId`. */
+export const [queuedUserMessages, setQueuedUserMessages] = createSignal<
+  Map<string, QueuedUserMessage[]>
+>(new Map());
+
+const queuedKey = (assistantId: string, topicId: string) => `${assistantId}::${topicId}`;
+
+export function appendQueuedUserMessage(assistantId: string, topicId: string, text: string) {
+  setQueuedUserMessages((prev) => {
+    const next = new Map(prev);
+    const list = next.get(queuedKey(assistantId, topicId)) ?? [];
+    next.set(queuedKey(assistantId, topicId), [
+      ...list,
+      { id: crypto.randomUUID(), text, sentAt: Date.now() },
+    ]);
+    return next;
+  });
+}
+
+export function removeQueuedUserMessage(assistantId: string, topicId: string, id: string) {
+  setQueuedUserMessages((prev) => {
+    const list = prev.get(queuedKey(assistantId, topicId));
+    if (!list?.some((m) => m.id === id)) return prev;
+    const next = new Map(prev);
+    next.set(
+      queuedKey(assistantId, topicId),
+      list.filter((m) => m.id !== id),
+    );
+    return next;
+  });
+}
+
+/** Read the queue for one stream without mutating it (turn-done follow-up check). */
+export function getQueuedUserMessages(assistantId: string, topicId: string): QueuedUserMessage[] {
+  return queuedUserMessages().get(queuedKey(assistantId, topicId)) ?? [];
+}
+
+/** Clear the queue for one stream (turn done/stop path). */
+export function clearQueuedUserMessages(assistantId: string, topicId: string) {
+  setQueuedUserMessages((prev) => {
+    if (!prev.has(queuedKey(assistantId, topicId))) return prev;
+    const next = new Map(prev);
+    next.delete(queuedKey(assistantId, topicId));
+    return next;
+  });
+}

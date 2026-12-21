@@ -14,6 +14,7 @@
 //! Conventions: tool results always use `tool_result`'s constructors; truncation goes through `truncate`; time/date uses `time`.
 //! `knowledge` is a read-only legacy module (superseded by project-level RAG); no new dependencies on it.
 
+pub mod browser;
 pub mod computer;
 pub mod diff;
 pub mod exec_resolve;
@@ -21,6 +22,7 @@ pub mod file_parser;
 pub mod file_tools;
 pub mod generated_images;
 pub mod git_tools;
+pub mod http_fetch;
 pub mod jsonrpc;
 pub mod knowledge;
 pub mod lsp_agent_tools;
@@ -29,6 +31,7 @@ pub mod project_index;
 pub mod project_map;
 pub mod sandbox;
 pub mod shell_codec;
+pub mod shell_danger;
 pub mod shell_tools;
 pub mod ssrf;
 pub mod think;

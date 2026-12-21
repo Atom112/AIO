@@ -33,6 +33,8 @@ Labels (maintained by maintainers): `bug` / `enhancement` / `needs-triage` / `ar
 
 Two long-lived branches: **`dev` (integration)** and **`master` (released content only)**. All changes enter `dev` via PR.
 
+**The flow is one-way: `dev-<type>-<topic>` → `dev` → `master`.** Never commit directly to `dev` or `master`, and keep `dev` a superset of `master` (`git rev-list --count origin/dev..master` must be `0`); if `master` ever gets ahead, open a `master` → `dev` sync PR.
+
 - **Feature branches**: cut from the latest `dev`, named `dev-<type>-<topic>` (e.g. `dev-feat-memory-panel`, `dev-fix-settings-jank`). Do not use `dev/<name>` — Git cannot create that namespace while the `dev` branch exists.
 - **One branch, one topic**: a feature or a fix, independently reviewable and revertible.
 - **Stay fresh**: merge `dev` into your branch regularly; do not rebase pushed branches.

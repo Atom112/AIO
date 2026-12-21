@@ -1,12 +1,22 @@
 /**
  * @file ChatTabs.tsx
- * @description VSCode-style tabs at the top-left of the chat main area: recently
- * opened topics (closeable, drag-and-drop reorderable), subagent views, file diffs,
- * and the settings tabs. Clicking a tab never reorders the strip; the active tab
+ * @description VSCode-style tabs at the top-left of the chat main area: topics,
+ * subagent views, file diffs and settings pages share one scrollable strip and
+ * reorder freely by drag & drop. Clicking a tab never reorders the strip; the active tab
  * shares the page background and merges into the content through concave fillets
  * (index.css).
  */
-import { Component, For, Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js';
+import {
+  Component,
+  For,
+  Show,
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  onMount,
+  type JSX,
+} from 'solid-js';
 import { useLocation, useNavigate } from '@solidjs/router';
 import Icon from '../../../shared/components/Icon';
 import { t } from '../../../core/i18n';
@@ -36,12 +46,13 @@ import {
   modelsCatalog,
   providerConfigs,
   removeRecentTopicTab,
-  moveRecentTopicTab,
   settingsTabOpen,
   settingsTabActive,
   setSettingsTabOpen,
   setSettingsTabActive,
   setRecentTopicTabs,
+  tabStripOrder,
+  setTabStripOrder,
   activeSubagentView,
   closeSubagentViewTab,
   collectSubagents,
@@ -73,15 +84,122 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // ---- drag & drop reorder (HTML5 DnD; only conversation tabs) ----
-  const [dragIndex, setDragIndex] = createSignal<number | null>(null);
-  const [dropIndex, setDropIndex] = createSignal<number | null>(null);
-  const [dropBefore, setDropBefore] = createSignal(true);
+  // ---- Tab keys: one stable key per strip tab ----
+  const topicKey = (tab: RecentTopicTab) => `topic:${tab.assistantId}/${tab.topicId}`;
+  const SETTINGS_KEY = 'settings';
+  const PROJECT_SETTINGS_KEY = 'project-settings';
+  const TOOL_SETTINGS_KEY = 'tool-settings';
+
+  /** Open tabs in canonical order (topics, subagent views, diffs, settings pages). */
+  const openTabKeys = (): string[] => {
+    const keys: string[] = [];
+    for (const tab of recentTopicTabs()) keys.push(topicKey(tab));
+    for (const tab of subagentViewTabs())
+      keys.push(`subagent:${tab.assistantId}/${tab.topicId}/${tab.subagentId}`);
+    for (const tab of diffTabs()) keys.push(`diff:${tab.id}`);
+    if (settingsTabOpen()) keys.push(SETTINGS_KEY);
+    if (projectSettingsTab()) keys.push(PROJECT_SETTINGS_KEY);
+    if (toolSettingsTab()) keys.push(TOOL_SETTINGS_KEY);
+    for (const tab of providerSettingsTabs()) keys.push(`provider:${tab.providerId}`);
+    return keys;
+  };
+
+  /**
+   * Display order: persisted keys that are still open, then any newly opened tab
+   * appended in canonical order. The order is kind-agnostic, so every tab kind —
+   * including settings pages — can be dragged anywhere in the strip.
+   */
+  const orderedKeys = createMemo(() => {
+    const open = openTabKeys();
+    const openSet = new Set(open);
+    const seen = new Set<string>();
+    const merged: string[] = [];
+    for (const key of tabStripOrder()) {
+      if (openSet.has(key) && !seen.has(key)) {
+        seen.add(key);
+        merged.push(key);
+      }
+    }
+    for (const key of open) {
+      if (!seen.has(key)) {
+        seen.add(key);
+        merged.push(key);
+      }
+    }
+    return merged;
+  });
+
+  // Write the reconciled order back so closed tabs are pruned and new tabs keep
+  // their slot across remounts (the store persists the list for restarts).
+  createEffect(() => {
+    const merged = orderedKeys();
+    const current = tabStripOrder();
+    if (merged.length !== current.length || merged.some((key, i) => key !== current[i])) {
+      setTabStripOrder(merged);
+    }
+  });
+
+  // ---- Pointer-based reorder ----
+  // Native HTML5 DnD cannot be used here: Tauri registers its own window drop
+  // target for OS file drops, so in-page drags show the forbidden cursor and
+  // never drop. Pointer events bypass that layer entirely.
+  const [dragKey, setDragKey] = createSignal<string | null>(null);
+  /** Single insertion slot (VSCode rule): boundary index over the non-dragged tabs, plus its indicator x. */
+  const [dropSlot, setDropSlot] = createSignal<{ boundary: number; left: number } | null>(null);
+
+  /** Left-button press that may still become a drag; below the threshold it stays a click. */
+  let pressed: { key: string; x: number; y: number; moved: boolean } | null = null;
+  const DRAG_THRESHOLD_PX = 4;
+
+  /** Semi-transparent copy of the tab that follows the pointer while dragging. */
+  let dragGhost: HTMLElement | null = null;
+
+  const removeDragGhost = () => {
+    dragGhost?.remove();
+    dragGhost = null;
+  };
+
+  const placeDragGhost = (x: number, y: number) => {
+    if (!dragGhost) return;
+    dragGhost.style.transform = `translate3d(${x - dragGhost.offsetWidth / 2}px, ${y + 12}px, 0)`;
+  };
+
+  /** Clone the pressed tab into a floating copy (VSCode-style drag affordance). */
+  const createDragGhost = (key: string) => {
+    const source = scrollerRef
+      ? [...scrollerRef.querySelectorAll<HTMLElement>('.chat-tab')].find(
+          (tab) => tab.dataset.tabKey === key,
+        )
+      : undefined;
+    if (!source) return;
+    const rect = source.getBoundingClientRect();
+    const ghost = source.cloneNode(true) as HTMLElement;
+    ghost.removeAttribute('data-tab-key');
+    ghost.classList.remove('chat-tab-active', 'chat-tab-hover', 'opacity-60');
+    ghost.classList.add('chat-tab-drag-ghost');
+    ghost.style.width = `${rect.width}px`;
+    ghost.style.height = `${rect.height}px`;
+    document.body.appendChild(ghost);
+    dragGhost = ghost;
+  };
 
   const resetDrag = () => {
-    setDragIndex(null);
-    setDropIndex(null);
-    setDropBefore(true);
+    setDragKey(null);
+    setDropSlot(null);
+    removeDragGhost();
+    document.body.style.cursor = '';
+  };
+
+  /**
+   * Insert the dragged tab at a boundary computed over the other tabs: exactly
+   * one slot per gap, so the same gap is never selectable from both neighbours.
+   */
+  const insertTabAt = (fromKey: string, boundary: number) => {
+    const current = orderedKeys();
+    const keys = current.filter((key) => key !== fromKey);
+    keys.splice(Math.max(0, Math.min(boundary, keys.length)), 0, fromKey);
+    if (keys.every((key, i) => key === current[i])) return;
+    setTabStripOrder(keys);
   };
 
   /** Live title/project of a stored tab (ids resolve against the store, so renames apply). */
@@ -193,10 +311,6 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     });
   });
 
-  // Topics, subagents and diff tabs share the scroller and can all precede the
-  // settings tabs in the strip; the seam merge below must count every kind.
-  const hasConversationTabs = () =>
-    recentTopicTabs().length > 0 || subagentViewTabs().length > 0 || diffTabs().length > 0;
   const isTopicActive = (tab: RecentTopicTab) =>
     !settingsTabActive() &&
     !projectSettingsTabActive() &&
@@ -249,21 +363,34 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     await switchToTopic(tab.assistantId, tab.projectId ?? null, tab.topicId);
   };
 
+  /** Rightmost topic tab in the visual strip (fallback after closing a singleton tab). */
+  const lastTopicTab = (): RecentTopicTab | undefined => {
+    const keys = orderedKeys();
+    for (let i = keys.length - 1; i >= 0; i--) {
+      if (keys[i].startsWith('topic:')) {
+        return recentTopicTabs().find((tab) => topicKey(tab) === keys[i]);
+      }
+    }
+    return undefined;
+  };
+
   const closeSettingsTab = (e: MouseEvent) => {
     e.stopPropagation();
     const wasActive = isSettingsActive();
     setSettingsTabOpen(false);
     setSettingsTabActive(false);
     if (!wasActive) return;
-    const remaining = recentTopicTabs();
-    const last = remaining[remaining.length - 1];
+    const last = lastTopicTab();
     if (last) void openTopicTab(last);
     else props.onAllTabsClosed();
   };
 
-  const closeTopicTab = (e: MouseEvent, tab: RecentTopicTab, index: number) => {
+  const closeTopicTab = (e: MouseEvent, tab: RecentTopicTab) => {
     e.stopPropagation();
     const wasActive = isTopicActive(tab);
+    const key = topicKey(tab);
+    const keys = orderedKeys();
+    const index = keys.indexOf(key);
     removeRecentTopicTab(tab.assistantId, tab.topicId);
     const remaining = recentTopicTabs();
     // The last conversation tab is gone even if another tab (diff/settings) is
@@ -272,48 +399,129 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     // an untabbed conversation.
     if (remaining.length === 0) props.onAllTabsClosed();
     if (!wasActive) return;
-    const next = remaining[index] ?? remaining[index - 1];
+    // Neighbour in visual order (right first, then left), not in the persisted
+    // recent-tab order: the dragged strip order is what the user sees.
+    const nextKey =
+      keys.slice(index + 1).find((k) => k.startsWith('topic:')) ??
+      keys
+        .slice(0, index)
+        .reverse()
+        .find((k) => k.startsWith('topic:'));
+    const next = nextKey ? remaining.find((item) => topicKey(item) === nextKey) : undefined;
     if (next) void openTopicTab(next);
   };
 
-  const onTabDragStart = (e: DragEvent, index: number) => {
-    setDragIndex(index);
-    if (e.dataTransfer) {
-      e.dataTransfer.effectAllowed = 'move';
-      e.dataTransfer.setData('text/plain', String(index));
+  const onTabPointerDown = (e: PointerEvent, key: string) => {
+    if (e.button !== 0) return;
+    // The close button owns its own click; never start a tab drag from it.
+    if ((e.target as HTMLElement).closest('button')) return;
+    pressed = { key, x: e.clientX, y: e.clientY, moved: false };
+  };
+
+  /**
+   * VSCode rule: the insertion point is the first non-dragged tab whose centre
+   * is right of the pointer, so every gap has exactly one slot and one line.
+   * Hovering either neighbour of a gap lands on the same boundary.
+   */
+  const updateDropTarget = (x: number, y: number) => {
+    const active = dragKey();
+    const scroller = scrollerRef;
+    if (!active || !scroller) {
+      setDropSlot(null);
+      return;
     }
+    const strip = scroller.getBoundingClientRect();
+    if (y < strip.top - 8 || y > strip.bottom + 8) {
+      setDropSlot(null);
+      return;
+    }
+    const others = [...scroller.querySelectorAll<HTMLElement>('.chat-tab[data-tab-key]')].filter(
+      (tab) => tab.dataset.tabKey !== active,
+    );
+    if (others.length === 0) {
+      setDropSlot(null);
+      return;
+    }
+    let boundary = others.length;
+    for (let i = 0; i < others.length; i++) {
+      const rect = others[i].getBoundingClientRect();
+      if (x < rect.left + rect.width / 2) {
+        boundary = i;
+        break;
+      }
+    }
+    // Dropping back into its own slot changes nothing: show no target line.
+    if (orderedKeys().indexOf(active) === boundary) {
+      setDropSlot(null);
+      return;
+    }
+    const left =
+      boundary === 0
+        ? others[0].offsetLeft - 3
+        : boundary >= others.length
+          ? others[others.length - 1].offsetLeft + others[others.length - 1].offsetWidth + 1
+          : (others[boundary - 1].offsetLeft +
+              others[boundary - 1].offsetWidth +
+              others[boundary].offsetLeft) /
+              2 -
+            1;
+    setDropSlot({ boundary, left });
   };
 
-  const onTabDragOver = (e: DragEvent, index: number) => {
-    if (dragIndex() === null) return;
+  const onWindowPointerMove = (e: PointerEvent) => {
+    const press = pressed;
+    if (!press) return;
+    if ((e.buttons & 1) === 0) {
+      pressed = null;
+      resetDrag();
+      return;
+    }
+    if (!press.moved) {
+      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < DRAG_THRESHOLD_PX) return;
+      press.moved = true;
+      setDragKey(press.key);
+      createDragGhost(press.key);
+      document.body.style.cursor = 'grabbing';
+    }
     e.preventDefault();
-    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    setDropIndex(index);
-    setDropBefore(e.clientX < rect.left + rect.width / 2);
+    placeDragGhost(e.clientX, e.clientY);
+    updateDropTarget(e.clientX, e.clientY);
   };
 
-  const onTabDrop = (e: DragEvent, index: number) => {
-    e.preventDefault();
-    const from = dragIndex();
-    if (from === null) return;
-    let to = index + (dropBefore() ? 0 : 1);
-    if (from < to) to -= 1;
-    moveRecentTopicTab(from, to);
+  const onWindowPointerUp = () => {
+    const press = pressed;
+    if (!press) return;
+    pressed = null;
+    if (!press.moved) {
+      resetDrag();
+      return;
+    }
+    const from = dragKey();
+    const slot = dropSlot();
+    resetDrag();
+    if (from && slot) insertTabAt(from, slot.boundary);
+    // The click that follows pointerup belongs to the drag, not to the tab:
+    // swallow it in the capture phase before it can activate or close anything.
+    const swallow = (event: MouseEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      window.removeEventListener('click', swallow, true);
+    };
+    window.addEventListener('click', swallow, true);
+    window.setTimeout(() => window.removeEventListener('click', swallow, true), 0);
+  };
+
+  const onWindowPointerCancel = () => {
+    pressed = null;
     resetDrag();
   };
-
-  const showDropBefore = (index: number) =>
-    dragIndex() !== null && dropIndex() === index && dropBefore();
-  const showDropAfter = (index: number) =>
-    dragIndex() !== null && dropIndex() === index && !dropBefore();
 
   const closeProjectSettingsTabTab = (e: MouseEvent) => {
     e.stopPropagation();
     const wasActive = isProjectSettingsActive();
     closeProjectSettingsTab();
     if (!wasActive) return;
-    const last = recentTopicTabs()[recentTopicTabs().length - 1];
+    const last = lastTopicTab();
     if (last) void openTopicTab(last);
     else props.onAllTabsClosed();
   };
@@ -330,7 +538,7 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     const wasActive = isToolSettingsActive();
     closeToolSettingsTab();
     if (!wasActive) return;
-    const last = recentTopicTabs()[recentTopicTabs().length - 1];
+    const last = lastTopicTab();
     if (last) void openTopicTab(last);
     else props.onAllTabsClosed();
   };
@@ -359,9 +567,167 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
       setSettingsTabActive(true);
       return;
     }
-    const last = recentTopicTabs()[recentTopicTabs().length - 1];
+    const last = lastTopicTab();
     if (last) void openTopicTab(last);
     else props.onAllTabsClosed();
+  };
+
+  /** Common render data of one strip tab, resolved live from its key. */
+  interface TabRenderInfo {
+    active: boolean;
+    title: string;
+    label: string;
+    icon?: JSX.Element;
+    /** Sizing classes: conversation tabs are narrow, settings pages wider. */
+    widthClass: string;
+    truncate: boolean;
+    activate: () => void;
+    close: (e: MouseEvent) => void;
+  }
+
+  const settingsGear = () => (
+    <Icon src="/icons/app-logo/settings-gear.svg" class="w-3.5 h-3.5 shrink-0" />
+  );
+
+  /**
+   * Resolve one ordered key to everything its tab needs. Every tab kind — topic,
+   * subagent view, diff and the settings pages — feeds the same wrapper, which
+   * is what lets drag & drop reorder across all of them.
+   */
+  const tabRenderInfo = (key: string): TabRenderInfo | null => {
+    if (key === SETTINGS_KEY) {
+      return {
+        active: isSettingsActive(),
+        title: t('nav.settings'),
+        label: t('nav.settings'),
+        icon: settingsGear(),
+        widthClass: 'pl-3.5',
+        truncate: false,
+        activate: () => {
+          setSettingsTabOpen(true);
+          setSettingsTabActive(true);
+          setProjectSettingsTabActive(false);
+          setToolSettingsTabActive(false);
+          setActiveProviderSettingsTabId(null);
+        },
+        close: closeSettingsTab,
+      };
+    }
+    if (key === PROJECT_SETTINGS_KEY) {
+      if (!projectSettingsTab()) return null;
+      const info = projectSettingsInfo();
+      const label = info ? `${info.name}-${t('project.settings')}` : t('project.settings');
+      return {
+        active: isProjectSettingsActive(),
+        title: label,
+        label,
+        icon: settingsGear(),
+        widthClass: 'max-w-[260px] pl-3.5',
+        truncate: true,
+        activate: () => {
+          setSettingsTabActive(false);
+          setProjectSettingsTabActive(true);
+          setToolSettingsTabActive(false);
+          setActiveProviderSettingsTabId(null);
+        },
+        close: closeProjectSettingsTabTab,
+      };
+    }
+    if (key === TOOL_SETTINGS_KEY) {
+      if (!toolSettingsTab()) return null;
+      const info = toolSettingsInfo();
+      const label = info ? `${info.name}-${t('nav.settings')}` : t('nav.settings');
+      return {
+        active: isToolSettingsActive(),
+        title: label,
+        label,
+        icon: settingsGear(),
+        widthClass: 'max-w-[260px] pl-3.5',
+        truncate: true,
+        activate: () => {
+          setSettingsTabActive(false);
+          setProjectSettingsTabActive(false);
+          setToolSettingsTabActive(true);
+          setActiveProviderSettingsTabId(null);
+        },
+        close: closeToolSettingsTabTab,
+      };
+    }
+    if (key.startsWith('provider:')) {
+      const providerId = key.slice('provider:'.length);
+      const index = providerSettingsTabs().findIndex((tab) => tab.providerId === providerId);
+      if (index < 0) return null;
+      const label = `${providerSettingsLabel(providerId)}-${t('nav.settings')}`;
+      return {
+        active: activeProviderSettingsTabId() === providerId,
+        title: label,
+        label,
+        icon: settingsGear(),
+        widthClass: 'max-w-[260px] pl-3.5',
+        truncate: true,
+        activate: () => {
+          setSettingsTabActive(false);
+          setProjectSettingsTabActive(false);
+          setToolSettingsTabActive(false);
+          openProviderSettingsTab(providerId);
+        },
+        close: (e) => closeProviderTab(e, providerId, index),
+      };
+    }
+    if (key.startsWith('topic:')) {
+      const tab = recentTopicTabs().find((item) => topicKey(item) === key);
+      if (!tab) return null;
+      const info = tabInfo(tab);
+      if (!info) return null;
+      return {
+        active: isTopicActive(tab),
+        title: info.project ? `${info.project} · ${info.title}` : info.title,
+        label: info.title,
+        widthClass: 'min-w-[120px] max-w-[220px] pl-3',
+        truncate: true,
+        activate: () => void openTopicTab(tab),
+        close: (e) => closeTopicTab(e, tab),
+      };
+    }
+    if (key.startsWith('subagent:')) {
+      const tab = subagentViewTabs().find(
+        (item) => `subagent:${item.assistantId}/${item.topicId}/${item.subagentId}` === key,
+      );
+      if (!tab) return null;
+      const info = subagentTabInfo(tab);
+      if (!info) return null;
+      return {
+        active: isSubagentTabActive(tab),
+        title: info.project ? `${info.project} · ${info.label}` : info.label,
+        label: info.label,
+        widthClass: 'min-w-[120px] max-w-[220px] pl-3',
+        truncate: true,
+        activate: () => void openSubagentTab(tab),
+        close: (e) => {
+          e.stopPropagation();
+          closeSubagentViewTab(tab);
+        },
+      };
+    }
+    if (key.startsWith('diff:')) {
+      const tab = diffTabs().find((item) => `diff:${item.id}` === key);
+      if (!tab) return null;
+      const label = tab.filePath.split(/[\\/]/).pop() || tab.filePath;
+      return {
+        active: isDiffTabActive(tab),
+        title: tab.filePath,
+        label,
+        icon: <Icon name="file" size={12} class="shrink-0 text-[rgba(var(--text-base-rgb),0.5)]" />,
+        widthClass: 'min-w-[120px] max-w-[220px] pl-3',
+        truncate: true,
+        activate: () => openDiffTabView(tab),
+        close: (e) => {
+          e.stopPropagation();
+          closeDiffTab(tab.id);
+        },
+      };
+    }
+    return null;
   };
 
   // ---- Sliding active-tab indicator ----
@@ -413,6 +779,17 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     if (el === observedActive) return;
     activeResize?.disconnect();
     observedActive = el;
+    // Settings pages now live inside the scrollport: when one becomes active
+    // while scrolled out (opened from the sidebar), bring it into view once.
+    // Manual scrolling is unaffected — this only runs on an active-tab switch.
+    const scroller = el?.closest('.tab-strip-scroll');
+    if (el && scroller) {
+      const strip = scroller.getBoundingClientRect();
+      const tab = el.getBoundingClientRect();
+      if (tab.left < strip.left - 0.5 || tab.right > strip.right + 0.5) {
+        el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    }
     activeResizeFresh = false;
     if (el && typeof ResizeObserver !== 'undefined') {
       activeResizeFresh = true;
@@ -477,8 +854,25 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     void subagentViewTabs();
     void diffTabs();
     void activeDiffTabId();
+    // Reordering moves the active tab's DOM node; the indicator must follow.
+    void tabStripOrder();
     void location.pathname;
     scheduleIndicator();
+  });
+
+  // Drag tracking lives on the window: the pointer leaves the pressed tab as
+  // soon as the drag starts, and a release outside any tab must still end clean.
+  onMount(() => {
+    window.addEventListener('pointermove', onWindowPointerMove, { passive: false });
+    window.addEventListener('pointerup', onWindowPointerUp);
+    window.addEventListener('pointercancel', onWindowPointerCancel);
+    onCleanup(() => {
+      window.removeEventListener('pointermove', onWindowPointerMove);
+      window.removeEventListener('pointerup', onWindowPointerUp);
+      window.removeEventListener('pointercancel', onWindowPointerCancel);
+      removeDragGhost();
+      document.body.style.cursor = '';
+    });
   });
 
   onMount(() => {
@@ -527,83 +921,31 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
           fillet meet the page's 10px top-left corner. */}
       <div
         ref={scrollerRef}
-        class="tab-strip-scroll flex items-end gap-1 pl-4 pr-2 min-w-0 overflow-x-auto"
+        class="tab-strip-scroll relative flex items-end gap-1 pl-4 pr-2 min-w-0 overflow-x-auto"
       >
-        <For each={recentTopicTabs()}>
-          {(tab, index) => (
-            <Show when={tabInfo(tab)}>
+        <For each={orderedKeys()}>
+          {(key) => (
+            <Show when={tabRenderInfo(key)}>
               {(info) => (
                 <div
-                  class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] min-w-[120px] max-w-[220px] pl-3 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
-                    isTopicActive(tab)
+                  class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] pr-1.5 text-[0.78rem] cursor-pointer select-none ${info().widthClass} ${
+                    info().active
                       ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
                       : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
-                  } ${dragIndex() === index() ? 'opacity-60' : ''}`}
-                  title={info().project ? `${info().project} · ${info().title}` : info().title}
-                  draggable={true}
-                  onClick={() => {
-                    if (dragIndex() !== null) return;
-                    void openTopicTab(tab);
-                  }}
-                  onDragStart={(e) => onTabDragStart(e, index())}
-                  onDragOver={(e) => onTabDragOver(e, index())}
-                  onDrop={(e) => onTabDrop(e, index())}
-                  onDragEnd={resetDrag}
+                  } ${dragKey() === key ? 'opacity-60' : ''}`}
+                  title={info().title}
+                  data-tab-key={key}
+                  onPointerDown={(e) => onTabPointerDown(e, key)}
+                  onClick={() => info().activate()}
                 >
-                  <Show when={showDropBefore(index())}>
-                    <span class="absolute left-0 top-1 bottom-1 w-[2px] rounded bg-pri" />
-                  </Show>
-                  <Show when={showDropAfter(index())}>
-                    <span class="absolute right-0 top-1 bottom-1 w-[2px] rounded bg-pri" />
-                  </Show>
-                  <span class="truncate flex-1">{info().title}</span>
-                  {/* Every conversation tab is closable, including the last one:
-                      closing it falls through to the new-topic (welcome) view. */}
+                  {info().icon}
+                  <span class={info().truncate ? 'truncate flex-1' : undefined}>
+                    {info().label}
+                  </span>
                   <button
                     type="button"
                     class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
-                      isTopicActive(tab)
-                        ? 'opacity-70 hover:opacity-100'
-                        : 'opacity-0 group-hover:opacity-100'
-                    }`}
-                    title={t('common.close')}
-                    aria-label={t('common.close')}
-                    onMouseDown={(e) => e.stopPropagation()}
-                    onClick={(e) => closeTopicTab(e, tab, index())}
-                  >
-                    <Icon name="x" size={11} />
-                  </button>
-                </div>
-              )}
-            </Show>
-          )}
-        </For>
-        {/* Subagent tabs: independent peer tabs — one per opened subagent view,
-            not tied to the current topic. They live until closed by the user or
-            pruned when their topic/subagent data disappears. Labels re-derive
-            live, so renames apply. Clicking switches to the tab's own topic.
-            Inside the scroller: identical gap-1 spacing to topic tabs (outside
-            it the root gap + scroller pr-2 double-spaced them). */}
-        <For each={subagentViewTabs()}>
-          {(tab) => (
-            <Show when={subagentTabInfo(tab)}>
-              {(info) => (
-                <div
-                  class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] min-w-[120px] max-w-[220px] pl-3 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
-                    isSubagentTabActive(tab)
-                      ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
-                      : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
-                  }`}
-                  title={info().project ? `${info().project} · ${info().label}` : info().label}
-                  onClick={() => {
-                    void openSubagentTab(tab);
-                  }}
-                >
-                  <span class="truncate flex-1">{info().label}</span>
-                  <button
-                    type="button"
-                    class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
-                      isSubagentTabActive(tab)
+                      info().active
                         ? 'opacity-70 hover:opacity-100'
                         : 'opacity-0 group-hover:opacity-100'
                     }`}
@@ -612,7 +954,7 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
                     onMouseDown={(e) => e.stopPropagation()}
                     onClick={(e) => {
                       e.stopPropagation();
-                      closeSubagentViewTab(tab);
+                      info().close(e);
                     }}
                   >
                     <Icon name="x" size={11} />
@@ -622,220 +964,16 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
             </Show>
           )}
         </For>
-        {/* File-diff tabs: opened from a file-change row in the transcript.
-            They are peers of conversation tabs; closing the active one returns
-            to the chat view (or the neighbouring diff). */}
-        <For each={diffTabs()}>
-          {(tab) => (
-            <div
-              class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] min-w-[120px] max-w-[220px] pl-3 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
-                isDiffTabActive(tab)
-                  ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
-                  : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
-              }`}
-              title={tab.filePath}
-              onClick={() => openDiffTabView(tab)}
-            >
-              <Icon name="file" size={12} class="shrink-0 text-[rgba(var(--text-base-rgb),0.5)]" />
-              <span class="truncate flex-1">
-                {tab.filePath.split(/[\\/]/).pop() || tab.filePath}
-              </span>
-              <button
-                type="button"
-                class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
-                  isDiffTabActive(tab)
-                    ? 'opacity-70 hover:opacity-100'
-                    : 'opacity-0 group-hover:opacity-100'
-                }`}
-                title={t('common.close')}
-                aria-label={t('common.close')}
-                onMouseDown={(e) => e.stopPropagation()}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  closeDiffTab(tab.id);
-                }}
-              >
-                <Icon name="x" size={11} />
-              </button>
-            </div>
+        {/* One indicator for the one insertion boundary; never two edges of a gap. */}
+        <Show when={dropSlot()}>
+          {(slot) => (
+            <span
+              class="pointer-events-none absolute top-1 bottom-1 z-10 w-[2px] rounded bg-pri"
+              style={{ left: `${slot().left}px` }}
+            />
           )}
-        </For>
+        </Show>
       </div>
-
-      {/* Settings tab: opened from the sidebar; closable like a conversation tab. */}
-      <Show when={settingsTabOpen()}>
-        <div
-          class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] pl-3.5 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
-            hasConversationTabs() ? '-ml-2' : ''
-          } ${
-            isSettingsActive()
-              ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
-              : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
-          }`}
-          title={t('nav.settings')}
-          onClick={() => {
-            setSettingsTabOpen(true);
-            setSettingsTabActive(true);
-            setProjectSettingsTabActive(false);
-            setToolSettingsTabActive(false);
-            setActiveProviderSettingsTabId(null);
-          }}
-        >
-          <Icon src="/icons/app-logo/settings-gear.svg" class="w-3.5 h-3.5 shrink-0" />
-          <span>{t('nav.settings')}</span>
-          <button
-            type="button"
-            class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
-              isSettingsActive()
-                ? 'opacity-70 hover:opacity-100'
-                : 'opacity-0 group-hover:opacity-100'
-            }`}
-            title={t('common.close')}
-            aria-label={t('common.close')}
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={closeSettingsTab}
-          >
-            <Icon name="x" size={11} />
-          </button>
-        </div>
-      </Show>
-
-      {/* Project settings tab: one tab at a time, opened from a project's menu. */}
-      <Show when={projectSettingsTab()}>
-        <div
-          class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] max-w-[260px] pl-3.5 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
-            hasConversationTabs() && !settingsTabOpen() ? '-ml-2' : ''
-          } ${
-            isProjectSettingsActive()
-              ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
-              : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
-          }`}
-          title={
-            projectSettingsInfo()
-              ? `${projectSettingsInfo()!.name}-${t('project.settings')}`
-              : t('project.settings')
-          }
-          onClick={() => {
-            setSettingsTabActive(false);
-            setProjectSettingsTabActive(true);
-            setToolSettingsTabActive(false);
-            setActiveProviderSettingsTabId(null);
-          }}
-        >
-          <Icon src="/icons/app-logo/settings-gear.svg" class="w-3.5 h-3.5 shrink-0" />
-          <span class="truncate">
-            {projectSettingsInfo()
-              ? `${projectSettingsInfo()!.name}-${t('project.settings')}`
-              : t('project.settings')}
-          </span>
-          <button
-            type="button"
-            class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
-              isProjectSettingsActive()
-                ? 'opacity-70 hover:opacity-100'
-                : 'opacity-0 group-hover:opacity-100'
-            }`}
-            title={t('common.close')}
-            aria-label={t('common.close')}
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={closeProjectSettingsTabTab}
-          >
-            <Icon name="x" size={11} />
-          </button>
-        </div>
-      </Show>
-
-      {/* CLI-tool settings tab: one tool at a time, opened from the Harness sidebar. */}
-      <Show when={toolSettingsTab()}>
-        <div
-          class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] max-w-[260px] pl-3.5 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
-            hasConversationTabs() && !settingsTabOpen() && !projectSettingsTab() ? '-ml-2' : ''
-          } ${
-            isToolSettingsActive()
-              ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
-              : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
-          }`}
-          title={
-            toolSettingsInfo()
-              ? `${toolSettingsInfo()!.name}-${t('nav.settings')}`
-              : t('nav.settings')
-          }
-          onClick={() => {
-            setSettingsTabActive(false);
-            setProjectSettingsTabActive(false);
-            setToolSettingsTabActive(true);
-            setActiveProviderSettingsTabId(null);
-          }}
-        >
-          <Icon src="/icons/app-logo/settings-gear.svg" class="w-3.5 h-3.5 shrink-0" />
-          <span class="truncate">
-            {toolSettingsInfo()
-              ? `${toolSettingsInfo()!.name}-${t('nav.settings')}`
-              : t('nav.settings')}
-          </span>
-          <button
-            type="button"
-            class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
-              isToolSettingsActive()
-                ? 'opacity-70 hover:opacity-100'
-                : 'opacity-0 group-hover:opacity-100'
-            }`}
-            title={t('common.close')}
-            aria-label={t('common.close')}
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={closeToolSettingsTabTab}
-          >
-            <Icon name="x" size={11} />
-          </button>
-        </div>
-      </Show>
-
-      {/* Provider settings tabs: one per provider, opened from the provider list. */}
-      <For each={providerSettingsTabs()}>
-        {(tab, index) => (
-          <div
-            class={`chat-tab [app-region:no-drag] group relative flex items-center gap-1.5 shrink-0 h-[34px] max-w-[260px] pl-3.5 pr-1.5 text-[0.78rem] cursor-pointer select-none ${
-              index() === 0 &&
-              hasConversationTabs() &&
-              !settingsTabOpen() &&
-              !projectSettingsTab() &&
-              !toolSettingsTab()
-                ? '-ml-2'
-                : ''
-            } ${
-              activeProviderSettingsTabId() === tab.providerId
-                ? 'chat-tab-active text-[rgb(var(--text-base-rgb))]'
-                : 'chat-tab-hover text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgba(var(--text-base-rgb),0.85)]'
-            }`}
-            title={`${providerSettingsLabel(tab.providerId)}-${t('nav.settings')}`}
-            onClick={() => {
-              setSettingsTabActive(false);
-              setProjectSettingsTabActive(false);
-              setToolSettingsTabActive(false);
-              openProviderSettingsTab(tab.providerId);
-            }}
-          >
-            <Icon src="/icons/app-logo/settings-gear.svg" class="w-3.5 h-3.5 shrink-0" />
-            <span class="truncate">
-              {providerSettingsLabel(tab.providerId)}-{t('nav.settings')}
-            </span>
-            <button
-              type="button"
-              class={`flex items-center justify-center w-5 h-5 shrink-0 rounded text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors ${
-                activeProviderSettingsTabId() === tab.providerId
-                  ? 'opacity-70 hover:opacity-100'
-                  : 'opacity-0 group-hover:opacity-100'
-              }`}
-              title={t('common.close')}
-              aria-label={t('common.close')}
-              onMouseDown={(e) => e.stopPropagation()}
-              onClick={(e) => closeProviderTab(e, tab.providerId, index())}
-            >
-              <Icon name="x" size={11} />
-            </button>
-          </div>
-        )}
-      </For>
     </div>
   );
 };

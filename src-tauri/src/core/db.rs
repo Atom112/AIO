@@ -120,8 +120,17 @@ fn run_migrations_and_clean_orphans(conn: &Connection) -> Result<(), String> {
         let _ = fs::remove_file(path);
     }
 
-    // Versioned migrations (PRAGMA user_version tracks progress; each is idempotent, legacy DBs may be partially applied).
+    // Versioned migrations (PRAGMA user_version tracks progress; each is idempotent, legacy DBs may have partially applied).
     crate::core::migrate::run_migrations(conn, CHAT_DB_MIGRATIONS)?;
+
+    // No BTW stream can survive a process restart: a row still marked running is
+    // from a crash. Surface it as interrupted (partial answer preserved) instead of
+    // leaving a phantom "generating" record in the history panel.
+    conn.execute(
+        "UPDATE btw_messages SET status = 'interrupted', updated_at = ?1 WHERE status = 'running'",
+        [crate::utils::time::now_unix_secs() as i64],
+    )
+    .map_err(|e| e.to_string())?;
 
     Ok(())
 }
@@ -536,7 +545,40 @@ pub(crate) const CHAT_DB_MIGRATIONS: &[Migration] = &[
         name: "installed_apps.disabled_reason（注册表撤销说明）",
         run: m_apps_disabled_reason,
     },
+    Migration {
+        version: 24,
+        name: "btw_messages 表（/btw 侧问记录）",
+        run: m_btw_messages,
+    },
 ];
+
+/// v24: `/btw` side-question records, deliberately outside `messages`.
+///
+/// Keeping them in their own table means a side answer can never enter the main
+/// request context, conversation export, token accounting, or cloud sync. A topic
+/// delete cascades; `assistant_id` is denormalized so a record stays attributable
+/// without joining topics. Timestamps are UNIX seconds.
+fn m_btw_messages(c: &Connection) -> Result<(), String> {
+    c.execute_batch(
+        "CREATE TABLE IF NOT EXISTS btw_messages (
+            id TEXT PRIMARY KEY,
+            assistant_id TEXT NOT NULL,
+            topic_id TEXT NOT NULL,
+            question TEXT NOT NULL,
+            answer TEXT NOT NULL DEFAULT '',
+            status TEXT NOT NULL,
+            error TEXT,
+            model_id TEXT,
+            created_at INTEGER NOT NULL,
+            updated_at INTEGER NOT NULL,
+            FOREIGN KEY(assistant_id) REFERENCES assistants(id) ON DELETE CASCADE,
+            FOREIGN KEY(topic_id) REFERENCES topics(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_btw_messages_topic
+            ON btw_messages(topic_id, created_at);",
+    )
+    .map_err(|e| e.to_string())
+}
 
 /// v23: why an app is disabled (registry revocation). Nullable on purpose: local installs
 /// and user-disabled apps have no registry note.

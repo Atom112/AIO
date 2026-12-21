@@ -522,7 +522,7 @@ const ProviderDetail: Component<ProviderDetailProps> = (props) => {
 
         {/* Provider header card */}
         <div
-          class="glass-card mb-4 flex items-center gap-4 animate-row-in"
+          class="settings-card mb-4 p-4 flex items-center gap-4 animate-row-in"
           style={{ 'animation-delay': '30ms' }}
         >
           <div class="flex items-center justify-center w-12 h-12 rounded-lg bg-white border border-[rgba(var(--border-rgb),0.85)] shadow-[0_1px_3px_rgba(0,0,0,0.15)] overflow-hidden shrink-0 text-[var(--color-dark-700)]">
@@ -615,7 +615,7 @@ const ProviderDetail: Component<ProviderDetailProps> = (props) => {
         {/* Local engine install guide */}
         <Show when={isLocalEngine() && !userCfg()}>
           <div
-            class="glass-card mb-4 p-4 text-xs text-[rgba(var(--text-base-rgb),0.65)] leading-relaxed animate-row-in"
+            class="settings-card mb-4 p-4 text-xs text-[rgba(var(--text-base-rgb),0.65)] leading-relaxed animate-row-in"
             style={{ 'animation-delay': '45ms' }}
           >
             <p class="mb-2">{t('provider.localEngineGuide', { name: localEngineDef()!.name })}</p>
@@ -632,7 +632,7 @@ const ProviderDetail: Component<ProviderDetailProps> = (props) => {
           </div>
         </Show>
         {/* Form + action buttons combined card */}
-        <div class="glass-card mb-4 animate-row-in" style={{ 'animation-delay': '60ms' }}>
+        <div class="settings-card mb-4 p-4 animate-row-in" style={{ 'animation-delay': '60ms' }}>
           <div class="section-label mb-3">{t('provider.connectionConfig')}</div>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
             <div>
@@ -755,7 +755,7 @@ const ProviderDetail: Component<ProviderDetailProps> = (props) => {
           }
         >
           <div
-            class="glass-card mb-4 p-4 text-xs text-red-300 leading-relaxed animate-row-in border border-red-400/20"
+            class="settings-card mb-4 p-4 text-xs text-red-300 leading-relaxed animate-row-in border border-red-400/20"
             style={{ 'animation-delay': '75ms' }}
           >
             <div class="flex items-center gap-2">
@@ -767,7 +767,7 @@ const ProviderDetail: Component<ProviderDetailProps> = (props) => {
 
         {/* Engine status panel */}
         <Show when={isLocalEngine()}>
-          <div class="glass-card mb-4 animate-row-in" style={{ 'animation-delay': '80ms' }}>
+          <div class="settings-card mb-4 p-4 animate-row-in" style={{ 'animation-delay': '80ms' }}>
             {/* Install status */}
             <div class="flex items-center gap-3 mb-3 text-sm">
               <span
@@ -913,7 +913,7 @@ const ProviderDetail: Component<ProviderDetailProps> = (props) => {
             testState().sampleModels!.length > 0
           }
         >
-          <div class="glass-card mt-4 animate-row-in" style={{ 'animation-delay': '105ms' }}>
+          <div class="settings-card mt-4 p-4 animate-row-in" style={{ 'animation-delay': '105ms' }}>
             <div class="section-label mb-3">{t('provider.activeModel')}</div>
             <div class="space-y-1.5">
               <For each={testState().sampleModels}>
@@ -932,7 +932,7 @@ const ProviderDetail: Component<ProviderDetailProps> = (props) => {
 
         {/* Local model file picker (only for engines with allowModelFileSelection) */}
         <Show when={isLocalEngine() && localEngineDef()!.allowModelFileSelection}>
-          <div class="glass-card mt-4 animate-row-in" style={{ 'animation-delay': '75ms' }}>
+          <div class="settings-card mt-4 p-4 animate-row-in" style={{ 'animation-delay': '75ms' }}>
             <div class="section-label mb-3">{t('provider.localModels')}</div>
             <Show
               when={
@@ -976,7 +976,7 @@ const ProviderDetail: Component<ProviderDetailProps> = (props) => {
         </Show>
         {/* ===== model list section ===== */}
         <Show when={isCustom() && !isLocalEngine()}>
-          <div class="glass-card mt-4 animate-row-in" style={{ 'animation-delay': '90ms' }}>
+          <div class="settings-card mt-4 p-4 animate-row-in" style={{ 'animation-delay': '90ms' }}>
             <div class="flex items-center justify-between mb-3">
               <div class="section-label">
                 {t('provider.customModels', {
@@ -1028,7 +1028,7 @@ const ProviderDetail: Component<ProviderDetailProps> = (props) => {
           </div>
         </Show>
         <Show when={!isCustom() && isCatalogProvider()}>
-          <div class="glass-card mt-4 animate-row-in" style={{ 'animation-delay': '90ms' }}>
+          <div class="settings-card mt-4 p-4 animate-row-in" style={{ 'animation-delay': '90ms' }}>
             <div class="flex items-center gap-3 mb-3 flex-wrap">
               <div class="section-label">
                 {t('provider.modelList', {

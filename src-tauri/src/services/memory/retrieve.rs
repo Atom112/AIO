@@ -85,9 +85,7 @@ async fn search_hybrid_blocking(
 pub fn migrate_project_rerank(app: &AppHandle, store: &MemoryStore) {
     let (_, set) = store.rerank_cfg();
     if !set {
-        let legacy = crate::core::config::load_app_config(app)
-            .unwrap_or_default()
-            .memory_rerank;
+        let legacy = crate::core::config::load_app_config_or_default(app).memory_rerank;
         let _ = store.set_rerank_cfg(&legacy);
     }
 }
@@ -99,9 +97,7 @@ pub fn migrate_project_rerank(app: &AppHandle, store: &MemoryStore) {
 pub fn resolve_project_rerank(app: &AppHandle, store: &MemoryStore) -> MemoryRerankConfig {
     let (mut cfg, set) = store.rerank_cfg();
     if !set {
-        cfg = crate::core::config::load_app_config(app)
-            .unwrap_or_default()
-            .memory_rerank;
+        cfg = crate::core::config::load_app_config_or_default(app).memory_rerank;
     }
     cfg.provider = "local".into();
     let model_valid = crate::core::model_registry::find_entry(cfg.model.trim())

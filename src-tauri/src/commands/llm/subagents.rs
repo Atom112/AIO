@@ -475,6 +475,48 @@ fn spawn_remove_worktree(main_root: &str, path: &std::path::Path, branch: &str) 
     });
 }
 
+/// B2 drop-guard: fires remove_worktree unless disarmed. Covers the
+/// dropped-future path — a stopped turn drops in-flight delegates at the
+/// phase-2 select! scope end, and their cleanup only ran on the Ok/Err return
+/// paths, leaking a locked worktree + branch forever (the stale sweep skips
+/// locked siblings, so nothing ever reclaimed them). Disarm points mirror the
+/// return-path decisions: (a) the caller's own removal (NoChanges / empty
+/// error), (b) ownership transfer into `PendingWorkspace` (the merge step owns
+/// cleanup), (c) the deliberate keep-on-conflict / keep-with-commits decisions.
+struct WorktreeGuard {
+    /// Main checkout root (for remove_worktree).
+    root: String,
+    path: std::path::PathBuf,
+    branch: String,
+    armed: bool,
+}
+
+impl WorktreeGuard {
+    fn new(root: &str, path: std::path::PathBuf, branch: String) -> Self {
+        Self {
+            root: root.to_string(),
+            path,
+            branch,
+            armed: true,
+        }
+    }
+
+    /// The caller removed (or took over) the worktree itself.
+    fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for WorktreeGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            // Best-effort, idempotent (remove_worktree on a missing worktree
+            // only logs); the spawn cannot be awaited in Drop.
+            spawn_remove_worktree(&self.root, &self.path, &self.branch);
+        }
+    }
+}
+
 /// Merges pending worktree branches into the main checkout's current branch.
 ///
 /// Auto mode merges directly; other modes request ONE approval covering the whole batch
@@ -694,6 +736,16 @@ pub(crate) async fn execute_single_delegate(
         // cannot be coordinated with the user's in-flight work)
         (crate::utils::worktree::TaskWorkspace::Shared, Vec::new())
     };
+    // B2: armed for the delegate's whole lifetime; every decision point that
+    // removes the worktree, transfers it to the merge step, or deliberately
+    // keeps it disarms below. A future dropped mid-flight (stopped turn) fires
+    // the guard instead of leaking the locked worktree + branch forever.
+    let mut worktree_guard = match &workspace {
+        crate::utils::worktree::TaskWorkspace::Worktree { path, branch, .. } => Some(
+            WorktreeGuard::new(&project_root, path.clone(), branch.clone()),
+        ),
+        crate::utils::worktree::TaskWorkspace::Shared => None,
+    };
     let tools_root: String = match &workspace {
         crate::utils::worktree::TaskWorkspace::Worktree { path, .. } => {
             path.to_string_lossy().to_string()
@@ -755,6 +807,10 @@ pub(crate) async fn execute_single_delegate(
                         Ok(crate::utils::worktree::CommitOutcome::NoChanges) => {
                             // Nothing changed: remove the worktree right away
                             spawn_remove_worktree(&project_root, path, branch);
+                            // Caller's own removal supersedes the guard (B2).
+                            if let Some(g) = worktree_guard.as_mut() {
+                                g.disarm();
+                            }
                             None
                         }
                         Ok(crate::utils::worktree::CommitOutcome::Committed { summary }) => {
@@ -765,6 +821,11 @@ pub(crate) async fn execute_single_delegate(
                             })
                             .await
                             .unwrap_or_default();
+                            // Ownership transfers into PendingWorkspace: the
+                            // merge step now owns cleanup (B2 disarm).
+                            if let Some(g) = worktree_guard.as_mut() {
+                                g.disarm();
+                            }
                             Some(PendingWorkspace {
                                 path: path.clone(),
                                 branch: branch.clone(),
@@ -776,6 +837,10 @@ pub(crate) async fn execute_single_delegate(
                         Err(e) => {
                             // Commit failed: keep the worktree for manual recovery, no merge
                             notes.push(format!("[工作区] 提交失败，工作区与分支已保留: {e}"));
+                            // Deliberate keep — the guard must not remove it (B2 disarm).
+                            if let Some(g) = worktree_guard.as_mut() {
+                                g.disarm();
+                            }
                             None
                         }
                     }
@@ -810,8 +875,16 @@ pub(crate) async fn execute_single_delegate(
                     tracing::warn!(
                         "[worktree] 子任务失败但分支已有提交，保留工作区与分支待人工合并: {branch}"
                     );
+                    // Deliberate keep for manual recovery (B2 disarm).
+                    if let Some(g) = worktree_guard.as_mut() {
+                        g.disarm();
+                    }
                 } else {
                     spawn_remove_worktree(&project_root, path, branch);
+                    // Caller's own removal supersedes the guard (B2 disarm).
+                    if let Some(g) = worktree_guard.as_mut() {
+                        g.disarm();
+                    }
                 }
             }
             Err(e)
@@ -1239,7 +1312,7 @@ pub(crate) async fn execute_subagent(
     let mut sub_overflow_retries: u32 = 0;
     // Subagent budget (AgentLimits: runaway guard at 100 rounds; an explicit user-set
     // max_tool_rounds takes precedence).
-    let app_cfg = crate::core::config::load_app_config(app).unwrap_or_default();
+    let app_cfg = crate::core::config::load_app_config_or_default(app);
     // Per-run tool circuit breaker (harness finding: the tester subagent hit the
     // 25-round cap retrying environment-blocked operations — now disabled early).
     // Threshold configurable via `toolBreakerThreshold` (0 = default 6).
@@ -2036,6 +2109,7 @@ pub(crate) async fn execute_get_subagent_result(
 mod tests {
     use super::*;
     use crate::core::state::SubagentCompletions;
+    use std::path::PathBuf;
 
     fn ok_tool_result(text: &str) -> Result<ToolResult, String> {
         Ok(ToolResult {
@@ -2147,6 +2221,103 @@ mod tests {
         assert!(en.contains("[Background subagent notice]"));
         assert!(en.contains("[Background subagent completed]"));
         assert!(en.contains("explorer"));
+    }
+
+    /// B2 test fixture: fresh git repo with one committed file (mirrors
+    /// worktree.rs::fresh_repo; git_tools::run_git is the public path).
+    fn guard_fresh_repo(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("aio_guard_{tag}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let dir_s = dir.to_string_lossy().to_string();
+        let g = |args: &[&str]| crate::utils::git_tools::run_git(&dir_s, args).map(|_| ());
+        g(&["init", "-q"]).unwrap();
+        g(&["config", "user.email", "t@aio.dev"]).unwrap();
+        g(&["config", "user.name", "AIO Test"]).unwrap();
+        std::fs::write(dir.join("base.txt"), "base").unwrap();
+        g(&["add", "-A"]).unwrap();
+        g(&["commit", "-q", "-m", "init"]).unwrap();
+        dir
+    }
+
+    /// B2 (plan 010): the drop-guard semantics. The armed/disarmed state machine
+    /// decides whether a dropped delegate future reclaims its worktree; the
+    /// removal itself is the best-effort `remove_worktree` (idempotent on a
+    /// missing worktree — errors are swallowed, verified by the worktree tests).
+    #[test]
+    fn worktree_guard_state_machine() {
+        let mut guard = WorktreeGuard::new(
+            "/proj",
+            PathBuf::from("/proj/wt/aio-x"),
+            "aio-x".to_string(),
+        );
+        assert!(guard.armed, "new guard must be armed");
+        guard.disarm();
+        assert!(!guard.armed, "disarm must clear the armed flag");
+        guard.disarm();
+        assert!(!guard.armed, "double disarm is harmless");
+    }
+
+    /// B2 (plan 010): a REAL worktree is reclaimed when an armed guard drops.
+    /// Mirrors the fixture of the worktree tests (worktree.rs): a temp git
+    /// repo, create_worktree, then drop the armed guard and verify the
+    /// directory and branch are gone. The spawn inside Drop is async — wait
+    /// briefly for the spawned removal to finish.
+    #[tokio::test]
+    async fn armed_guard_drop_reclaims_the_worktree() {
+        let repo = guard_fresh_repo("reclaim");
+        let repo_s = repo.to_string_lossy().to_string();
+        let (wt, branch, _base) =
+            crate::utils::worktree::create_worktree(&repo_s, "guardtest").expect("create");
+
+        {
+            let guard = WorktreeGuard::new(&repo_s, wt.clone(), branch.clone());
+            drop(guard);
+        }
+        // The guard's Drop spawns the removal; poll for BOTH the directory and
+        // the branch to disappear (remove_worktree removes the dir first, then
+        // deletes the branch — the two are not atomic).
+        for _ in 0..100 {
+            let branch_gone =
+                crate::utils::git_tools::run_git(&repo_s, &["branch", "--list", &branch])
+                    .map(|out| out.trim().is_empty())
+                    .unwrap_or(true);
+            if !wt.exists() && branch_gone {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        assert!(
+            !wt.exists(),
+            "armed guard drop must reclaim the worktree dir"
+        );
+        let out = crate::utils::git_tools::run_git(&repo_s, &["branch", "--list", &branch])
+            .unwrap_or_default();
+        assert!(
+            out.trim().is_empty(),
+            "the branch must be deleted with the worktree"
+        );
+        let _ = std::fs::remove_dir_all(&repo);
+    }
+
+    /// B2 (plan 010): a disarmed guard must NOT remove the worktree (the
+    /// ownership transferred to the merge step / a deliberate keep).
+    #[tokio::test]
+    async fn disarmed_guard_drop_keeps_the_worktree() {
+        let repo = guard_fresh_repo("keep");
+        let repo_s = repo.to_string_lossy().to_string();
+        let (wt, branch, _base) =
+            crate::utils::worktree::create_worktree(&repo_s, "guardkeep").expect("create");
+
+        {
+            let mut guard = WorktreeGuard::new(&repo_s, wt.clone(), branch.clone());
+            guard.disarm();
+            drop(guard);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        assert!(wt.exists(), "disarmed guard must keep the worktree");
+        crate::utils::worktree::remove_worktree(&repo_s, &wt, &branch);
+        let _ = std::fs::remove_dir_all(&repo);
     }
 }
 

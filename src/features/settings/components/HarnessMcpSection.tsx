@@ -123,13 +123,7 @@ const HarnessMcpSection: Component<{ toolId: string }> = (props) => {
     'w-full rounded-lg bg-[rgba(var(--overlay-rgb),0.06)] border border-[var(--border-dim)] px-3 py-1.5 text-xs text-[rgb(var(--text-base-rgb))] placeholder:text-[rgba(var(--text-base-rgb),0.35)] outline-none focus:border-pri-50 transition-colors font-mono';
 
   return (
-    <div
-      class="rounded-xl p-4"
-      style={{
-        background: 'rgba(var(--text-base-rgb),0.03)',
-        border: '1px solid var(--border-dim)',
-      }}
-    >
+    <div class="settings-card p-4">
       {/* Entries */}
       <For each={entries()}>
         {(entry) => (

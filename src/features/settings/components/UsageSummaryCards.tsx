@@ -71,13 +71,7 @@ const UsageSummaryCards: Component<Props> = (props) => {
   return (
     <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
       {/* Total tokens */}
-      <div
-        class="rounded-xl p-4 flex flex-col gap-1.5"
-        style={{
-          background: 'rgba(var(--overlay-rgb), 0.05)',
-          border: '1px solid var(--border-dim)',
-        }}
-      >
+      <div class="settings-card p-4 flex flex-col gap-1.5">
         <span
           class="text-[10px] uppercase tracking-widest font-bold"
           style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
@@ -97,13 +91,7 @@ const UsageSummaryCards: Component<Props> = (props) => {
       </div>
 
       {/* Total requests */}
-      <div
-        class="rounded-xl p-4 flex flex-col gap-1.5"
-        style={{
-          background: 'rgba(var(--overlay-rgb), 0.05)',
-          border: '1px solid var(--border-dim)',
-        }}
-      >
+      <div class="settings-card p-4 flex flex-col gap-1.5">
         <span
           class="text-[10px] uppercase tracking-widest font-bold"
           style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
@@ -122,13 +110,7 @@ const UsageSummaryCards: Component<Props> = (props) => {
       </div>
 
       {/* Estimated cost */}
-      <div
-        class="rounded-xl p-4 flex flex-col gap-1.5"
-        style={{
-          background: 'rgba(var(--overlay-rgb), 0.05)',
-          border: '1px solid var(--border-dim)',
-        }}
-      >
+      <div class="settings-card p-4 flex flex-col gap-1.5">
         <span
           class="text-[10px] uppercase tracking-widest font-bold"
           style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}
@@ -147,13 +129,7 @@ const UsageSummaryCards: Component<Props> = (props) => {
       </div>
 
       {/* Active days */}
-      <div
-        class="rounded-xl p-4 flex flex-col gap-1.5"
-        style={{
-          background: 'rgba(var(--overlay-rgb), 0.05)',
-          border: '1px solid var(--border-dim)',
-        }}
-      >
+      <div class="settings-card p-4 flex flex-col gap-1.5">
         <span
           class="text-[10px] uppercase tracking-widest font-bold"
           style={{ color: 'rgba(var(--text-base-rgb),0.55)' }}

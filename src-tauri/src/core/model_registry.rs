@@ -273,7 +273,7 @@ pub fn default_embed_models_dir(app: &AppHandle) -> PathBuf {
 
 /// Actual install directory for embed models (customizable in settings; empty config falls back to the default).
 pub fn embed_models_dir(app: &AppHandle) -> PathBuf {
-    let cfg = crate::core::config::load_app_config(app).unwrap_or_default();
+    let cfg = crate::core::config::load_app_config_or_default(app);
     let dir = cfg.embedding_models_dir.trim();
     if dir.is_empty() {
         default_embed_models_dir(app)
@@ -292,7 +292,7 @@ pub(crate) fn entry_dir(app: &AppHandle, entry: &ManifestEntry) -> PathBuf {
 
 /// Whether the model is globally enabled (applies to embed and rerank alike; absent entries count as enabled).
 pub fn is_model_enabled(app: &AppHandle, id: &str) -> bool {
-    let cfg = crate::core::config::load_app_config(app).unwrap_or_default();
+    let cfg = crate::core::config::load_app_config_or_default(app);
     match cfg.embedding_models.iter().find(|s| s.id == id) {
         Some(s) => s.enabled,
         None => true,

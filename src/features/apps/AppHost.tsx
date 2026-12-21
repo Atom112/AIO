@@ -23,7 +23,7 @@ import { llmCreds } from '../../core/api/chat';
 import { selectedModel } from '../../core/store/store';
 import { locale as localeSignal, t } from '../../core/i18n';
 import Icon from '../../shared/components/Icon';
-import { open, save } from '@tauri-apps/plugin-dialog';
+import { pickOpenPath, pickSavePath } from '../../core/api/dialog';
 import { openSafeUrl } from '../../core/utils/safeUrl';
 import { readAppTheme } from './theme';
 
@@ -79,23 +79,25 @@ const AppHost: Component<{ app: InstalledApp }> = (props) => {
     return null;
   };
 
-  /** `import/file`: native open dialog, then a host-side copy into app storage. */
+  /** `import/file`: native open dialog (backend — the picked path is
+   * session-approved for the gated read command), then a host-side copy into
+   * app storage. */
   const importFile = async (params: Record<string, unknown>): Promise<unknown> => {
-    const picked = await open({ multiple: false, title: t('apps.file.import') });
-    if (typeof picked !== 'string') throw { code: 'cancelled', message: 'import cancelled' };
+    const picked = await pickOpenPath();
+    if (!picked) throw { code: 'cancelled', message: 'import cancelled' };
     const name = typeof params.name === 'string' ? params.name : undefined;
     return appsImportFile(props.app.id, picked, name);
   };
 
-  /** `export/file`: native save dialog, then a host-side copy out of app storage. */
+  /** `export/file`: native save dialog (backend — session-approved for the
+   * gated write command), then a host-side copy out of app storage. */
   const exportFile = async (params: Record<string, unknown>): Promise<unknown> => {
     const name = String(params.name ?? '');
     if (!name) throw { code: 'invalid_params', message: 'name is required' };
-    const target = await save({
-      defaultPath: typeof params.suggestedName === 'string' ? params.suggestedName : name,
-      title: t('apps.file.export'),
-    });
-    if (typeof target !== 'string') throw { code: 'cancelled', message: 'export cancelled' };
+    const target = await pickSavePath(
+      typeof params.suggestedName === 'string' ? params.suggestedName : name,
+    );
+    if (!target) throw { code: 'cancelled', message: 'export cancelled' };
     return { bytes: await appsExportFile(props.app.id, name, target) };
   };
 

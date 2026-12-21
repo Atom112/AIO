@@ -277,6 +277,80 @@ pub(crate) fn overflow_recoverable(
     retries < max_retries && super::budget::is_context_overflow_error(error) && message_count > 4
 }
 
+/// One pre-computed tool result held between phase 1/2 collection and phase 3
+/// (or cancellation backfill) emission.
+#[derive(Clone)]
+pub(crate) struct ToolExecResult {
+    pub content_text: String,
+    pub result_value: serde_json::Value,
+    pub is_error: bool,
+}
+
+impl ToolExecResult {
+    fn cancelled() -> Self {
+        Self {
+            content_text: "[cancelled]".to_string(),
+            result_value: serde_json::json!({"status": "cancelled"}),
+            is_error: true,
+        }
+    }
+}
+
+/// Per-round ledger: stores pre-computed results and records which tool-call
+/// indices have already emitted a `role:"tool"` message/event.
+pub(crate) struct ToolResultState {
+    results: Vec<Option<ToolExecResult>>,
+    emitted: Vec<bool>,
+}
+
+impl ToolResultState {
+    pub(crate) fn new(count: usize) -> Self {
+        Self {
+            results: vec![None; count],
+            emitted: vec![false; count],
+        }
+    }
+
+    pub(crate) fn store(&mut self, index: usize, result: ToolExecResult) {
+        self.results[index] = Some(result);
+    }
+
+    /// Mark an immediately-emitted result (phase 1 or phase 2) as handled.
+    pub(crate) fn mark_emitted(&mut self, index: usize) {
+        self.emitted[index] = true;
+    }
+
+    /// Take a stored result for normal phase-3 emission, but never emit an
+    /// index that was already emitted immediately.
+    pub(crate) fn take_for_emit(&mut self, index: usize) -> Option<ToolExecResult> {
+        if self.emitted[index] {
+            return None;
+        }
+        let result = self.results[index].take()?;
+        self.emitted[index] = true;
+        Some(result)
+    }
+
+    /// Backfill an index that did not emit before cancellation: use the
+    /// stored result when present, otherwise a cancelled placeholder. Returns
+    /// None when the index was already emitted.
+    pub(crate) fn take_for_backfill(&mut self, index: usize) -> Option<ToolExecResult> {
+        if self.emitted[index] {
+            return None;
+        }
+        let result = self.results[index]
+            .take()
+            .unwrap_or_else(ToolExecResult::cancelled);
+        self.emitted[index] = true;
+        Some(result)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_emitted(&self, index: usize) -> bool {
+        self.emitted[index]
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -586,5 +660,69 @@ mod tests {
         assert_eq!(text3, "[Error] boom");
         assert_eq!(value3, json!({ "error": "boom" }));
         assert!(is_err3);
+    }
+
+    #[test]
+    fn cancellation_backfill_skips_already_emitted_results() {
+        let mut state = ToolResultState::new(3);
+        // Index 0 emitted immediately in phase 1; index 1 emitted immediately in phase 2.
+        state.mark_emitted(0);
+        state.mark_emitted(1);
+        // Index 2 was never started when cancellation broke the round.
+        assert!(state.take_for_backfill(0).is_none());
+        assert!(state.take_for_backfill(1).is_none());
+        let backfilled = state
+            .take_for_backfill(2)
+            .expect("placeholder for unemitted index");
+        assert_eq!(backfilled.content_text, "[cancelled]");
+        assert!(state.is_emitted(2));
+        // Exactly-once: a second call is a no-op.
+        assert!(state.take_for_backfill(2).is_none());
+    }
+
+    #[test]
+    fn cancellation_backfill_preserves_a_stored_unemitted_result() {
+        let mut state = ToolResultState::new(1);
+        state.store(
+            0,
+            ToolExecResult {
+                content_text: "disabled by circuit breaker".to_string(),
+                result_value: serde_json::json!({"error": "disabled"}),
+                is_error: true,
+            },
+        );
+        // Cancellation arrived before phase 3 emitted the stored result.
+        let result = state.take_for_backfill(0).expect("stored result");
+        assert_eq!(result.content_text, "disabled by circuit breaker");
+        assert!(result.is_error);
+        assert!(state.take_for_backfill(0).is_none());
+    }
+
+    #[test]
+    fn phase_three_emit_and_backfill_never_double_emit() {
+        let mut state = ToolResultState::new(2);
+        state.store(
+            0,
+            ToolExecResult {
+                content_text: "first".to_string(),
+                result_value: serde_json::json!([]),
+                is_error: false,
+            },
+        );
+        state.store(
+            1,
+            ToolExecResult {
+                content_text: "second".to_string(),
+                result_value: serde_json::json!([]),
+                is_error: false,
+            },
+        );
+        assert_eq!(state.take_for_emit(0).expect("first").content_text, "first");
+        // Simulate phase-3 break before index 1.
+        assert!(state.take_for_backfill(0).is_none());
+        assert_eq!(
+            state.take_for_backfill(1).expect("second").content_text,
+            "second"
+        );
     }
 }

@@ -534,3 +534,58 @@ impl PendingAgentQuestions {
         self.0.remove(id).map(|(_, v)| v)
     }
 }
+
+/// Queued user messages for a running agent turn: (assistant_id, topic_id) → Vec<String>.
+/// Mirrors omp's steering queue: the running turn's loop drains this at the top of
+/// each round and injects the messages as role:"user" before the next LLM call.
+/// Memory-only (like SubagentCompletions); turn-keyed so it dies with the stream
+/// lifecycle, never with the app.
+pub struct PendingUserMessages(pub Arc<DashMap<(String, String), Vec<String>>>);
+
+impl PendingUserMessages {
+    pub fn new() -> Self {
+        Self(Arc::new(DashMap::new()))
+    }
+
+    /// Append one message for the stream key; returns the queue length after the push
+    /// (frontend chip count display).
+    pub fn push(&self, key: (String, String), text: String) -> usize {
+        let mut entry = self.0.entry(key).or_default();
+        entry.push(text);
+        entry.len()
+    }
+
+    /// Take and clear the queue for the key (drain at round boundary).
+    pub fn drain(&self, key: &(String, String)) -> Vec<String> {
+        self.0.remove(key).map(|(_, v)| v).unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod pending_user_messages_tests {
+    use super::*;
+
+    /// push appends in order and returns the growing length; drain returns the
+    /// batch in order and clears the queue; draining an empty key is a no-op.
+    #[test]
+    fn push_then_drain_clears_queue() {
+        let q = PendingUserMessages::new();
+        let key = ("a1".to_string(), "t1".to_string());
+        assert_eq!(q.push(key.clone(), "first".into()), 1);
+        assert_eq!(q.push(key.clone(), "second".into()), 2);
+        assert_eq!(q.push(("other".into(), "t".into()), "unrelated".into()), 1);
+
+        let drained = q.drain(&key);
+        assert_eq!(drained, vec!["first".to_string(), "second".to_string()]);
+        assert!(q.drain(&key).is_empty(), "drain 后队列应为空");
+        assert!(
+            q.drain(&("missing".into(), "missing".into())).is_empty(),
+            "空键 drain 返回空 vec"
+        );
+        // Other keys keep their entries (independent streams).
+        assert_eq!(
+            q.drain(&("other".into(), "t".into())),
+            vec!["unrelated".to_string()]
+        );
+    }
+}

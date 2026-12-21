@@ -187,12 +187,11 @@ for await (const p of walk(path.join(root, 'src-tauri/src'), ['.rs'])) {
 
 // ---------- Gate 5: file-size caps ----------
 // Size caps are growth gates (they pin the current state and ratchet down as components get split):
-//   .tsx current max ChatInterface 2058 -> cap 2060 (split target <900; 2026-10 审查修复批次
-//   为 ChatInterface 增加了 CHAT-11 重发停止等待辅助 +13 行，棘轮随本次调整，拆分目标不变)
-//   .rs  current max llm/mod.rs 2763 -> cap 2770 (target <1100; 2026-10 审查修复批次
-//   为 mod.rs 增加了 panic 兜底 epilogue / SSE 字节缓冲 / SEC-19 fail-closed / SEC-09
-//   命令触碰标记接线 / LOOP-5 Phase-2 取消响应 / LOOP-7 锁外序列化 / LOOP-8 计数
-//   下沉 ~270 行安全与修复代码，棘轮随批次调整，拆分目标不变)
+//   .tsx current max ChatInterface 1293 -> cap 2060 (legacy headroom; split target <900)
+//   .ts  current max core/store/cloud.ts 892 -> cap 900
+//   .rs  current max core/permission.rs 2592 -> cap 2770 (target <1100; the
+//   dangerous-command block moved out of shell_tools into utils/shell_danger in
+//   2026-12 plan 011, dropping it to ~2180)
 const SIZE_LIMITS = [
   { dir: 'src/features', ext: ['.tsx'], max: 2060 },
   { dir: 'src/core', ext: ['.ts'], max: 900 },
@@ -291,6 +290,10 @@ for await (const p of walk(path.join(root, 'src'), ['.tsx'])) {
   const CONSOLE_FLAG_ALLOWLIST = new Set([
     'src-tauri/src/utils/exec_resolve.rs',
     'src-tauri/src/utils/sandbox/win_appcontainer.rs',
+    // Hand-rolled CreateProcessW (restricted-token sandbox): sets
+    // CREATE_NO_WINDOW + STARTF_USESHOWWINDOW/SW_HIDE on the STARTUPINFO itself
+    // (spawn block ~L560-582); there is no Command::new here.
+    'src-tauri/src/utils/sandbox/win_restricted_token.rs',
   ]);
   // A spawn's flag is usually applied on the tail of the same builder chain, which can
   // sit a few dozen lines below the `Command::new` (shell_tools builds the argv in

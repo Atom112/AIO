@@ -6,6 +6,7 @@
 // deletions are reflected without rewriting storage.
 
 import { createEffect, createSignal } from 'solid-js';
+import { safeGet, safeSet } from '../utils/localStorage';
 
 /** Storage key of the persisted recent-topic tabs. */
 const STORAGE_KEY = 'aio-recent-topic-tabs';
@@ -33,7 +34,7 @@ const isTab = (value: unknown): value is RecentTopicTab => {
 /** Restore persisted tabs; corrupted/legacy payloads fall back to an empty strip. */
 const loadTabs = (): RecentTopicTab[] => {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = safeGet(STORAGE_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter(isTab).slice(-MAX_RECENT_TABS) : [];
@@ -43,6 +44,30 @@ const loadTabs = (): RecentTopicTab[] => {
 };
 
 export const [recentTopicTabs, setRecentTopicTabs] = createSignal<RecentTopicTab[]>(loadTabs());
+
+/**
+ * Display order of the whole tab strip as stable tab keys (topics, subagent
+ * views, diffs, settings pages — see ChatTabs' key helpers). Tab state stays in
+ * its own domain signals; this list only decides positions, so any tab can be
+ * dragged past any other kind. Closed-tab keys are pruned on reconcile; a key
+ * missing from here is appended in canonical order by the strip.
+ */
+const TAB_ORDER_STORAGE_KEY = 'aio-tab-strip-order';
+
+const loadTabOrder = (): string[] => {
+  try {
+    const raw = safeGet(TAB_ORDER_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((key): key is string => typeof key === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+};
+
+export const [tabStripOrder, setTabStripOrder] = createSignal<string[]>(loadTabOrder());
 
 /** The settings tab exists in the strip (it is not a route: it overlays the chat content). */
 export const [settingsTabOpen, setSettingsTabOpen] = createSignal(false);
@@ -149,7 +174,17 @@ export const openSettingsTab = (target?: { section?: string }): void => {
 // Write-through: every tab mutation (record/evict/prune) persists immediately.
 createEffect(() => {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(recentTopicTabs()));
+    safeSet(STORAGE_KEY, JSON.stringify(recentTopicTabs()));
+  } catch {
+    /* restricted storage: keep working session-only */
+  }
+});
+
+// Drag positions survive restarts for tabs that themselves survive (topics,
+// subagent views); keys of session-only tabs are pruned on the next reconcile.
+createEffect(() => {
+  try {
+    safeSet(TAB_ORDER_STORAGE_KEY, JSON.stringify(tabStripOrder()));
   } catch {
     /* restricted storage: keep working session-only */
   }
@@ -166,18 +201,6 @@ export const recordRecentTopic = (tab: RecentTopicTab): void => {
       return prev;
     }
     return [...prev, tab].slice(-MAX_RECENT_TABS);
-  });
-};
-
-/** Move a tab to a new position (drag & drop reorder). */
-export const moveRecentTopicTab = (from: number, to: number): void => {
-  setRecentTopicTabs((prev) => {
-    if (from === to || from < 0 || from >= prev.length) return prev;
-    const next = [...prev];
-    const [moved] = next.splice(from, 1);
-    const target = Math.max(0, Math.min(to, next.length));
-    next.splice(target, 0, moved);
-    return next;
   });
 };
 

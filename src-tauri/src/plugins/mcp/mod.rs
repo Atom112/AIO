@@ -537,15 +537,47 @@ pub(crate) fn resolve_keyring_placeholders(
     Ok(out)
 }
 
+/// Keyring account owned by one MCP server env/header entry.
+pub(crate) fn own_account(server_id: &str, target: &str, key: &str) -> String {
+    format!("mcp-server-{}-{}-{}", server_id, target, key)
+}
+
+/// Reject any placeholder in `value` that does not name this exact
+/// server/target/key account. The settings page and catalog generate this
+/// exact shape; hand-written cross-server or provider-key placeholders are
+/// not allowed to cross the keyring namespace.
+pub(crate) fn validate_entry_accounts(
+    server_id: &str,
+    target: &str,
+    key: &str,
+    value: &str,
+) -> Result<(), String> {
+    let expected = own_account(server_id, target, key);
+    for account in keyring_accounts_in(value) {
+        if account != expected {
+            return Err(crate::ierr!(
+                "MCP 占位符不属于当前服务器配置: {}（期望 {}）",
+                "MCP placeholder does not belong to this server entry: {} (expected {})",
+                account,
+                expected
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// Resolve keyring placeholders in env (stdio) / headers (HTTP) to real values.
-/// Called by both transports before use; every placeholder must resolve.
+/// Called by both transports before use; every placeholder must resolve and
+/// must belong to the entry's own keyring account.
 pub fn resolve_env_placeholders(
     app: &AppHandle,
     server_id: &str,
+    target: &str, // "env" for stdio, "header" for HTTP
     env: &BTreeMap<String, String>,
 ) -> McpResult<BTreeMap<String, String>> {
     let mut resolved = BTreeMap::new();
     for (k, v) in env {
+        validate_entry_accounts(server_id, target, k, v).map_err(McpError::Server)?;
         let actual = resolve_keyring_placeholders(v, |account| {
             crate::core::secure_store::get(app, account).ok().flatten()
         })
@@ -959,5 +991,50 @@ mod tests {
     fn value_without_placeholder_unchanged() {
         let out = resolve_keyring_placeholders("plain-value", |_| None).expect("无占位符应原样");
         assert_eq!(out, "plain-value");
+    }
+
+    #[test]
+    fn mcp_placeholder_must_match_the_entry_owning_account() {
+        // Accepted: the exact generated account for this entry.
+        assert!(validate_entry_accounts(
+            "srv-1",
+            "env",
+            "TOKEN",
+            "${KEYRING:mcp-server-srv-1-env-TOKEN}"
+        )
+        .is_ok());
+        assert!(validate_entry_accounts(
+            "srv-1",
+            "header",
+            "Authorization",
+            "Bearer ${KEYRING:mcp-server-srv-1-header-Authorization}"
+        )
+        .is_ok());
+
+        // Rejected: unrelated namespaces, another server, another key, or another target.
+        for foreign in [
+            "${KEYRING:cloud-session-token}",
+            "${KEYRING:provider-openai-api-key}",
+            "${KEYRING:hf-access-token}",
+            "${KEYRING:mcp-server-other-env-TOKEN}",
+            "${KEYRING:mcp-server-srv-1-env-OTHER}",
+            "${KEYRING:mcp-server-srv-1-header-TOKEN}",
+            // Prefix-id collision: a server id containing a hyphen must not inherit
+            // another id's key via prefix matching.
+            "${KEYRING:mcp-server-srv-1-env-env-TOKEN}",
+        ] {
+            assert!(
+                validate_entry_accounts("srv-1", "env", "TOKEN", foreign).is_err(),
+                "foreign placeholder must be rejected: {foreign}"
+            );
+        }
+
+        // A value with one valid and one foreign placeholder is rejected as a whole.
+        let mixed = "ok=${KEYRING:mcp-server-srv-1-env-TOKEN};bad=${KEYRING:cloud-session-token}";
+        assert!(validate_entry_accounts("srv-1", "env", "TOKEN", mixed).is_err());
+
+        // Plain values and values containing `${SERVER_ID}` remain accepted.
+        assert!(validate_entry_accounts("srv-1", "env", "TOKEN", "plain").is_ok());
+        assert!(validate_entry_accounts("srv-1", "env", "TOKEN", "${SERVER_ID}").is_ok());
     }
 }

@@ -34,6 +34,27 @@ pub async fn store_chat_attachment(
     _state: tauri::State<'_, DbState>,
     path: String,
 ) -> Result<StoredAttachment, String> {
+    // Plan 025: an attachment read is a user gesture. The path must come from
+    // the backend file dialog or an OS drag-and-drop (the short poll covers the
+    // JS-listener/IPC ordering race) — a renderer-supplied arbitrary path is
+    // refused (a compromised webview must not read files off disk).
+    {
+        let canonical = std::fs::canonicalize(&path)
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| path.clone());
+        if !crate::commands::export::is_approved_read_path(&canonical)
+            && !crate::commands::export::approve_dropped_path(
+                &path,
+                std::time::Duration::from_secs(2),
+            )
+            .await
+        {
+            return Err(crate::ierr!(
+                "附件必须通过文件选择器或拖放添加（未授权的路径）",
+                "Attachments must be added through the file picker or drag-and-drop (unauthorized path)"
+            ));
+        }
+    }
     tokio::task::spawn_blocking(move || {
         let source = validate_attachment_path(&path)?;
         let bytes = std::fs::read(&source).map_err(|e| e.to_string())?;
@@ -54,7 +75,7 @@ pub async fn store_chat_attachment(
             let db_state = app.state::<DbState>();
             let conn = db_state.0.lock();
             if let Ok(mut existing) = conn.query_row(
-                "SELECT id, file_name, mime_type, size, storage_path
+                "SELECT id, file_name, mime_type, size, storage_path, sha256
                  FROM attachments WHERE sha256 = ?1",
                 [&sha256],
                 |row| {
@@ -64,6 +85,7 @@ pub async fn store_chat_attachment(
                         mime_type: row.get(2)?,
                         size: row.get::<_, i64>(3)? as u64,
                         storage_path: row.get(4)?,
+                        sha256: row.get(5)?,
                     })
                 },
             ) {
@@ -111,6 +133,7 @@ pub async fn store_chat_attachment(
             mime_type,
             size,
             storage_path,
+            sha256,
         })
     })
     .await
@@ -217,45 +240,50 @@ pub fn load_message_attachments_batch(
         return Ok(map);
     }
 
-    // Build the IN-clause placeholders
-    let placeholders: Vec<String> = msg_ids
-        .iter()
-        .enumerate()
-        .map(|(i, _)| format!("?{}", i + 1))
-        .collect();
-    let sql = format!(
-        "SELECT ma.message_id, a.id, a.file_name, a.mime_type, a.size, a.storage_path
-         FROM message_attachments ma
-         JOIN attachments a ON a.id = ma.attachment_id
-         WHERE ma.message_id IN ({}) ORDER BY ma.sort_order",
-        placeholders.join(", ")
-    );
+    // Chunked: SQLite's default host-parameter limit is 999; chunking lets the
+    // loader pass ALL message ids at once (plan 020). 500 stays well clear.
+    for chunk in msg_ids.chunks(500) {
+        // Build the IN-clause placeholders
+        let placeholders: Vec<String> = chunk
+            .iter()
+            .enumerate()
+            .map(|(i, _)| format!("?{}", i + 1))
+            .collect();
+        let sql = format!(
+            "SELECT ma.message_id, a.id, a.file_name, a.mime_type, a.size, a.storage_path, a.sha256
+             FROM message_attachments ma
+             JOIN attachments a ON a.id = ma.attachment_id
+             WHERE ma.message_id IN ({}) ORDER BY ma.sort_order",
+            placeholders.join(", ")
+        );
 
-    let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
+        let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
 
-    let params: Vec<&dyn rusqlite::types::ToSql> = msg_ids
-        .iter()
-        .map(|id| id as &dyn rusqlite::types::ToSql)
-        .collect();
+        let params: Vec<&dyn rusqlite::types::ToSql> = chunk
+            .iter()
+            .map(|id| id as &dyn rusqlite::types::ToSql)
+            .collect();
 
-    let rows = stmt
-        .query_map(params.as_slice(), |row| {
-            Ok((
-                row.get::<_, String>(0)?, // message_id
-                FileMeta {
-                    id: Some(row.get(1)?),
-                    name: row.get(2)?,
-                    mime_type: Some(row.get(3)?),
-                    size: Some(row.get::<_, i64>(4)? as u64),
-                    storage_path: row.get(5)?,
-                },
-            ))
-        })
-        .map_err(|e| e.to_string())?;
+        let rows = stmt
+            .query_map(params.as_slice(), |row| {
+                Ok((
+                    row.get::<_, String>(0)?, // message_id
+                    FileMeta {
+                        id: Some(row.get(1)?),
+                        name: row.get(2)?,
+                        mime_type: Some(row.get(3)?),
+                        size: Some(row.get::<_, i64>(4)? as u64),
+                        storage_path: row.get(5)?,
+                        sha256: row.get(6)?,
+                    },
+                ))
+            })
+            .map_err(|e| e.to_string())?;
 
-    for row in rows {
-        let (msg_id, file) = row.map_err(|e| e.to_string())?;
-        map.entry(msg_id).or_default().push(file);
+        for row in rows {
+            let (msg_id, file) = row.map_err(|e| e.to_string())?;
+            map.entry(msg_id).or_default().push(file);
+        }
     }
 
     Ok(map)
@@ -264,6 +292,24 @@ pub fn load_message_attachments_batch(
 /// Processes a file and returns its content as text or base64-encoded data URI.
 /// Delegates to the pure parsing functions in `utils::file_parser`.
 #[tauri::command]
-pub async fn process_file_content(path: String) -> Result<String, String> {
+pub async fn process_file_content(_app: AppHandle, path: String) -> Result<String, String> {
+    // Same gesture gate as store_chat_attachment (plan 025).
+    {
+        let canonical = std::fs::canonicalize(&path)
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|_| path.clone());
+        if !crate::commands::export::is_approved_read_path(&canonical)
+            && !crate::commands::export::approve_dropped_path(
+                &path,
+                std::time::Duration::from_secs(2),
+            )
+            .await
+        {
+            return Err(crate::ierr!(
+                "附件必须通过文件选择器或拖放添加（未授权的路径）",
+                "Attachments must be added through the file picker or drag-and-drop (unauthorized path)"
+            ));
+        }
+    }
     crate::utils::file_parser::process_file_content(path).await
 }

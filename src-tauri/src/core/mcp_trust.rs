@@ -43,13 +43,22 @@ struct TrustFile {
     /// fingerprint and returns the file to pending)
     #[serde(default)]
     permissions: BTreeMap<String, String>,
+    /// normalized project path → fingerprints of individually confirmed
+    /// single Allow rules (approval-derived writes; see plan 012). A rule
+    /// trusted on its own content never vouches for the rest of the file.
+    #[serde(default)]
+    permissions_rules: BTreeMap<String, Vec<String>>,
 }
 
 /// Fingerprint of a project-level server config: covers only the fields that
 /// decide "what runs / where it connects" (the whole transport); display and
 /// assembly fields like id / autoStart / enabledTools stay out.
 pub fn config_fingerprint(cfg: &McpServerConfig) -> String {
-    let canonical = serde_json::to_string(&cfg.transport).unwrap_or_default();
+    // McpTransport is a plain derived Serialize (String/Vec/BTreeMap fields);
+    // serde cannot fail here. If a non-string-keyed map is ever introduced,
+    // this becomes a real error path - revisit then.
+    let canonical =
+        serde_json::to_string(&cfg.transport).expect("serde cannot fail: plain derived Serialize");
     let mut hasher = Sha256::new();
     hasher.update(canonical.as_bytes());
     let digest = hasher.finalize();
@@ -184,6 +193,58 @@ impl McpTrustStore {
         let mut file = self.load();
         file.version = 1;
         file.permissions.insert(key, fingerprint.to_string());
+        self.save(&file)
+    }
+
+    /// Whether this single Allow rule was individually confirmed (an
+    /// approval-derived write). Kept in a separate key space from the
+    /// whole-file fingerprint so one confirmed rule never vouches for the
+    /// rest of a repo-shipped file.
+    pub fn is_permission_rule_trusted(&self, project_path: &str, rule_fp: &str) -> bool {
+        let key = normalize_project_key(project_path);
+        self.load()
+            .permissions_rules
+            .get(&key)
+            .is_some_and(|fps| fps.iter().any(|fp| fp == rule_fp))
+    }
+
+    /// Records an individually confirmed rule fingerprint (approval-derived).
+    pub fn set_permission_rule_trusted(
+        &self,
+        project_path: &str,
+        rule_fp: &str,
+    ) -> Result<(), String> {
+        let _guard = trust_write_mutex()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let key = normalize_project_key(project_path);
+        let mut file = self.load();
+        file.version = 1;
+        let fps = file.permissions_rules.entry(key).or_default();
+        if !fps.iter().any(|fp| fp == rule_fp) {
+            fps.push(rule_fp.to_string());
+        }
+        self.save(&file)
+    }
+
+    /// Removes a per-rule confirmation (the rule left the file — e.g. its
+    /// MCP server was deleted); missing entries are fine.
+    pub fn remove_permission_rule_trusted(
+        &self,
+        project_path: &str,
+        rule_fp: &str,
+    ) -> Result<(), String> {
+        let _guard = trust_write_mutex()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let key = normalize_project_key(project_path);
+        let mut file = self.load();
+        if let Some(fps) = file.permissions_rules.get_mut(&key) {
+            fps.retain(|fp| fp != rule_fp);
+            if fps.is_empty() {
+                file.permissions_rules.remove(&key);
+            }
+        }
         self.save(&file)
     }
 }

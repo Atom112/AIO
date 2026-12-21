@@ -155,7 +155,7 @@ impl AgentTurnRunner {
         let skills = skills.unwrap_or_default();
         // Load the app config (incl. auto-retry, subagent concurrency cap, memory toggle);
         // reads fall back to defaults on failure
-        let app_config = crate::core::config::load_app_config(&app_c).unwrap_or_default();
+        let app_config = crate::core::config::load_app_config_or_default(&app_c);
 
         // Subagent concurrency cap (-1 = unlimited, full-autonomy opt-in; 0 is
         // invalid and clamps to 1; the per-subagent round/context budgets and the
@@ -416,6 +416,32 @@ impl AgentTurnRunner {
                 },
             );
 
+            // Queued user messages (omp-style steering): deliver at the round boundary —
+            // after the previous round's tool results landed, before this LLM call.
+            // Plain role:"user" injection is safe here: the loop only reaches this point
+            // after all role:tool messages for the previous round's calls were backfilled
+            // (no tool_use/tool pairing violation). First round is skipped: nothing is
+            // queued before the turn starts (frontend gates the enqueue on the running stream).
+            let queued = if round == 1 {
+                Vec::new()
+            } else {
+                app_c
+                    .state::<crate::core::state::PendingUserMessages>()
+                    .drain(&task_key_inner)
+            };
+            if !queued.is_empty() {
+                for text in &queued {
+                    messages_for_api.push(serde_json::json!({
+                        "role": "user",
+                        "content": text,
+                    }));
+                }
+                tracing::info!("[steer] 轮边界注入排队用户消息 ({} 条)", queued.len());
+                // The frontend already inserted the user bubbles when the messages were
+                // queued (persisted via append_message then); its transcript stays ahead of
+                // the model context here, matching the normal send-then-stream ordering.
+            }
+
             // Background-subagent completion notices (push channel, in-turn): tasks
             // that reached a terminal state while this turn was running are injected
             // consume-once as a trailing system message (after this round's
@@ -588,15 +614,23 @@ impl AgentTurnRunner {
             // Phase 3 - emit serial results in original index order + backfill all role:tool messages
             // (semantics follow Claude Code / Codex CLI parallel tool calling; backfill keeps index order, API semantics unchanged)
 
-            // Records each tool's result (ordered by original index)
-            #[derive(Default, Clone)]
-            struct ToolExecResult {
-                content_text: String,
-                result_value: serde_json::Value,
-                is_error: bool,
+            /// B6: downcasts a caught panic payload to its message (&str/String payloads
+            /// carry it directly; anything else is opaque). Mirrors the inline downcast in
+            /// the LOOP-6 epilogue (commands/llm/mod.rs) — kept local because the mod.rs
+            /// site inlines it once.
+            fn panic_message(payload: &Box<dyn std::any::Any + Send>) -> String {
+                payload
+                    .downcast_ref::<&str>()
+                    .map(|s| s.to_string())
+                    .or_else(|| payload.downcast_ref::<String>().cloned())
+                    .unwrap_or_else(|| "unknown panic".to_string())
             }
-            let mut exec_results: Vec<Option<ToolExecResult>> =
-                vec![None; round_result.tool_calls.len()];
+
+            // Per-round ledger: pre-computed results plus emitted-index tracking so
+            // each tool call emits exactly one role:tool message/event even when a
+            // stop arrives between phases (shared implementation in round_artifacts).
+            let mut tool_results =
+                super::round_artifacts::ToolResultState::new(round_result.tool_calls.len());
 
             // Collect concurrently executable futures (subagent delegation + read-only built-in tools) with their indices
             let mut parallel_futures: Vec<(
@@ -619,11 +653,14 @@ impl AgentTurnRunner {
                 // (harness finding: a tester subagent burned all 25 rounds probing).
                 if tool_breaker.is_disabled(&tc.name) {
                     let blocked = tool_breaker.blocked_message(&tc.name);
-                    exec_results[i] = Some(ToolExecResult {
-                        content_text: blocked.clone(),
-                        result_value: json!({"error": blocked}),
-                        is_error: true,
-                    });
+                    tool_results.store(
+                        i,
+                        super::round_artifacts::ToolExecResult {
+                            content_text: blocked.clone(),
+                            result_value: json!({"error": blocked}),
+                            is_error: true,
+                        },
+                    );
                     continue;
                 }
 
@@ -679,7 +716,21 @@ impl AgentTurnRunner {
                         let topic_id_clone = topic_id_c.clone();
                         let locale_clone = locale_c.clone();
                         let jh = tokio::spawn(async move {
-                            let result = handle_delegate_task(&bg_ctx, &args_val_clone).await;
+                            // B6 (LOOP-6 pattern): a panic in the delegation chain must
+                            // not wedge the subagent id forever — the handle is removed
+                            // and a Failed outcome recorded on the panic path too.
+                            use futures_util::FutureExt as _;
+                            let result = std::panic::AssertUnwindSafe(handle_delegate_task(
+                                &bg_ctx,
+                                &args_val_clone,
+                            ))
+                            .catch_unwind()
+                            .await
+                            .unwrap_or_else(|payload| {
+                                let msg = panic_message(&payload);
+                                tracing::error!("[subagent:{sid}] panicked: {msg}");
+                                Err(format!("panic: {msg}"))
+                            });
                             // Remove handle from registry on completion
                             if let Some(handles) =
                                 app_c2.try_state::<crate::core::state::SubagentHandles>()
@@ -726,11 +777,14 @@ impl AgentTurnRunner {
                             "子智能体已在后台启动 (ID: {})，完成后将自动通知；可随时用 get_subagent_result 查询",
                             subagent_id
                         );
-                        exec_results[i] = Some(ToolExecResult {
-                            content_text: content_text.clone(),
-                            result_value: json!({"status": "started", "subagent_id": subagent_id}),
-                            is_error: false,
-                        });
+                        tool_results.store(
+                            i,
+                            super::round_artifacts::ToolExecResult {
+                                content_text: content_text.clone(),
+                                result_value: json!({"status": "started", "subagent_id": subagent_id}),
+                                is_error: false,
+                            },
+                        );
                     } else {
                         // Subagent delegation: collect the future, run it in parallel later.
                         // Phase 4 item 1 (sub-goal 3/5): inherited context packed once (delegate_ctx).
@@ -991,6 +1045,7 @@ impl AgentTurnRunner {
                         &tc.name,
                         &truncate_tool_result(&content_text),
                     );
+                    tool_results.mark_emitted(i);
                 }
             }
 
@@ -1055,6 +1110,7 @@ impl AgentTurnRunner {
                         &tc.name,
                         &truncate_tool_result(&content_text),
                     );
+                    tool_results.mark_emitted(i);
                 }
             }
 
@@ -1064,7 +1120,7 @@ impl AgentTurnRunner {
                     was_cancelled = true;
                     break;
                 }
-                if let Some(result) = exec_results[i].take() {
+                if let Some(result) = tool_results.take_for_emit(i) {
                     let _ = window.emit(
                         ev::LLM_TOOL_RESULT,
                         ToolResultPayload {
@@ -1080,6 +1136,43 @@ impl AgentTurnRunner {
                         },
                     );
 
+                    super::round_artifacts::push_tool_message(
+                        &mut messages_for_api,
+                        &tc.id,
+                        &tc.name,
+                        &truncate_tool_result(&result.content_text),
+                    );
+                }
+            }
+
+            // B3: a cancelled round leaves some tool-call indices without an emitted
+            // role:tool message (e.g. phase 2 futures dropped at the select! break);
+            // the checkpoint must not persist assistant tool_calls without role:tool
+            // responses — providers reject that sequence on resume (400) and the
+            // checkpoint/resume feature breaks for the most common crash window
+            // (long tool work). Backfill every unemitted index exactly once: a
+            // stored-but-unemitted result keeps its real content, otherwise a terse
+            // cancelled placeholder keeps the saved sequence valid. Indices already
+            // emitted immediately are skipped.
+            if was_cancelled {
+                for (i, tc) in round_result.tool_calls.iter().enumerate() {
+                    let Some(result) = tool_results.take_for_backfill(i) else {
+                        continue;
+                    };
+                    let _ = window.emit(
+                        ev::LLM_TOOL_RESULT,
+                        ToolResultPayload {
+                            assistant_id: assistant_id_c.clone(),
+                            topic_id: topic_id_c.clone(),
+                            tool_call_id: tc.id.clone(),
+                            name: tc.name.clone(),
+                            content: result.content_text.clone(),
+                            result: result.result_value,
+                            is_error: result.is_error,
+                            file_changes: None,
+                            full_content: Some(result.content_text.clone()),
+                        },
+                    );
                     super::round_artifacts::push_tool_message(
                         &mut messages_for_api,
                         &tc.id,
@@ -1189,24 +1282,11 @@ impl AgentTurnRunner {
                             "reason": reason,
                         }),
                     );
-                    let note = "\n\n[工作交接] 本次任务未完成，已生成交接文档（含已完成内容与涉及文件，可据此继续）。";
-                    accumulated_content.push_str(note);
-                    let _ = window.emit(
-                        ev::LLM_CHUNK,
-                        StreamPayload {
-                            assistant_id: assistant_id_c.clone(),
-                            topic_id: topic_id_c.clone(),
-                            content: note.into(),
-                            done: false,
-                            error: None,
-                            input_tokens: None,
-                            output_tokens: None,
-                            context_tokens: None,
-                            cached_input_tokens: None,
-                            ttft_ms: None,
-                            images: None,
-                        },
-                    );
+                    // The doc is consume-once (read and deleted by the next turn), so a
+                    // transcript note announcing it would outlive the file and mislead the
+                    // user ("handoff doc generated" with no doc left to open) — the visible
+                    // transcript therefore only carries the real error, while the structured
+                    // record stays in the LLM_HANDOFF timeline step.
                     tracing::info!("[handoff] 未完成任务已生成交接文档: {}", path);
                 }
                 Err(err) => tracing::warn!("[handoff] 生成交接文档失败: {}", err),

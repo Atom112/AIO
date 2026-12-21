@@ -206,7 +206,7 @@ const HarnessMessageList: Component = () => {
   return (
     <div
       ref={scrollRef}
-      class="flex-grow overflow-y-auto pb-[15px] z-[1] min-h-0"
+      class="flex-grow overflow-y-auto pb-[15px] z-[1] min-h-0 [scrollbar-gutter:stable]"
       onWheel={handleWheel}
       onScroll={handleScroll}
     >

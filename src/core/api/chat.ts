@@ -4,6 +4,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type { AgentMode, Assistant, Message, Topic } from '../store/types';
 import type { ProfileModelOverrideBackend, CustomSubagentProfile } from '../store/profiles';
 import type { SkillConfig } from '../types/skill';
+import type { BtwMessage } from '../types/btw';
 
 /** LLM connection credentials (apiUrl/apiKey/model). */
 export interface LlmCredentials {
@@ -94,9 +95,36 @@ export const visionAnalyzeImages = (
 export const generateTopicTitle = (creds: LlmCredentials, messagesJson: string) =>
   invoke<string>('generate_topic_title', { ...creds, messagesJson });
 
+/** Context the BTW request needs to mirror the main turn's tool catalog without executing tools. */
+export interface BtwQuestionContext {
+  assistantId: string;
+  /** Owning topic: the turn is persisted into that topic's BTW history. */
+  topicId: string;
+  /** The typed side question, stored verbatim in the history panel. */
+  question: string;
+  projectId: string | null;
+  webSearchEnabled: boolean;
+  skills: SkillConfig[];
+}
+
 /** BTW side-question (streaming; reported back to the given overlay via the btw-chunk event). */
-export const askBtwQuestion = (creds: LlmCredentials, overlayId: string, messagesJson: string) =>
-  invoke<void>('ask_btw_question', { ...creds, overlayId, messagesJson });
+export const askBtwQuestion = (
+  creds: LlmCredentials,
+  overlayId: string,
+  messagesJson: string,
+  context: BtwQuestionContext,
+) => invoke<void>('ask_btw_question', { ...creds, overlayId, messagesJson, ...context });
+
+/** List one topic's persisted /btw side-question history (newest first). */
+export const listBtwMessages = (topicId: string) =>
+  invoke<BtwMessage[]>('list_btw_messages', { topicId });
+
+/** Delete one persisted /btw turn. */
+export const deleteBtwMessage = (id: string) => invoke<void>('delete_btw_message', { id });
+
+/** Delete every persisted /btw turn of one topic. */
+export const clearBtwMessages = (topicId: string) =>
+  invoke<void>('clear_btw_messages', { topicId });
 
 /** Generate an image (progress reported via llm-chunk events). */
 export const generateImage = (
@@ -146,6 +174,13 @@ function recordStreamKey(assistantId: string, topicId: string) {
 /** Drop the stream key when its terminal done event arrives (epilogue = stream over). */
 export function clearStreamKey(assistantId: string, topicId: string) {
   activeStreamKeys.delete(streamKeyOf(assistantId, topicId));
+}
+
+/** Whether a live stream is registered for the exact (assistantId, topicId) pair — the
+ *  queue gate: enqueue only for the running stream itself, so a global isThinking left
+ *  over from another topic's stream never strands the input in a queue nobody drains. */
+export function hasActiveStream(assistantId: string, topicId: string): boolean {
+  return activeStreamKeys.has(streamKeyOf(assistantId, topicId));
 }
 
 /** Stop the LLM streaming task actually in flight (keyed by stream ownership).
@@ -245,3 +280,9 @@ export const respondAgentQuestion = (
   skipped: boolean,
   answers: QuestionAnswerPayload[],
 ) => invoke<void>('respond_agent_question', { requestId, skipped, answers });
+
+/** Queue a user message for the running turn of (assistantId, topicId); the backend
+ *  loop injects it before the next LLM call (omp steering mode). Returns the queue
+ *  length after the push. */
+export const queueUserMessage = (assistantId: string, topicId: string, content: string) =>
+  invoke<number>('queue_user_message', { assistantId, topicId, content });

@@ -195,7 +195,7 @@ pub(crate) fn merge_rx_dirs(config_dirs: &[String], session_dirs: &[String]) -> 
 /// the AC path when that mode is active.)
 #[cfg(windows)]
 pub(crate) fn appcontainer_dirs_with_session_grants(app: &AppHandle) -> Option<Vec<String>> {
-    let cfg = crate::core::config::load_app_config(app).unwrap_or_default();
+    let cfg = crate::core::config::load_app_config_or_default(app);
     if cfg.sandbox_windows == "appcontainer" {
         let session = crate::utils::sandbox::session_rx_grants();
         Some(merge_rx_dirs(&cfg.sandbox_windows_toolchain_dirs, &session))

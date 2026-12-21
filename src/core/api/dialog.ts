@@ -32,3 +32,14 @@ export const pickOpenPath = (filter?: DialogFilter) =>
     filterName: filter?.name ?? null,
     extensions: filter?.extensions ?? null,
   });
+
+/**
+ * Open the backend-side native open dialog with multi-select.
+ * Returns the chosen absolute paths (each session-approved for the read
+ * commands); empty when the user cancelled.
+ */
+export const pickOpenPaths = (filter?: DialogFilter) =>
+  invoke<string[]>('pick_open_paths', {
+    filterName: filter?.name ?? null,
+    extensions: filter?.extensions ?? null,
+  });

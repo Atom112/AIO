@@ -1,6 +1,6 @@
 {
   "name": "aio",
-  "version": "1.0.0-alpha.7",
+  "version": "1.0.0-alpha.8",
   "description": "A lightweight cross-platform AI assistant desktop client",
   "type": "module",
   "scripts": {
@@ -53,18 +53,19 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@solidjs/testing-library": "^0.8.10",
     "@tailwindcss/vite": "^4.3.5",
     "@tauri-apps/cli": "^2.11.3",
     "@types/node": "^26.0.0",
     "baseline-browser-mapping": "^2.10.38",
-    "eslint": "^10.8.0",
+    "eslint": "^10.17.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-solid": "^0.14.5",
     "globals": "^16.5.0",
     "happy-dom": "^21.0.4",
     "prettier": "^3.9.6",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.65.0",
+    "typescript-eslint": "^8.76.0",
     "vite": "^8.0.16",
     "vite-plugin-solid": "^2.11.12",
     "vitest": "^5.1.2"

@@ -54,6 +54,9 @@ struct CodexDriver {
     /// Codex thread id (= exec session id) for `exec resume` across turns.
     thread_id: parking_lot::Mutex<Option<String>>,
     prompt_running: AtomicBool,
+    /// Stop pressed between the turn reservation and the child's registration
+    /// (plan 023): remembered and applied as soon as the child exists.
+    cancel_requested: AtomicBool,
     /// The current turn's process (None between turns); cancel kills the tree.
     turn_child: Arc<tokio::sync::Mutex<Option<Child>>>,
     /// Per-turn model (-m flag; initial value from the spawn preference).
@@ -84,6 +87,7 @@ impl CodexDriver {
             workspace_path: spawn.workspace_path,
             thread_id: parking_lot::Mutex::new(spawn.harness_session_id),
             prompt_running: AtomicBool::new(false),
+            cancel_requested: AtomicBool::new(false),
             turn_child: Arc::new(tokio::sync::Mutex::new(None)),
             runtime_model: parking_lot::Mutex::new(spawn.initial_model),
             runtime_effort: parking_lot::Mutex::new(spawn.initial_thinking),
@@ -119,12 +123,17 @@ impl CodexDriver {
             };
             match cmd {
                 HarnessCommand::Prompt { text } => {
-                    if self.prompt_running.load(Ordering::SeqCst) {
+                    // Reserve atomically (plan 023): a second Prompt during
+                    // spawn/stdin-write is rejected here, and a Stop in that
+                    // window is remembered via `cancel_requested` instead of
+                    // no-opping on a child that does not exist yet.
+                    if self.prompt_running.swap(true, Ordering::SeqCst) {
                         self.ctx.emit_event(HarnessEvent::Error {
                             message: "上一个回合仍在运行，请先停止或等待其结束".to_string(),
                         });
                         continue;
                     }
+                    self.cancel_requested.store(false, Ordering::SeqCst);
                     let d = self.clone();
                     tokio::spawn(async move {
                         d.run_turn(text).await;
@@ -158,6 +167,12 @@ impl CodexDriver {
                         {
                             let _ = child.kill().await;
                         }
+                    } else {
+                        // Plan 023: Stop arrived during spawn/stdin-write (the
+                        // child is not registered yet) — remember it; run_turn
+                        // kills the child as soon as it exists, so the reap
+                        // path still emits exactly one terminal event.
+                        self.cancel_requested.store(true, Ordering::SeqCst);
                     }
                 }
                 HarnessCommand::SetPermissionMode { .. } => {
@@ -203,6 +218,15 @@ impl CodexDriver {
         }
     }
 
+    /// Releases the turn reservation on every exit path (plan 023): the
+    /// reservation is taken in the command handler before spawn, so every
+    /// early return must clear it or the driver is wedged (second Prompt
+    /// rejected forever). Also clears any remembered cancel.
+    fn release_turn(&self) {
+        self.prompt_running.store(false, Ordering::SeqCst);
+        self.cancel_requested.store(false, Ordering::SeqCst);
+    }
+
     /// One full turn: spawn `codex exec --json ... -`, pipe the prompt to
     /// stdin, stream frames until the process exits, then emit the terminal
     /// event exactly once (end_turn / error / cancelled).
@@ -245,6 +269,7 @@ impl CodexDriver {
             Ok(c) => c,
             Err(e) => {
                 self.ctx.emit_event(HarnessEvent::Error { message: e });
+                self.release_turn();
                 return;
             }
         };
@@ -255,6 +280,7 @@ impl CodexDriver {
                 self.ctx.emit_event(HarnessEvent::Error {
                     message: "codex 子进程 stdin 不可用".to_string(),
                 });
+                self.release_turn();
                 return;
             }
         };
@@ -265,6 +291,7 @@ impl CodexDriver {
                 self.ctx.emit_event(HarnessEvent::Error {
                     message: "codex 子进程 stdout 不可用".to_string(),
                 });
+                self.release_turn();
                 return;
             }
         };
@@ -278,20 +305,36 @@ impl CodexDriver {
                 }
             });
         }
+
+        // Plan 023: register the child BEFORE writing stdin — a Stop during
+        // the write window finds (or is remembered for) a live process instead
+        // of no-opping while the turn runs to completion.
+        *self.turn_child.lock().await = Some(child);
+        if self.cancel_requested.swap(false, Ordering::SeqCst) {
+            // Stop arrived during spawn/stdin setup: kill now and fall through
+            // to the normal reap path so TurnEnded is emitted exactly once.
+            let mut slot = self.turn_child.lock().await;
+            if let Some(mut c) = slot.take() {
+                let _ = c.kill().await;
+            }
+        }
+
         // Pipe the prompt then close stdin (EOF signals "turn submitted").
         let send_failed =
             stdin.write_all(text.as_bytes()).await.is_err() || stdin.flush().await.is_err();
         drop(stdin);
         if send_failed {
-            let _ = child.wait().await;
+            let mut slot = self.turn_child.lock().await;
+            if let Some(mut c) = slot.take() {
+                let _ = c.wait().await;
+            }
             self.ctx.emit_event(HarnessEvent::Error {
                 message: "写入 codex stdin 失败".to_string(),
             });
+            self.release_turn();
             return;
         }
 
-        self.prompt_running.store(true, Ordering::SeqCst);
-        *self.turn_child.lock().await = Some(child);
         self.ctx.emit_event(HarnessEvent::TurnStarted);
         self.ctx.emit_state("running", None);
 
@@ -372,7 +415,7 @@ impl CodexDriver {
                 let _ = child.wait().await;
             }
         }
-        self.prompt_running.store(false, Ordering::SeqCst);
+        self.release_turn();
         if self.ctx.token.is_cancelled() {
             close_turn("cancelled".to_string(), None);
         } else {
@@ -947,6 +990,45 @@ mod tests {
         assert_eq!(u.input_tokens, Some(1234));
         assert_eq!(u.output_tokens, Some(567));
         assert_eq!(u.context_tokens, Some(1234));
+    }
+
+    /// Plan 023: the turn-slot reservation semantics, tested at the atomic
+    /// level (the same operations the command handler runs).
+    /// - reserve (swap true): the FIRST caller gets false (free) and wins;
+    ///   a second reserve while held gets true (occupied) and is rejected;
+    /// - release: a subsequent reserve wins again;
+    /// - remembered cancel: set then swap-consumed exactly once.
+    #[test]
+    fn turn_reservation_second_prompt_is_rejected_while_held() {
+        let running = AtomicBool::new(false);
+        // first reserve wins (swap returns the OLD value false)
+        assert!(!running.swap(true, Ordering::SeqCst), "首个预订必须成功");
+        // second reserve while held fails (swap returns the OLD value true)
+        assert!(
+            running.swap(true, Ordering::SeqCst),
+            "持锁期间的第二个预订必须被拒绝"
+        );
+        // release then re-reserve succeeds
+        running.store(false, Ordering::SeqCst);
+        assert!(
+            !running.swap(true, Ordering::SeqCst),
+            "释放后必须可再次预订"
+        );
+    }
+
+    #[test]
+    fn turn_cancel_before_child_is_remembered_once() {
+        let cancel = AtomicBool::new(false);
+        cancel.store(true, Ordering::SeqCst);
+        // swap-consume: true exactly once, false afterwards
+        assert!(
+            cancel.swap(false, Ordering::SeqCst),
+            "已记住的取消必须被消费一次"
+        );
+        assert!(
+            !cancel.swap(false, Ordering::SeqCst),
+            "取消标记不能二次消费"
+        );
     }
 }
 

@@ -146,6 +146,7 @@ const HarnessSidebar: Component<HarnessSidebarProps> = (props) => {
           <div class="h-10 shrink-0 w-full flex items-center justify-center">
             <img src="/icons/app-logo/logo.svg" alt="AIO" class="w-9 h-9 object-contain block" />
           </div>
+          <WorkbenchModeMenu section="harness" inRail />
           <div class="flex flex-col items-center gap-1 flex-1 w-full overflow-y-auto">
             <button
               class={railButton}
@@ -177,7 +178,6 @@ const HarnessSidebar: Component<HarnessSidebarProps> = (props) => {
               <Icon name="plus" size={16} />
             </button>
           </div>
-          <WorkbenchModeMenu section="harness" inRail />
           <button
             class={railButton}
             onClick={() => {

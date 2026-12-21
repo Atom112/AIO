@@ -1,8 +1,8 @@
 /**
  * Shared sidebar chrome for the workbench shell: the 40px brand header with
- * the mode-switch card and the bottom settings entry. ProjectSidebar (chat),
- * HarnessSidebar and AppsSidebar all render these so the three pages share
- * one sidebar skeleton; collapsed rails reuse WorkbenchModeMenu.
+ * the mode-switch card and the bottom settings entry. ProjectSidebar
+ * (chat), HarnessSidebar and AppsSidebar all render these so the three pages
+ * share one sidebar skeleton; collapsed rails reuse WorkbenchModeMenu.
  */
 import {
   Component,
@@ -56,6 +56,7 @@ const ModeOptionRow: Component<{
   mode: WorkbenchSection;
   selected: boolean;
   tabIndex: number;
+  iconOnly?: boolean;
   onSelect: (mode: WorkbenchSection) => void;
 }> = (props) => (
   <button
@@ -63,7 +64,9 @@ const ModeOptionRow: Component<{
     role="option"
     aria-selected={props.selected}
     tabIndex={props.tabIndex}
-    class={`h-8 w-full flex items-center gap-1 px-1.5 rounded-lg cursor-pointer text-left transition-colors duration-150 ${
+    class={`h-8 w-full flex items-center rounded-lg cursor-pointer transition-colors duration-150 ${
+      props.iconOnly ? 'justify-center px-0' : 'gap-1 px-1.5 text-left'
+    } ${
       props.selected
         ? 'bg-[rgba(var(--primary-rgb),0.16)] text-[rgb(var(--text-base-rgb))] hover:bg-[rgba(var(--primary-rgb),0.22)]'
         : 'bg-transparent text-[rgba(var(--text-base-rgb),0.75)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]'
@@ -78,19 +81,22 @@ const ModeOptionRow: Component<{
     >
       {modeIcon(props.mode)}
     </span>
-    <span class="flex-1 min-w-0 truncate text-xs font-medium">{t(MODE_LABEL[props.mode])}</span>
-    <span class="w-3 shrink-0 flex items-center justify-center">
-      <Show when={props.selected}>
-        <Icon name="check" size={12} class="text-pri" />
-      </Show>
-    </span>
+    <Show when={!props.iconOnly}>
+      <span class="flex-1 min-w-0 truncate text-xs font-medium">{t(MODE_LABEL[props.mode])}</span>
+      <span class="w-3 shrink-0 flex items-center justify-center">
+        <Show when={props.selected}>
+          <Icon name="check" size={12} class="text-pri" />
+        </Show>
+      </span>
+    </Show>
   </button>
 );
 
 /**
- * Fixed-width, fixed-position mode switcher: the closed card shows the current
- * mode row; opening expands the same card downward in place and reveals all
- * modes in fixed order, with the current one kept highlighted in its slot.
+ * Fixed-width, fixed-position mode switcher card used both in the expanded
+ * header (current icon + label, options with labels) and below the logo in
+ * collapsed rails (icon + bottom chevron, options as icon-only rows). Opening
+ * expands the same card downward in place with all modes in fixed order.
  */
 export const WorkbenchModeMenu: Component<{
   section: WorkbenchSection;
@@ -139,118 +145,82 @@ export const WorkbenchModeMenu: Component<{
     <div
       ref={rootRef}
       class="relative shrink-0"
-      classList={{ 'w-1/2 [app-region:no-drag]': !props.inRail }}
-      style={props.inRail ? undefined : { height: `${CLOSED_HEIGHT_PX}px` }}
+      classList={{
+        'w-1/2 [app-region:no-drag]': !props.inRail,
+        'w-9': props.inRail,
+      }}
+      style={{ height: `${CLOSED_HEIGHT_PX}px` }}
     >
-      <Show
-        when={props.inRail}
-        fallback={
-          <div
-            class="absolute top-0 left-0 w-full rounded-xl overflow-hidden will-change-[height]"
-            classList={{
-              'z-20 bg-transparent hover:bg-[var(--hover-bg)] cursor-pointer': !open(),
-              'z-40 bg-[rgb(var(--surface-bg))] shadow-[var(--shadow-acrylic)]': open(),
-            }}
-            style={{
-              height: open() ? `${OPEN_HEIGHT_PX}px` : `${CLOSED_HEIGHT_PX}px`,
-              padding: `${CARD_PAD_PX}px`,
-              transition:
-                'height 300ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 300ms cubic-bezier(0.16, 1, 0.3, 1), background-color 200ms ease-out',
-            }}
-          >
-            <button
-              ref={triggerRef}
-              id={triggerId}
-              type="button"
-              tabIndex={open() ? -1 : 0}
-              class="absolute h-8 flex items-center gap-1 px-1.5 rounded-lg border-0 bg-transparent cursor-pointer text-left transition-all duration-150"
-              style={{
-                top: `${CARD_PAD_PX}px`,
-                left: `${CARD_PAD_PX}px`,
-                right: `${CARD_PAD_PX}px`,
-              }}
-              classList={{
-                'opacity-0 pointer-events-none': open(),
-                'opacity-100 pointer-events-auto': !open(),
-              }}
-              onClick={() => setOpen(!open())}
-              aria-haspopup="listbox"
-              aria-expanded={open()}
-              aria-controls={listId}
-              title={currentLabel()}
-            >
-              <span class="flex items-center justify-center shrink-0 text-[rgba(var(--text-base-rgb),0.7)]">
-                {modeIcon(props.section)}
-              </span>
-              <span class="flex-1 min-w-0 truncate text-xs font-medium text-[rgb(var(--text-base-rgb))]">
-                {currentLabel()}
-              </span>
-              <Icon name="chevron-down" size={12} class="shrink-0 opacity-60" />
-            </button>
-
-            <div
-              id={listId}
-              class="relative z-[1] flex flex-col gap-[2px] transition-opacity duration-200"
-              classList={{
-                'opacity-0 pointer-events-none': !open(),
-                'opacity-100 pointer-events-auto': open(),
-              }}
-              role="listbox"
-              aria-labelledby={triggerId}
-            >
-              <For each={MODE_ORDER}>
-                {(mode) => (
-                  <ModeOptionRow
-                    mode={mode}
-                    selected={mode === props.section}
-                    tabIndex={open() ? 0 : -1}
-                    onSelect={selectMode}
-                  />
-                )}
-              </For>
-            </div>
-          </div>
-        }
+      <div
+        class="absolute top-0 left-0 w-full rounded-xl overflow-hidden will-change-[height]"
+        classList={{
+          'z-20 bg-transparent hover:bg-[var(--hover-bg)] cursor-pointer': !open(),
+          'z-40 bg-[rgb(var(--surface-bg))] shadow-[var(--shadow-acrylic)]': open(),
+        }}
+        style={{
+          height: open() ? `${OPEN_HEIGHT_PX}px` : `${CLOSED_HEIGHT_PX}px`,
+          padding: `${CARD_PAD_PX}px`,
+          transition:
+            'height 300ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 300ms cubic-bezier(0.16, 1, 0.3, 1), background-color 200ms ease-out',
+        }}
       >
         <button
           ref={triggerRef}
           id={triggerId}
           type="button"
-          class="flex items-center justify-center w-8 h-8 gap-px rounded-lg border-0 bg-transparent cursor-pointer text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgb(var(--text-base-rgb))] transition-colors duration-150"
+          tabIndex={open() ? -1 : 0}
+          class="absolute h-8 flex items-center rounded-lg border-0 bg-transparent cursor-pointer transition-all duration-150"
+          classList={{
+            'flex-col justify-center gap-px': props.inRail,
+            'gap-1 px-1.5 text-left': !props.inRail,
+            'opacity-0 pointer-events-none': open(),
+            'opacity-100 pointer-events-auto': !open(),
+          }}
+          style={{
+            top: `${CARD_PAD_PX}px`,
+            left: `${CARD_PAD_PX}px`,
+            right: `${CARD_PAD_PX}px`,
+          }}
           onClick={() => setOpen(!open())}
           aria-haspopup="listbox"
           aria-expanded={open()}
           aria-controls={listId}
           title={currentLabel()}
         >
-          {modeIcon(props.section)}
-          <Icon name="chevron-down" size={10} class="shrink-0 opacity-70" />
+          <span class="flex items-center justify-center shrink-0 text-[rgba(var(--text-base-rgb),0.7)]">
+            {modeIcon(props.section)}
+          </span>
+          <Show when={!props.inRail}>
+            <span class="flex-1 min-w-0 truncate text-xs font-medium text-[rgb(var(--text-base-rgb))]">
+              {currentLabel()}
+            </span>
+          </Show>
+          <Icon name="chevron-down" size={props.inRail ? 10 : 12} class="shrink-0 opacity-60" />
         </button>
 
         <div
           id={listId}
-          class="absolute bottom-full left-0 mb-1.5 w-[176px] p-1 rounded-xl bg-[rgb(var(--surface-bg))] shadow-[var(--shadow-acrylic)] z-50 origin-bottom transition-all duration-200"
+          class="relative z-[1] flex flex-col gap-[2px] transition-opacity duration-200"
           classList={{
-            'invisible opacity-0 scale-95 translate-y-1 pointer-events-none': !open(),
-            'visible opacity-100 scale-100 translate-y-0 pointer-events-auto': open(),
+            'opacity-0 pointer-events-none': !open(),
+            'opacity-100 pointer-events-auto': open(),
           }}
           role="listbox"
           aria-labelledby={triggerId}
         >
-          <div class="flex flex-col gap-[2px]">
-            <For each={MODE_ORDER}>
-              {(mode) => (
-                <ModeOptionRow
-                  mode={mode}
-                  selected={mode === props.section}
-                  tabIndex={open() ? 0 : -1}
-                  onSelect={selectMode}
-                />
-              )}
-            </For>
-          </div>
+          <For each={MODE_ORDER}>
+            {(mode) => (
+              <ModeOptionRow
+                mode={mode}
+                selected={mode === props.section}
+                tabIndex={open() ? 0 : -1}
+                iconOnly={props.inRail}
+                onSelect={selectMode}
+              />
+            )}
+          </For>
         </div>
-      </Show>
+      </div>
     </div>
   );
 };

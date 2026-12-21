@@ -608,8 +608,8 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
           <div class="h-10 shrink-0 w-full flex items-center justify-center">
             <img src="/icons/app-logo/logo.svg" alt="AIO" class="w-9 h-9 object-contain block" />
           </div>
-          <div class="flex-1 w-full" />
           <WorkbenchModeMenu section="chat" inRail />
+          <div class="flex-1 w-full" />
           <button
             class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
             onClick={() => openSettingsTab()}

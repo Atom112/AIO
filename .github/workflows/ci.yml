@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 env:
-  MODELS_DATA_REF: b314a90bb979da07e654bb995aa44cff26476cfe
+  MODELS_DATA_REF: 96b6c4fbd9c2c69ac10e12cca71110540ee19454
 
 jobs:
   frontend:

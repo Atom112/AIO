@@ -37,15 +37,12 @@ const NAV_PATH: Record<WorkbenchSection, string> = {
 };
 
 /** Card geometry shared by the closed trigger and the expanded menu track. */
-const CARD_PAD_PX = 3;
+const CARD_PAD_PX = 4;
 const ROW_HEIGHT_PX = 32;
 const ROW_GAP_PX = 2;
-const CARD_BORDER_PX = 1;
-const CLOSED_HEIGHT_PX = ROW_HEIGHT_PX + 2 * (CARD_PAD_PX + CARD_BORDER_PX);
+const CLOSED_HEIGHT_PX = ROW_HEIGHT_PX + 2 * CARD_PAD_PX;
 const OPEN_HEIGHT_PX =
-  MODE_ORDER.length * ROW_HEIGHT_PX +
-  (MODE_ORDER.length - 1) * ROW_GAP_PX +
-  2 * (CARD_PAD_PX + CARD_BORDER_PX);
+  MODE_ORDER.length * ROW_HEIGHT_PX + (MODE_ORDER.length - 1) * ROW_GAP_PX + 2 * CARD_PAD_PX;
 
 /** Fresh icon element per render (shared JSX nodes would be moved between mounts). */
 function modeIcon(id: WorkbenchSection): JSX.Element {
@@ -66,19 +63,17 @@ const ModeOptionRow: Component<{
     role="option"
     aria-selected={props.selected}
     tabIndex={props.tabIndex}
-    class={`h-8 w-full flex items-center gap-2 px-1.5 rounded-lg border cursor-pointer text-left transition-colors duration-150 ${
+    class={`h-8 w-full flex items-center gap-1 px-1 rounded-lg cursor-pointer text-left transition-colors duration-150 ${
       props.selected
-        ? 'bg-[rgba(var(--primary-rgb),0.16)] border-[rgba(var(--primary-rgb),0.38)] text-[rgb(var(--text-base-rgb))] hover:bg-[rgba(var(--primary-rgb),0.22)]'
-        : 'bg-transparent border-transparent text-[rgba(var(--text-base-rgb),0.75)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]'
+        ? 'bg-[rgba(var(--primary-rgb),0.16)] text-[rgb(var(--text-base-rgb))] hover:bg-[rgba(var(--primary-rgb),0.22)]'
+        : 'bg-transparent text-[rgba(var(--text-base-rgb),0.75)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]'
     }`}
     title={t(MODE_LABEL[props.mode])}
     onClick={() => props.onSelect(props.mode)}
   >
     <span
-      class={`w-6 h-6 rounded-md flex items-center justify-center shrink-0 border ${
-        props.selected
-          ? 'bg-[rgba(var(--primary-rgb),0.2)] border-[rgba(var(--primary-rgb),0.35)] text-[rgb(var(--primary-rgb))]'
-          : 'bg-[rgba(var(--text-base-rgb),0.06)] border-[rgba(var(--text-base-rgb),0.08)] text-[rgba(var(--text-base-rgb),0.7)]'
+      class={`flex items-center justify-center shrink-0 ${
+        props.selected ? 'text-[rgb(var(--primary-rgb))]' : 'text-[rgba(var(--text-base-rgb),0.6)]'
       }`}
     >
       {modeIcon(props.mode)}
@@ -144,23 +139,22 @@ export const WorkbenchModeMenu: Component<{
     <div
       ref={rootRef}
       class="relative shrink-0"
-      classList={{ 'w-2/3 h-10 [app-region:no-drag]': !props.inRail }}
+      classList={{ 'w-[55%] h-10 [app-region:no-drag]': !props.inRail }}
     >
       <Show
         when={props.inRail}
         fallback={
           <div
-            class="absolute top-0 left-0 w-full rounded-xl border bg-[rgb(var(--surface-bg))] overflow-hidden will-change-[height]"
+            class="absolute top-0 left-0 w-full rounded-xl bg-[rgb(var(--surface-bg))] overflow-hidden will-change-[height]"
             classList={{
-              'z-20 border-[var(--border-dim)]': !open(),
-              'z-40 border-[rgba(var(--text-base-rgb),0.16)] shadow-[var(--shadow-acrylic)]':
-                open(),
+              'z-20': !open(),
+              'z-40 shadow-[var(--shadow-acrylic)]': open(),
             }}
             style={{
               height: open() ? `${OPEN_HEIGHT_PX}px` : `${CLOSED_HEIGHT_PX}px`,
               padding: `${CARD_PAD_PX}px`,
               transition:
-                'height 300ms cubic-bezier(0.16, 1, 0.3, 1), border-color 200ms ease-out, box-shadow 300ms cubic-bezier(0.16, 1, 0.3, 1)',
+                'height 300ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 300ms cubic-bezier(0.16, 1, 0.3, 1)',
             }}
           >
             <button
@@ -168,7 +162,7 @@ export const WorkbenchModeMenu: Component<{
               id={triggerId}
               type="button"
               tabIndex={open() ? -1 : 0}
-              class="absolute top-[3px] left-[3px] right-[3px] h-8 flex items-center gap-2 px-1.5 rounded-lg border-0 bg-transparent cursor-pointer text-left transition-all duration-150 hover:bg-[var(--hover-bg)]"
+              class="absolute top-[4px] left-[4px] right-[4px] h-8 flex items-center gap-1 px-1 rounded-lg border-0 bg-transparent cursor-pointer text-left transition-all duration-150 hover:bg-[var(--hover-bg)]"
               classList={{
                 'opacity-0 pointer-events-none': open(),
                 'opacity-100 pointer-events-auto': !open(),
@@ -179,7 +173,7 @@ export const WorkbenchModeMenu: Component<{
               aria-controls={listId}
               title={currentLabel()}
             >
-              <span class="w-6 h-6 rounded-md flex items-center justify-center shrink-0 border bg-[rgba(var(--text-base-rgb),0.06)] border-[rgba(var(--text-base-rgb),0.08)] text-[rgba(var(--text-base-rgb),0.7)]">
+              <span class="flex items-center justify-center shrink-0 text-[rgba(var(--text-base-rgb),0.7)]">
                 {modeIcon(props.section)}
               </span>
               <span class="flex-1 min-w-0 truncate text-xs font-medium text-[rgb(var(--text-base-rgb))]">
@@ -229,7 +223,7 @@ export const WorkbenchModeMenu: Component<{
 
         <div
           id={listId}
-          class="absolute bottom-full left-0 mb-1.5 w-[176px] p-[3px] rounded-xl border border-[rgba(var(--text-base-rgb),0.16)] bg-[rgb(var(--surface-bg))] shadow-[var(--shadow-acrylic)] z-50 origin-bottom transition-all duration-200"
+          class="absolute bottom-full left-0 mb-1.5 w-[176px] p-1 rounded-xl bg-[rgb(var(--surface-bg))] shadow-[var(--shadow-acrylic)] z-50 origin-bottom transition-all duration-200"
           classList={{
             'invisible opacity-0 scale-95 translate-y-1 pointer-events-none': !open(),
             'visible opacity-100 scale-100 translate-y-0 pointer-events-auto': open(),

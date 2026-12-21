@@ -29,11 +29,10 @@ pub const BROWSER_CONFIG_FILE: &str = "browser.json";
 pub struct BrowserConfig {
     /// Whether the browser tools are injected into the main agent's tool set.
     pub enabled: bool,
-    /// Explicit browser executable; empty means auto-detect Chrome/Edge/Chromium.
-    pub executable_path: String,
     /// Run the dedicated browser headless (no visible window).
     pub headless: bool,
-    /// Optional origin allowlist (`https://host[:port]`); empty = public origins + loopback.
+    /// Optional allowed URL origins (`https://host[:port]`); empty = allow all URLs
+    /// (cloud metadata endpoints stay blocked).
     pub allowed_origins: Vec<String>,
 }
 
@@ -41,7 +40,6 @@ impl Default for BrowserConfig {
     fn default() -> Self {
         Self {
             enabled: true,
-            executable_path: String::new(),
             headless: false,
             allowed_origins: Vec::new(),
         }
@@ -120,10 +118,9 @@ pub fn save_config(app: &AppHandle, cfg: &BrowserConfig) -> Result<BrowserConfig
     Ok(normalized)
 }
 
-/// Trim the executable path and normalize/dedupe/sort the origin allowlist.
+/// Normalize/dedupe/sort the origin allowlist.
 /// Returns the index of the offending entry for an invalid origin.
 pub fn normalize_config(mut cfg: BrowserConfig) -> Result<BrowserConfig, String> {
-    cfg.executable_path = cfg.executable_path.trim().to_string();
     let mut origins = Vec::with_capacity(cfg.allowed_origins.len());
     for (idx, raw) in cfg.allowed_origins.iter().enumerate() {
         let trimmed = raw.trim();
@@ -284,8 +281,11 @@ mod tests {
             serde_json::from_str(r#"{"enabled":false,"headless":true}"#).expect("partial parses");
         assert!(!cfg.enabled);
         assert!(cfg.headless);
-        assert!(cfg.executable_path.is_empty());
         assert!(cfg.allowed_origins.is_empty());
+        // Legacy configs with the removed executablePath field still parse.
+        let cfg: BrowserConfig = serde_json::from_str(r#"{"executablePath":"/usr/bin/chrome"}"#)
+            .expect("legacy config parses");
+        assert_eq!(cfg, BrowserConfig::default());
     }
 
     #[test]
@@ -297,7 +297,6 @@ mod tests {
                 "https://a.example/x".into(),
                 "   ".into(),
             ],
-            executable_path: "  /usr/bin/chrome  ".into(),
             ..Default::default()
         };
         let out = normalize_config(cfg).unwrap();
@@ -305,7 +304,6 @@ mod tests {
             out.allowed_origins,
             vec!["https://a.example".to_string(), "https://b.example".into()]
         );
-        assert_eq!(out.executable_path, "/usr/bin/chrome");
     }
 
     #[test]

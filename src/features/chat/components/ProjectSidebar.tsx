@@ -9,7 +9,6 @@ import {
   onCleanup,
 } from 'solid-js';
 import { Portal } from 'solid-js/web';
-import { useNavigate } from '@solidjs/router';
 import {
   datas,
   currentAssistantId,
@@ -38,6 +37,12 @@ import {
 } from '../../../shared/components/buttonStyles';
 import ProjectCreateModal from './ProjectCreateModal';
 import TopicList from './TopicList';
+import {
+  SidebarBrandHeader,
+  SidebarBrandLogo,
+  SidebarSettingsRow,
+  WorkbenchModeMenu,
+} from '../../../shared/components/SidebarChrome';
 import { t } from '../../../core/i18n';
 
 interface ProjectSidebarProps {
@@ -83,7 +88,6 @@ const DIALOG_ASST_ID = 'default-assistant-id';
  * keep the project/agent context.
  */
 const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
-  const navigate = useNavigate();
   const [showMenuDiv, setShowMenuDiv] = createSignal(false);
   const [isMenuAnimatingOut, setIsMenuAnimatingOut] = createSignal(false);
   const [menuState, setMenuState] = createSignal({
@@ -386,6 +390,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
       }}
       onContextMenu={(e) => e.preventDefault()}
     >
+      <SidebarBrandLogo />
       <div class="relative flex-1 min-h-0">
         {/* Expanded state - curtain-style soft reveal: content keeps its full layout without reflow, the part beyond the panel is clipped, and the right edge uses a mask fade instead of a hard clip */}
         <div
@@ -403,32 +408,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
           >
             {/* Sidebar header: brand + app-section entries. Mirrors the tab strip's
                 40px/34px row so icons and tab labels share one horizontal centre line. */}
-            <div class="h-10 shrink-0 flex items-end mb-2 [app-region:drag]">
-              <div class="h-9 w-full flex items-center gap-1">
-                <img
-                  src="/icons/app-logo/logo.svg"
-                  alt="AIO"
-                  class="w-9 h-9 ml-1 object-contain block [app-region:no-drag]"
-                />
-                <div class="flex-1 h-full [app-region:drag]" />
-                <button
-                  type="button"
-                  class="flex items-center justify-center w-8 h-8 rounded-md text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors [app-region:no-drag]"
-                  title={t('nav.apps')}
-                  onClick={() => navigate('/apps')}
-                >
-                  <Icon src="/icons/app-logo/app-grid.svg" class="w-5 h-5" />
-                </button>
-                <button
-                  type="button"
-                  class="flex items-center justify-center w-8 h-8 rounded-md text-[rgba(var(--text-base-rgb),0.55)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors [app-region:no-drag]"
-                  title={t('nav.harness')}
-                  onClick={() => navigate('/harness')}
-                >
-                  <Icon src="/icons/app-logo/terminal.svg" class="w-5 h-5" />
-                </button>
-              </div>
-            </div>
+            <SidebarBrandHeader section="chat" />
 
             <div ref={splitAreaRef} class="flex-1 flex flex-col min-h-0 overflow-hidden">
               {/* Pure-chat topics: always the default assistant. Selecting one leaves
@@ -575,7 +555,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                           >
                             <div class="overflow-hidden min-h-0">
                               <div
-                                class="ml-3 pl-1.5 border-l"
+                                class="ml-3 pl-1.5 pb-2 border-l"
                                 style={{ 'border-color': 'var(--border-dim)' }}
                               >
                                 <Show
@@ -611,15 +591,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
             </div>
 
             {/* Settings entry: bottom-left corner of the sidebar */}
-            <div
-              class="shrink-0 mt-1 pt-2 border-t"
-              style={{ 'border-color': 'var(--border-dim)' }}
-            >
-              <div class={sidebarRow + ' my-0.5'} onClick={() => openSettingsTab()}>
-                <Icon src="/icons/app-logo/settings-gear.svg" class="w-4 h-4 shrink-0" />
-                <span class="flex-1 min-w-0 truncate">{t('nav.settings')}</span>
-              </div>
-            </div>
+            <SidebarSettingsRow onOpen={() => openSettingsTab()} />
           </div>
         </div>
       </div>
@@ -634,25 +606,9 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
           transition: props.isResizing ? 'none' : 'opacity 0.3s ease-out',
         }}
       >
-        <div class="flex flex-col items-center gap-3 py-2 h-full">
-          <div class="h-10 shrink-0 w-full flex items-center justify-center">
-            <img src="/icons/app-logo/logo.svg" alt="AIO" class="w-9 h-9 object-contain block" />
-          </div>
+        <div class="flex flex-col items-center gap-3 pt-[72px] pb-2 h-full">
+          <WorkbenchModeMenu section="chat" inRail />
           <div class="flex-1 w-full" />
-          <button
-            class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
-            onClick={() => navigate('/apps')}
-            title={t('nav.apps') as string}
-          >
-            <Icon src="/icons/app-logo/app-grid.svg" class="w-5 h-5" />
-          </button>
-          <button
-            class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
-            onClick={() => navigate('/harness')}
-            title={t('nav.harness') as string}
-          >
-            <Icon src="/icons/app-logo/terminal.svg" class="w-5 h-5" />
-          </button>
           <button
             class="flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]"
             onClick={() => openSettingsTab()}

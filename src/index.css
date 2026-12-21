@@ -695,25 +695,6 @@ body {
    Page transitions
    ══════════════════════════════════════════════ */
 
-.page-fade-enter-active,
-.page-fade-exit-active {
-  transition:
-    opacity 0.3s ease,
-    transform 0.3s ease;
-}
-
-.page-fade-enter-from {
-  opacity: 0;
-  transform: translateX(20px);
-  z-index: 2;
-}
-
-.page-fade-exit-to {
-  opacity: 0;
-  transform: translateX(-20px);
-  z-index: 1;
-}
-
 .subpage-fade-enter-active,
 .subpage-fade-exit-active {
   transition:

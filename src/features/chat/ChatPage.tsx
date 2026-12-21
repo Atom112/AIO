@@ -26,7 +26,7 @@ import {
   checkAndSummarize,
 } from './hooks/chatTurnEffects';
 import { registerChatCommands } from './hooks/chatCommands';
-import { usePanelResize } from './hooks/usePanelResize';
+import { usePanelResize } from '../../shared/hooks/usePanelResize';
 import { useBtwQuestion } from './hooks/useBtwQuestion';
 import { useAttachments } from './hooks/useAttachments';
 import { useChatSend } from './hooks/useChatSend';
@@ -1069,7 +1069,7 @@ const ChatPage: Component = () => {
         </div>
 
         <div
-          class="chat-tab-page flex-1 flex flex-col min-w-0 min-h-0 rounded-t-[10px]"
+          class="chat-tab-page flex-1 flex flex-col min-w-0 min-h-0 rounded-[10px]"
           style={{ background: 'var(--tabs-page-bg)' }}
         >
           <Show

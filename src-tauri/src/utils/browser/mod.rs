@@ -423,14 +423,10 @@ pub fn describe_approval(
             } else {
                 ierr!("有窗口模式", "headed")
             };
-            let exe = if cfg.executable_path.trim().is_empty() {
-                ierr!(
-                    "自动检测的 Chrome/Edge/Chromium",
-                    "auto-detected Chrome/Edge/Chromium"
-                )
-            } else {
-                cfg.executable_path.clone()
-            };
+            let exe = ierr!(
+                "自动检测的 Chrome/Edge/Chromium",
+                "auto-detected Chrome/Edge/Chromium"
+            );
             let profile = browser::profile_dir(app, project_id)
                 .map(|p| p.display().to_string())
                 .unwrap_or_default();
@@ -841,12 +837,11 @@ fn describe_view_line(view: &SessionView, fallback_url: &str, tab_id: Option<&st
 
 /// Launch a throwaway headless browser against a temp profile (Settings "Test").
 /// Returns the CDP product string.
-pub async fn test_launch(
-    cfg: &BrowserConfig,
-    temp_profile: std::path::PathBuf,
-) -> Result<String, String> {
-    let mut headless = cfg.clone();
-    headless.headless = true;
+pub async fn test_launch(temp_profile: std::path::PathBuf) -> Result<String, String> {
+    let headless = BrowserConfig {
+        headless: true,
+        ..Default::default()
+    };
     let alive = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let session = session::launch_session(&headless, temp_profile, alive).await?;
     let version = session.version.clone();

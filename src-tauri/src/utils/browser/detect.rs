@@ -1,16 +1,14 @@
 //! Browser executable detection (Chrome / Edge / Chromium).
 //!
 //! Policy: the browser is **user-installed by convention** — this module never
-//! downloads one. An explicit configured path is authoritative (no silent
-//! fallback to auto-detection, so a typo surfaces in Settings instead of
-//! launching a different browser).
+//! downloads one. The browser is always auto-detected in a fixed order (Edge
+//! before Chrome on Windows so a stock Windows box works without installing
+//! anything).
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use crate::core::browser::BrowserConfig;
-use crate::ierr;
 use crate::utils::exec_resolve::HiddenConsole;
 
 /// A detected browser binary.
@@ -22,38 +20,20 @@ pub struct BrowserInstall {
     pub version: Option<String>,
 }
 
-/// Resolve the browser to launch.
+/// Resolve the browser to launch via auto-detection.
 ///
-/// - Non-empty `cfg.executable_path`: must be an existing file; a missing path
-///   is an error naming it (never a silent auto-detect fallback).
-/// - Otherwise auto-detect in a fixed order (Edge before Chrome on Windows so a
-///   stock Windows box works without installing anything).
-///
-/// `Ok(None)` means no browser was found at all.
-pub fn detect_browser(cfg: &BrowserConfig) -> Result<Option<BrowserInstall>, String> {
-    let explicit = cfg.executable_path.trim();
-    if !explicit.is_empty() {
-        let path = PathBuf::from(explicit);
-        if !path.is_file() {
-            return Err(ierr!(
-                "配置的浏览器路径不存在: {}",
-                "The configured browser path does not exist: {}",
-                explicit
-            ));
-        }
-        let version = version_of(&path);
-        return Ok(Some(BrowserInstall { path, version }));
-    }
+/// `None` means no browser was found at all.
+pub fn detect_browser() -> Option<BrowserInstall> {
     for candidate in candidates() {
         if candidate.is_file() {
             let version = version_of(&candidate);
-            return Ok(Some(BrowserInstall {
+            return Some(BrowserInstall {
                 path: candidate,
                 version,
-            }));
+            });
         }
     }
-    Ok(None)
+    None
 }
 
 /// Candidate paths in detection order (platform-specific).
@@ -147,23 +127,4 @@ pub fn version_of(path: &Path) -> Option<String> {
         .map(str::trim)
         .find(|line| !line.is_empty())
         .map(|line| line.to_string())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn explicit_missing_path_is_an_error() {
-        let cfg = BrowserConfig {
-            executable_path: if cfg!(windows) {
-                r"C:\definitely\not\here\chrome.exe".into()
-            } else {
-                "/definitely/not/here/chrome".into()
-            },
-            ..Default::default()
-        };
-        let err = detect_browser(&cfg).expect_err("explicit missing path must error");
-        assert!(err.contains("chrome"), "error names the path: {err}");
-    }
 }

@@ -1,0 +1,145 @@
+/**
+ * Outer panel mechanics shared by the workbench sidebars (chat ProjectSidebar,
+ * HarnessSidebar, AppsSidebar): curtain-reveal expanded layer, collapsed icon
+ * rail, right-edge divider, 6px drag-resize strip and floating collapse pill.
+ */
+import { Component, type JSX } from 'solid-js';
+import Icon from './Icon';
+import { SidebarBrandLogo } from './SidebarChrome';
+
+export interface WorkbenchSidebarPanelProps {
+  width: number;
+  isCollapsed: boolean;
+  revealMinPx?: number;
+  isResizing: boolean;
+  onToggle: (e: MouseEvent) => void;
+  onResize: (e: MouseEvent) => void;
+  /** Tooltip of the floating pill when collapsed. */
+  expandTitle: string;
+  /** Tooltip of the floating pill when expanded. */
+  collapseTitle: string;
+  /** Expanded content (without the outer panel chrome). */
+  expanded: JSX.Element;
+  /** Collapsed rail content. */
+  rail: JSX.Element;
+}
+
+/** Page container left inset (page root px-[6px]). */
+const PAGE_SIDE_INSET_PX = 6;
+/** Collapsed rail width: 54px leaves 12px on each side of the icons. */
+const RAIL_WIDTH_PX = 54;
+
+/** Flexible add-button pill style shared by the workbench sidebars' resize handle. */
+const pillClass =
+  'absolute z-[1001] w-[10px] h-12 rounded-[20px] backdrop-blur-md cursor-pointer flex items-center justify-center text-xs font-bold transition-all duration-200 opacity-0 group-hover:opacity-100 hover:scale-110';
+
+export const WorkbenchSidebarPanel: Component<WorkbenchSidebarPanelProps> = (props) => {
+  /** Expansion ratio 0-1: interpolates padding and fades content in by width. */
+  const expandRatio = () => Math.min(Math.max(props.width / 15, 0), 1);
+  /**
+   * Expanded-content opacity: meets the rail icons' fade-out curve end to end
+   * (crossing at 4%-5%), so at any width at least one of the two content layers
+   * stays visible with no empty transition frames.
+   */
+  const expandedOpacity = () => Math.min(Math.max((props.width - 4) / 1, 0), 1);
+  /**
+   * Curtain soft-transition mask: computes the right-edge fade zone from the
+   * exact overflow amount so no raw clip line is exposed. Container width is
+   * derived from revealMin: revealMin = base*0.15 - 38 (same as ChatPage).
+   */
+  const revealMask = () => {
+    const w = props.width;
+    if (props.isCollapsed || w >= 15) return 'none';
+    const revealMin = props.revealMinPx ?? 0;
+    if (revealMin <= 0) return 'none';
+    const base = (revealMin + 38) / 0.15;
+    const contentPx = (w / 100) * base - 2 * padX() - PAGE_SIDE_INSET_PX;
+    const overflowPx = revealMin - contentPx;
+    if (overflowPx <= 0.5) return 'none';
+    const fadePx = Math.min(overflowPx + 20, contentPx * 0.6);
+    return `linear-gradient(to right, black calc(100% - ${fadePx}px), transparent 100%)`;
+  };
+  /** Effective padding (px): rail value when collapsed; interpolated to 15px by width. */
+  const padY = () => (props.isCollapsed ? 6 : 6 + 9 * expandRatio());
+  const padX = () => (props.isCollapsed ? 4 : 4 + 11 * expandRatio());
+  /** Top inset keeps the logo's optical top and left insets equal while animating. */
+  const padTop = () => (props.isCollapsed ? 6 : padX() + 5);
+
+  return (
+    <div
+      class="relative flex flex-col flex-shrink-0 min-w-0 z-10 h-full"
+      style={{
+        // CSS-level minimum width: the panel physically cannot be narrower than the collapsed rail
+        'min-width': `${RAIL_WIDTH_PX}px`,
+        // Curtain-reveal layout width (child content lays out at this width; narrowing clips it)
+        '--reveal-min': `${props.revealMinPx ?? 0}px`,
+        width: props.isCollapsed ? `${RAIL_WIDTH_PX}px` : `${props.width}%`,
+        // Right padding exceeds the left by PAGE_SIDE_INSET_PX to compensate the page container's left inset
+        padding: `${padTop()}px ${padX() + PAGE_SIDE_INSET_PX}px ${padY()}px ${padX()}px`,
+        transition: props.isResizing ? 'none' : 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+      }}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <SidebarBrandLogo />
+      <div class="relative flex-1 min-h-0">
+        {/* Expanded layer — curtain-style soft reveal: content keeps its full layout
+            without reflow, clipped at the panel edge with a soft mask fade. */}
+        <div
+          class="absolute inset-0 overflow-hidden transition-opacity ease-out"
+          style={{
+            opacity: props.isCollapsed ? 0 : expandedOpacity(),
+            'pointer-events': props.isCollapsed || expandedOpacity() < 0.5 ? 'none' : 'auto',
+            'mask-image': revealMask(),
+            transition: props.isResizing ? 'none' : 'opacity 0.3s ease-out',
+          }}
+        >
+          <div
+            class="h-full w-full flex flex-col overflow-hidden"
+            style={{ 'min-width': 'var(--reveal-min, 0px)' }}
+          >
+            {props.expanded}
+          </div>
+        </div>
+      </div>
+
+      {/* Collapsed layer (icon rail) — attached to the panel root with right inset
+          PAGE_SIDE_INSET_PX so icons center in the window-edge-to-panel-edge band. */}
+      <div
+        class="absolute ease-out"
+        style={{
+          inset: `0 ${PAGE_SIDE_INSET_PX}px 0 0`,
+          opacity: props.isCollapsed ? 1 : Math.min(Math.max((4 - props.width) / 1, 0), 1),
+          'pointer-events': props.isCollapsed ? 'auto' : 'none',
+          transition: props.isResizing ? 'none' : 'opacity 0.3s ease-out',
+        }}
+      >
+        {props.rail}
+      </div>
+
+      {/* Resize handle: 6px grab strip centered on the panel edge; when collapsed it
+          can still be dragged outward to expand. */}
+      <div
+        class="absolute top-0 bottom-0 right-[-3px] w-[6px] flex items-center justify-center cursor-ew-resize z-[1000] group"
+        onMouseDown={(e) => props.onResize(e as MouseEvent)}
+      >
+        <div
+          class={pillClass}
+          style={{
+            background: 'rgba(var(--text-base-rgb),0.08)',
+            color: 'rgba(var(--text-base-rgb),0.6)',
+            'box-shadow': '0 2px 8px rgba(0,0,0,0.3)',
+          }}
+          title={props.isCollapsed ? props.expandTitle : props.collapseTitle}
+          onClick={(e) => {
+            e.stopPropagation();
+            props.onToggle(e);
+          }}
+        >
+          <Icon name={props.isCollapsed ? 'chevron-right' : 'chevron-left'} size={10} />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default WorkbenchSidebarPanel;

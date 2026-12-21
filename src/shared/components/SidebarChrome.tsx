@@ -1,0 +1,279 @@
+/**
+ * Shared sidebar chrome for the workbench shell: the 40px brand header with
+ * the mode-switch card and the bottom settings entry. ProjectSidebar
+ * (chat), HarnessSidebar and AppsSidebar all render these so the three pages
+ * share one sidebar skeleton; collapsed rails reuse WorkbenchModeMenu.
+ */
+import {
+  Component,
+  For,
+  Show,
+  createSignal,
+  createUniqueId,
+  onCleanup,
+  onMount,
+  type JSX,
+} from 'solid-js';
+import { useNavigate } from '@solidjs/router';
+import Icon from './Icon';
+import { sidebarRow } from './buttonStyles';
+import { t } from '../../core/i18n';
+
+export type WorkbenchSection = 'chat' | 'harness' | 'apps';
+
+/** Fixed list order: mode switching never reorders the menu. */
+const MODE_ORDER: WorkbenchSection[] = ['chat', 'harness', 'apps'];
+
+const MODE_LABEL = {
+  chat: 'nav.chat',
+  harness: 'harness.sidebar.toolsSection',
+  apps: 'nav.apps',
+} as const;
+
+const NAV_PATH: Record<WorkbenchSection, string> = {
+  chat: '/chat',
+  harness: '/harness',
+  apps: '/apps',
+};
+
+/** Card geometry: the rail uses a tighter pad so 32px rows stay square in the 36px card. */
+const CARD_PAD_PX = 4;
+const RAIL_CARD_PAD_PX = 2;
+const ROW_HEIGHT_PX = 32;
+const ROW_GAP_PX = 2;
+
+/** Fresh icon element per render (shared JSX nodes would be moved between mounts). */
+function modeIcon(id: WorkbenchSection): JSX.Element {
+  if (id === 'chat') return <Icon name="chat" class="w-4 h-4" />;
+  if (id === 'apps') return <Icon src="/icons/app-logo/app-grid.svg" class="w-4 h-4" />;
+  return <Icon src="/icons/app-logo/terminal.svg" class="w-4 h-4" />;
+}
+
+/** One row of the mode list; the active row stays highlighted in its fixed slot. */
+const ModeOptionRow: Component<{
+  mode: WorkbenchSection;
+  selected: boolean;
+  tabIndex: number;
+  iconOnly?: boolean;
+  onSelect: (mode: WorkbenchSection) => void;
+}> = (props) => (
+  <button
+    type="button"
+    role="option"
+    aria-selected={props.selected}
+    tabIndex={props.tabIndex}
+    class={`h-8 w-full flex items-center rounded-lg cursor-pointer transition-colors duration-150 ${
+      props.iconOnly ? 'justify-center px-0' : 'gap-1 px-1 text-left'
+    } ${
+      props.selected
+        ? 'bg-[rgba(var(--primary-rgb),0.16)] text-[rgb(var(--text-base-rgb))] hover:bg-[rgba(var(--primary-rgb),0.22)]'
+        : 'bg-transparent text-[rgba(var(--text-base-rgb),0.75)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]'
+    }`}
+    title={t(MODE_LABEL[props.mode])}
+    onClick={() => props.onSelect(props.mode)}
+  >
+    <span
+      class={`flex items-center justify-center shrink-0 ${
+        props.selected ? 'text-[rgb(var(--primary-rgb))]' : 'text-[rgba(var(--text-base-rgb),0.6)]'
+      }`}
+    >
+      {modeIcon(props.mode)}
+    </span>
+    <Show when={!props.iconOnly}>
+      <span class="flex-1 min-w-0 truncate text-xs font-medium">{t(MODE_LABEL[props.mode])}</span>
+      <span class="w-3 shrink-0 flex items-center justify-center">
+        <Show when={props.selected}>
+          <Icon name="check" size={12} class="text-pri" />
+        </Show>
+      </span>
+    </Show>
+  </button>
+);
+
+/**
+ * Fixed-width, fixed-position mode switcher card used both in the expanded
+ * header (current icon + label, options with labels) and below the logo in
+ * collapsed rails (icon + bottom chevron, options as icon-only rows). Opening
+ * expands the same card downward in place with all modes in fixed order.
+ */
+export const WorkbenchModeMenu: Component<{
+  section: WorkbenchSection;
+  inRail?: boolean;
+}> = (props) => {
+  const navigate = useNavigate();
+  const [open, setOpen] = createSignal(false);
+  const listId = createUniqueId();
+  const triggerId = createUniqueId();
+  let rootRef: HTMLDivElement | undefined;
+  let triggerRef: HTMLButtonElement | undefined;
+
+  const padPx = () => (props.inRail ? RAIL_CARD_PAD_PX : CARD_PAD_PX);
+  const closedHeightPx = () => ROW_HEIGHT_PX + 2 * padPx();
+  const openHeightPx = () =>
+    MODE_ORDER.length * ROW_HEIGHT_PX + (MODE_ORDER.length - 1) * ROW_GAP_PX + 2 * padPx();
+
+  const currentLabel = () => t(MODE_LABEL[props.section]);
+
+  const selectMode = (mode: WorkbenchSection) => {
+    setOpen(false);
+    if (mode !== props.section) navigate(NAV_PATH[mode]);
+    else triggerRef?.focus();
+  };
+
+  const onDocClick = (e: MouseEvent) => {
+    if (!open()) return;
+    if (rootRef?.contains(e.target as Node)) return;
+    setOpen(false);
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (!open()) return;
+    if (e.key === 'Escape') {
+      setOpen(false);
+      e.preventDefault();
+      triggerRef?.focus();
+    }
+  };
+
+  onMount(() => {
+    document.addEventListener('click', onDocClick);
+    document.addEventListener('keydown', onKeyDown);
+  });
+  onCleanup(() => {
+    document.removeEventListener('click', onDocClick);
+    document.removeEventListener('keydown', onKeyDown);
+  });
+
+  return (
+    <div
+      ref={rootRef}
+      class="relative shrink-0"
+      classList={{
+        'w-1/2 [app-region:no-drag]': !props.inRail,
+        'w-9': props.inRail,
+      }}
+      style={{ height: `${closedHeightPx()}px` }}
+    >
+      <div
+        class="absolute top-0 left-0 w-full rounded-xl overflow-hidden will-change-[height]"
+        classList={{
+          'z-20 bg-transparent hover:bg-[var(--hover-bg)] cursor-pointer': !open(),
+          'z-40 bg-[rgb(var(--surface-bg))] shadow-[var(--shadow-acrylic)]': open(),
+        }}
+        style={{
+          height: open() ? `${openHeightPx()}px` : `${closedHeightPx()}px`,
+          padding: `${padPx()}px`,
+          transition:
+            'height 300ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 300ms cubic-bezier(0.16, 1, 0.3, 1), background-color 200ms ease-out',
+        }}
+      >
+        <button
+          ref={triggerRef}
+          id={triggerId}
+          type="button"
+          tabIndex={open() ? -1 : 0}
+          class="absolute h-8 flex items-center rounded-lg border-0 bg-transparent cursor-pointer transition-all duration-150"
+          classList={{
+            'justify-center': props.inRail,
+            'gap-1 px-1 text-left': !props.inRail,
+            'opacity-0 pointer-events-none': open(),
+            'opacity-100 pointer-events-auto': !open(),
+          }}
+          style={{
+            top: `${padPx()}px`,
+            left: `${padPx()}px`,
+            right: `${padPx()}px`,
+          }}
+          onClick={() => setOpen(!open())}
+          aria-haspopup="listbox"
+          aria-expanded={open()}
+          aria-controls={listId}
+          title={currentLabel()}
+        >
+          <span class="flex items-center justify-center shrink-0 text-[rgba(var(--text-base-rgb),0.7)]">
+            {modeIcon(props.section)}
+          </span>
+          <Show when={!props.inRail}>
+            <span class="flex-1 min-w-0 truncate text-xs font-medium text-[rgb(var(--text-base-rgb))]">
+              {currentLabel()}
+            </span>
+            <Icon name="chevron-down" size={12} class="shrink-0 opacity-60" />
+          </Show>
+        </button>
+
+        <div
+          id={listId}
+          class="relative z-[1] flex flex-col gap-[2px] transition-opacity duration-200"
+          classList={{
+            'opacity-0 pointer-events-none': !open(),
+            'opacity-100 pointer-events-auto': open(),
+          }}
+          role="listbox"
+          aria-labelledby={triggerId}
+        >
+          <For each={MODE_ORDER}>
+            {(mode) => (
+              <ModeOptionRow
+                mode={mode}
+                selected={mode === props.section}
+                tabIndex={open() ? 0 : -1}
+                iconOnly={props.inRail}
+                onSelect={selectMode}
+              />
+            )}
+          </For>
+        </div>
+      </div>
+
+      {/* Rail chevron lives outside the trigger card so the current icon stays
+          centered in the same grid slot as the expanded option rows. */}
+      <Show when={props.inRail}>
+        <span
+          aria-hidden="true"
+          class="absolute left-0 right-0 flex justify-center pointer-events-none text-[rgba(var(--text-base-rgb),0.55)]"
+          style={{ top: `${closedHeightPx() + 1}px` }}
+        >
+          <Icon name="chevron-down" size={10} />
+        </span>
+      </Show>
+    </div>
+  );
+};
+
+/**
+ * Brand logo shared by the expanded header and collapsed rail: rendered once
+ * at a fixed offset inside the sidebar panel root so it never moves when the
+ * panel collapses or expands.
+ */
+export const SidebarBrandLogo: Component = () => (
+  <img
+    src="/icons/app-logo/logo.svg"
+    alt="AIO"
+    class="absolute top-[24px] left-[6px] w-9 h-9 object-contain block select-none pointer-events-none z-20 [app-region:no-drag]"
+  />
+);
+
+/**
+ * Brand header: fixed-width mode-switch card on the right; the logo is the
+ * shared SidebarBrandLogo overlay anchored to the panel root.
+ * Mirrors the tab strip's 40px/34px row so icons and tab labels share one
+ * horizontal centre line.
+ */
+export const SidebarBrandHeader: Component<{ section: WorkbenchSection }> = (props) => (
+  <div class="h-10 shrink-0 flex items-end mb-2 [app-region:drag]">
+    <div class="h-9 w-full flex items-center gap-1">
+      <div class="flex-1 h-full [app-region:drag]" />
+      <WorkbenchModeMenu section={props.section} />
+    </div>
+  </div>
+);
+
+/** Bottom-left settings entry (divider + sidebar row with the gear icon). */
+export const SidebarSettingsRow: Component<{ onOpen: () => void }> = (props) => (
+  <div class="shrink-0 mt-1 pt-2 border-t" style={{ 'border-color': 'var(--border-dim)' }}>
+    <div class={sidebarRow + ' my-0.5'} onClick={() => props.onOpen()}>
+      <Icon src="/icons/app-logo/settings-gear.svg" class="w-4 h-4 shrink-0" />
+      <span class="flex-1 min-w-0 truncate">{t('nav.settings')}</span>
+    </div>
+  </div>
+);

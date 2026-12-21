@@ -37,12 +37,12 @@ const DiffView = (props: DiffViewProps) => {
 
         return (
           <div
-            class="rounded-md overflow-hidden mb-1.5 border border-[rgba(var(--border-rgb),0.06)] bg-[rgba(var(--overlay-rgb),0.01)] transition-opacity duration-300"
+            class="rounded-md overflow-hidden mb-1.5 border border-[rgba(var(--border-rgb),0.06)] transition-opacity duration-300"
             classList={{ 'opacity-40': !!props.allReverted }}
           >
             <button
               type="button"
-              class="flex items-center gap-2 w-full px-2.5 py-1.5 cursor-pointer select-none bg-[rgba(var(--overlay-rgb),0.03)] border-none text-[13px] transition-colors hover:bg-[var(--hover-bg)]"
+              class="flex items-center gap-2 w-full px-2.5 py-1.5 cursor-pointer select-none bg-transparent border-none text-[13px] transition-colors hover:bg-[var(--hover-bg)]"
               title={props.detailMode === 'tab' ? t('chat.diffTab.open') : undefined}
               onClick={() =>
                 props.detailMode === 'tab'

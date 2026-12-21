@@ -11,7 +11,6 @@ import UpdateNotification from './shared/components/UpdateNotification';
 import TooltipHost from './shared/components/TooltipHost';
 import GlobalKeyboardHandler from './shared/components/GlobalKeyboardHandler';
 import CommandPalette from './shared/components/CommandPalette';
-import { Transition } from 'solid-transition-group';
 import {
   Component,
   createEffect,
@@ -67,11 +66,16 @@ import { registerHarnessEventListeners } from './features/harness/hooks/harnessE
 const Layout: Component<ParentProps> = (props) => {
   const location = useLocation();
   const navigate = useNavigate();
-  /** Auxiliary full-page routes (apps/harness) get a slim home bar; chat/settings
-   *  carry their own VSCode-style shell. */
+  /** Auxiliary full-page routes get a slim home bar; chat/settings/harness/apps
+   *  carry their own VSCode-style shell (sidebar chrome + tab strip). */
   const isAuxRoute = () => {
     const p = location.pathname;
-    return !p.startsWith('/chat') && !p.startsWith('/settings');
+    return (
+      !p.startsWith('/chat') &&
+      !p.startsWith('/settings') &&
+      !p.startsWith('/harness') &&
+      !p.startsWith('/apps')
+    );
   };
   // Whether the window is maximized (a transparent window should drop rounded corners when maximized so the desktop doesn't show through the corners)
   const [windowMaximized, setWindowMaximized] = createSignal(false);
@@ -256,9 +260,7 @@ const Layout: Component<ParentProps> = (props) => {
             </button>
           </div>
         </Show>
-        <main class="flex-1 relative overflow-hidden">
-          <Transition name="page-fade">{props.children}</Transition>
-        </main>
+        <main class="flex-1 relative overflow-hidden">{props.children}</main>
         <UpdateNotification />
       </div>
       <WindowControls />

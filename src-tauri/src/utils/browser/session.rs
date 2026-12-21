@@ -225,10 +225,10 @@ pub async fn launch_session(
     profile_dir: PathBuf,
     alive: Arc<AtomicBool>,
 ) -> Result<BrowserSession, String> {
-    let install = detect::detect_browser(cfg)?.ok_or_else(|| {
+    let install = detect::detect_browser().ok_or_else(|| {
         ierr!(
-            "未找到 Chrome/Edge/Chromium，请在设置中指定浏览器路径",
-            "No Chrome/Edge/Chromium found; set the browser path in Settings"
+            "未找到 Chrome/Edge/Chromium，请安装后重试",
+            "No Chrome/Edge/Chromium found; install one and retry"
         )
     })?;
     // The profile directory must exist before launch; a fresh directory is a
@@ -452,7 +452,6 @@ mod tests {
         let port = serve_once(html);
         let cfg = BrowserConfig {
             enabled: true,
-            executable_path: String::new(),
             headless: true,
             allowed_origins: Vec::new(),
         };

@@ -374,7 +374,7 @@ const TopicList: Component<TopicListProps> = (props) => {
                 {t('chat.sidebar.noTopics')}
               </div>
             </Show>
-            <div class="mt-3 space-y-0.5">
+            <div class={props.compact ? 'mt-1 space-y-0.5' : 'mt-3 space-y-0.5'}>
               {(() => {
                 const { roots, children } = buildTopicTree(asst().topics);
                 // Render the topic tree recursively. Connector geometry bridges the

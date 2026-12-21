@@ -172,6 +172,25 @@ fn clear_for_topic(conn: &Connection, topic_id: &str) -> Result<(), String> {
     Ok(())
 }
 
+fn has_for_topic(conn: &Connection, topic_id: &str) -> Result<bool, String> {
+    conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM btw_messages WHERE topic_id = ?1)",
+        [topic_id],
+        |row| row.get(0),
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// Whether a topic has any persisted `/btw` turns.
+///
+/// # Parameters
+/// - `topic_id`: owning topic
+#[tauri::command(async)]
+pub fn has_btw_messages(db_state: State<'_, DbState>, topic_id: String) -> Result<bool, String> {
+    let conn = db_state.0.lock();
+    has_for_topic(&conn, &topic_id)
+}
+
 /// List the persisted `/btw` turns of one topic (newest first).
 ///
 /// # Parameters
@@ -278,6 +297,17 @@ mod tests {
         clear_for_topic(&conn, "t1").unwrap();
         assert!(list_for_topic(&conn, "t1").unwrap().is_empty());
         assert_eq!(list_for_topic(&conn, "t2").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn has_for_topic_tracks_presence() {
+        let conn = test_conn();
+        assert!(!has_for_topic(&conn, "t1").unwrap());
+        start_turn(&conn, "a", "a1", "t1", "a", "m").unwrap();
+        assert!(has_for_topic(&conn, "t1").unwrap());
+        assert!(!has_for_topic(&conn, "t2").unwrap());
+        clear_for_topic(&conn, "t1").unwrap();
+        assert!(!has_for_topic(&conn, "t1").unwrap());
     }
 
     #[test]

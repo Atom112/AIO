@@ -174,7 +174,7 @@ export const WorkbenchModeMenu: Component<{
           tabIndex={open() ? -1 : 0}
           class="absolute h-8 flex items-center rounded-lg border-0 bg-transparent cursor-pointer transition-all duration-150"
           classList={{
-            'flex-col justify-center gap-px': props.inRail,
+            'justify-center': props.inRail,
             'gap-1 px-1.5 text-left': !props.inRail,
             'opacity-0 pointer-events-none': open(),
             'opacity-100 pointer-events-auto': !open(),
@@ -197,8 +197,8 @@ export const WorkbenchModeMenu: Component<{
             <span class="flex-1 min-w-0 truncate text-xs font-medium text-[rgb(var(--text-base-rgb))]">
               {currentLabel()}
             </span>
+            <Icon name="chevron-down" size={12} class="shrink-0 opacity-60" />
           </Show>
-          <Icon name="chevron-down" size={props.inRail ? 10 : 12} class="shrink-0 opacity-60" />
         </button>
 
         <div
@@ -224,6 +224,18 @@ export const WorkbenchModeMenu: Component<{
           </For>
         </div>
       </div>
+
+      {/* Rail chevron lives outside the trigger card so the current icon stays
+          centered in the same grid slot as the expanded option rows. */}
+      <Show when={props.inRail}>
+        <span
+          aria-hidden="true"
+          class="absolute left-0 right-0 flex justify-center pointer-events-none text-[rgba(var(--text-base-rgb),0.55)]"
+          style={{ top: `${closedHeightPx() + 1}px` }}
+        >
+          <Icon name="chevron-down" size={10} />
+        </span>
+      </Show>
     </div>
   );
 };

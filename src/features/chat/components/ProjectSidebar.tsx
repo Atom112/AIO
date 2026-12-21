@@ -575,7 +575,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                           >
                             <div class="overflow-hidden min-h-0">
                               <div
-                                class="ml-3 pl-1.5 border-l"
+                                class="ml-3 pl-1.5 pb-2 border-l"
                                 style={{ 'border-color': 'var(--border-dim)' }}
                               >
                                 <Show

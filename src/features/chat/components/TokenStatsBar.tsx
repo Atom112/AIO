@@ -2,7 +2,7 @@
  * TokenStatsBar - compact single-line token/context stats bar
  *
  * Sits between the chat input and the agent mode selector, showing one row:
- *   context progress bar | input/output tokens | message count | tool calls
+ *   context ring | context tokens | TTFT | cost | cache hit rate
  *
  * The whole row is a button: clicking opens an upward detail panel (context window
  * occupancy, session token totals, cache hit rate, tool calls, TTFT, cost). The old
@@ -206,44 +206,35 @@ const TokenStatsBar: Component = () => {
             setOpen(!open());
           }}
         >
-          {/* Mini progress bar */}
-          <div
-            class="w-8 h-1 rounded-full overflow-hidden shrink-0"
-            style={{ background: 'rgba(var(--text-base-rgb),0.08)' }}
-          >
-            <div
-              class="h-full rounded-full transition-all duration-500"
-              style={{ width: `${Math.max(pct() * 100, 2)}%`, background: color() }}
-            />
+          {/* Context occupancy ring: arc length is the share of the context window in use. */}
+          <div class="w-3.5 h-3.5 shrink-0" title={contextValue()} aria-label={contextValue()}>
+            <svg viewBox="0 0 16 16" class="w-full h-full -rotate-90" aria-hidden="true">
+              <circle
+                cx="8"
+                cy="8"
+                r="6"
+                fill="none"
+                stroke="rgba(var(--text-base-rgb),0.12)"
+                stroke-width="2"
+              />
+              <circle
+                cx="8"
+                cy="8"
+                r="6"
+                fill="none"
+                stroke={color()}
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-dasharray="37.699"
+                stroke-dashoffset={37.699 * (1 - pct())}
+                class="transition-all duration-500"
+              />
+            </svg>
           </div>
 
           {/* Usage numbers */}
           <span class="font-mono whitespace-nowrap" style={{ color: color() }}>
             {fmt(total())}
-          </span>
-
-          <Show when={stats().input > 0 || stats().output > 0}>
-            <Show when={stats().input > 0}>
-              <span
-                class="font-mono whitespace-nowrap"
-                style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
-              >
-                ↗{fmt(stats().input)}
-              </span>
-            </Show>
-            <Show when={stats().output > 0}>
-              <span
-                class="font-mono whitespace-nowrap"
-                style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
-              >
-                ↘{fmt(stats().output)}
-              </span>
-            </Show>
-          </Show>
-
-          <span style={{ color: 'rgba(var(--text-base-rgb),0.25)' }}>·</span>
-          <span class="whitespace-nowrap" style={{ color: 'rgba(var(--text-base-rgb),0.38)' }}>
-            {t('chat.messageCount', { count: stats().messages })}
           </span>
 
           {/* Time-to-first-token: per-request latency of the last turn (backend-measured,
@@ -256,16 +247,6 @@ const TokenStatsBar: Component = () => {
             >
               <Icon name="clock" size={12} />
               <span class="font-mono">{fmtMs(stats().ttft)}</span>
-            </span>
-          </Show>
-
-          <Show when={stats().tools > 0}>
-            <span
-              class="inline-flex items-center gap-1 whitespace-nowrap"
-              style={{ color: 'rgba(var(--text-base-rgb),0.38)' }}
-            >
-              <Icon name="wrench" size={14} />
-              {stats().tools}
             </span>
           </Show>
 

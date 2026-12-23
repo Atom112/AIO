@@ -92,9 +92,10 @@ const ModeOptionRow: Component<{
 
 /**
  * Fixed-width, fixed-position mode switcher card used both in the expanded
- * header (current icon + label, options with labels) and below the logo in
- * collapsed rails (icon + bottom chevron, options as icon-only rows). Opening
- * expands the same card downward in place with all modes in fixed order.
+ * header (brand logo + current section label + chevron; section icons appear
+ * only in the option list) and below the logo in collapsed rails (icon + bottom
+ * chevron, options as icon-only rows). Opening expands the same card downward
+ * in place with all modes in fixed order.
  */
 export const WorkbenchModeMenu: Component<{
   section: WorkbenchSection;
@@ -160,7 +161,7 @@ export const WorkbenchModeMenu: Component<{
       <Show when={!props.inRail}>
         <div class="invisible grid w-max h-8 overflow-hidden" aria-hidden="true">
           <div class="flex h-8 items-center gap-1 px-2 text-xs font-medium whitespace-nowrap">
-            <span class="flex items-center justify-center shrink-0">{modeIcon(props.section)}</span>
+            <img src="/icons/app-logo/logo.svg" alt="" class="w-6 h-6 shrink-0 object-contain" />
             <span>{currentLabel()}</span>
             <Icon name="chevron-down" size={12} class="shrink-0" />
           </div>
@@ -216,9 +217,20 @@ export const WorkbenchModeMenu: Component<{
           aria-controls={listId}
           title={currentLabel()}
         >
-          <span class="flex items-center justify-center shrink-0 text-[rgba(var(--text-base-rgb),0.7)]">
-            {modeIcon(props.section)}
-          </span>
+          <Show
+            when={props.inRail}
+            fallback={
+              <img
+                src="/icons/app-logo/logo.svg"
+                alt=""
+                class="w-6 h-6 shrink-0 object-contain select-none pointer-events-none"
+              />
+            }
+          >
+            <span class="flex items-center justify-center shrink-0 text-[rgba(var(--text-base-rgb),0.7)]">
+              {modeIcon(props.section)}
+            </span>
+          </Show>
           <Show when={!props.inRail}>
             <span class="flex-1 min-w-0 truncate text-xs font-medium text-[rgb(var(--text-base-rgb))]">
               {currentLabel()}
@@ -267,10 +279,11 @@ export const WorkbenchModeMenu: Component<{
 };
 
 /**
- * Brand logo shared by the expanded header and collapsed rail: rendered once
- * at a fixed offset inside the sidebar panel root so it never moves when the
- * panel collapses or expands. `topPx` lets a sidebar whose horizontal inset
- * differs from the default match its visual top and left margins.
+ * Brand logo used by the collapsed rail: rendered once at a fixed offset inside
+ * the sidebar panel root so it stays put while the panel is collapsed. The
+ * expanded header embeds the same asset inside the merged mode-switch pill.
+ * `topPx` lets a sidebar whose horizontal inset differs from the default match
+ * its visual top and left margins.
  */
 export const SidebarBrandLogo: Component<{ topPx?: number }> = (props) => (
   <img
@@ -282,16 +295,16 @@ export const SidebarBrandLogo: Component<{ topPx?: number }> = (props) => (
 );
 
 /**
- * Brand header: fixed-width mode-switch card on the right; the logo is the
- * shared SidebarBrandLogo overlay anchored to the panel root.
+ * Brand header: one left-aligned pill merging the app logo with the mode
+ * switcher (logo + current section label + chevron opens the section list).
  * Mirrors the tab strip's 40px/34px row so icons and tab labels share one
  * horizontal centre line.
  */
 export const SidebarBrandHeader: Component<{ section: WorkbenchSection }> = (props) => (
   <div class="h-10 shrink-0 flex items-end mb-2 [app-region:drag]">
     <div class="h-9 w-full flex items-center gap-1">
-      <div class="flex-1 h-full [app-region:drag]" />
       <WorkbenchModeMenu section={props.section} />
+      <div class="flex-1 h-full [app-region:drag]" />
     </div>
   </div>
 );

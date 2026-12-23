@@ -3,7 +3,7 @@
  * HarnessSidebar, AppsSidebar): curtain-reveal expanded layer, collapsed icon
  * rail, right-edge divider, 6px drag-resize strip and floating collapse pill.
  */
-import { Component, type JSX } from 'solid-js';
+import { Component, Show, type JSX } from 'solid-js';
 import Icon from './Icon';
 import { SidebarBrandLogo } from './SidebarChrome';
 
@@ -80,7 +80,9 @@ export const WorkbenchSidebarPanel: Component<WorkbenchSidebarPanelProps> = (pro
       }}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <SidebarBrandLogo />
+      <Show when={props.isCollapsed}>
+        <SidebarBrandLogo />
+      </Show>
       <div class="relative flex-1 min-h-0">
         {/* Expanded layer — curtain-style soft reveal: content keeps its full layout
             without reflow, clipped at the panel edge with a soft mask fade. */}

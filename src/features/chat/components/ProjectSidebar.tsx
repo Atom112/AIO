@@ -438,7 +438,9 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
       }}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <SidebarBrandLogo topPx={11} />
+      <Show when={props.isCollapsed}>
+        <SidebarBrandLogo topPx={11} />
+      </Show>
       <div class="relative flex-1 min-h-0">
         {/* Expanded state - curtain-style soft reveal: content keeps its full layout without reflow, the part beyond the panel is clipped, and the right edge uses a mask fade instead of a hard clip */}
         <div

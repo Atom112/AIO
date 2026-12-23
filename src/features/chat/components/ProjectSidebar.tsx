@@ -76,9 +76,9 @@ interface ProjectSidebarProps {
 const sidebarEmptyHint =
   'px-2.5 py-2 text-[0.75rem] select-none leading-relaxed text-[rgba(var(--text-base-rgb),0.4)]';
 
-/** Larger section heading used by the topics / projects panes (the shared label stays compact for other sidebars). */
+/** Section heading used by the projects pane; the topics drawer uses the same compact size. */
 const sidebarSectionTitle =
-  'flex items-center h-7 px-2.5 text-[0.9rem] font-medium text-[rgba(var(--text-base-rgb),0.6)] select-none';
+  'flex items-center h-7 px-2.5 text-[0.75rem] font-medium text-[rgba(var(--text-base-rgb),0.6)] select-none';
 
 /** Round icon button used for the section "+" actions. */
 const sectionAddButton =
@@ -462,7 +462,10 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
               {/* Projects (workspaces) take the flexible upper area; each project
                   expands into its topic submenu. Pure-chat topics live in the
                   collapsible drawer below. */}
-              <div class="flex flex-col flex-1 min-h-0">
+              <div
+                class="flex flex-col flex-1 min-h-0 mt-1 pt-3 border-t"
+                style={{ 'border-color': 'var(--border-dim)' }}
+              >
                 <div class="flex items-center gap-2 shrink-0 pr-1">
                   <div class={sidebarSectionTitle + ' flex-1'}>{t('project.sidebar.project')}</div>
                   <button
@@ -599,7 +602,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                   </div>
                 </Show>
                 <div class="px-2 py-1.5 flex items-center justify-between gap-2 select-none">
-                  <span class="text-[0.85rem] font-medium text-[rgba(var(--text-base-rgb),0.75)] truncate">
+                  <span class="text-[0.75rem] font-medium text-[rgba(var(--text-base-rgb),0.6)] truncate">
                     {t('chat.sidebar.topics')}
                   </span>
                   <div class="flex items-center gap-0.5 shrink-0">

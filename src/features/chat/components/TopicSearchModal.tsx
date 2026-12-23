@@ -24,12 +24,33 @@ interface TopicSearchModalProps {
   onSelectMatch: (match: ChatSearchMatch) => void;
 }
 
+/** Matches `duration-200` on the overlay and dialog, plus a frame of slack. */
+const CLOSE_TRANSITION_MS = 210;
+
 const TopicSearchModal: Component<TopicSearchModalProps> = (props) => {
   const [query, setQuery] = createSignal('');
   /** Matches for the debounced query; null when the query is empty. */
   const [results, setResults] = createSignal<ChatSearchMatch[] | null>(null);
+  const [isEntering, setIsEntering] = createSignal(true);
+  const [isExiting, setIsExiting] = createSignal(false);
   let searchDebounce: number | undefined;
+  let closeTimer: number | undefined;
   let inputRef: HTMLInputElement | undefined;
+
+  /** Play the fade/scale-out transition before unmounting via `after`. */
+  const animateClose = (after: () => void) => {
+    if (isExiting()) return;
+    setIsExiting(true);
+    closeTimer = window.setTimeout(() => {
+      closeTimer = undefined;
+      after();
+    }, CLOSE_TRANSITION_MS);
+  };
+
+  const handleClose = () => {
+    const onClose = props.onClose;
+    animateClose(() => onClose());
+  };
 
   /** All conversations across the search scope, in assistant order. */
   const allTopics = createMemo(() =>
@@ -64,40 +85,57 @@ const TopicSearchModal: Component<TopicSearchModalProps> = (props) => {
   };
 
   onMount(() => {
+    // Two frames: the first commits the entering style, the second starts the
+    // transition, otherwise the modal would pop in without animating.
+    let rafId = requestAnimationFrame(() => {
+      rafId = requestAnimationFrame(() => setIsEntering(false));
+    });
     inputRef?.focus();
     // Capture phase at the window so Escape is seen before the global keyboard
     // handler (document capture) stops propagation for editable targets.
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') props.onClose();
+      if (e.key === 'Escape') handleClose();
     };
     window.addEventListener('keydown', onKeyDown, { capture: true });
     onCleanup(() => {
+      cancelAnimationFrame(rafId);
       window.removeEventListener('keydown', onKeyDown, { capture: true });
       window.clearTimeout(searchDebounce);
+      window.clearTimeout(closeTimer);
     });
   });
 
   const selectTopic = (assistantId: string, topicId: string) => {
     window.clearTimeout(searchDebounce);
-    props.onSelectTopic(assistantId, topicId);
+    const onSelectTopic = props.onSelectTopic;
+    animateClose(() => onSelectTopic(assistantId, topicId));
   };
 
   const selectMatch = (match: ChatSearchMatch) => {
     window.clearTimeout(searchDebounce);
-    props.onSelectMatch(match);
+    const onSelectMatch = props.onSelectMatch;
+    animateClose(() => onSelectMatch(match));
   };
 
   return (
     <Portal>
       <div
-        class="fixed inset-0 z-[2000] flex items-start justify-center bg-black/25 backdrop-blur-sm px-4 pt-[12vh]"
-        onClick={(e) => e.target === e.currentTarget && props.onClose()}
+        class="fixed inset-0 z-[2000] flex items-start justify-center bg-black/25 backdrop-blur-sm px-4 pt-[12vh] transition-all duration-200 ease-out"
+        classList={{
+          'opacity-0 pointer-events-none': isEntering() || isExiting(),
+          'opacity-100': !isEntering() && !isExiting(),
+        }}
+        onClick={(e) => e.target === e.currentTarget && handleClose()}
       >
         <div
           role="dialog"
           aria-modal="true"
           aria-label={t('chat.historyTitle') as string}
-          class="flex flex-col w-full max-w-[640px] max-h-[70vh] rounded-xl overflow-hidden shadow-2xl"
+          class="flex flex-col w-full max-w-[640px] max-h-[70vh] rounded-xl overflow-hidden shadow-2xl transition-all duration-200 ease-out transform"
+          classList={{
+            'scale-95 opacity-0': isEntering() || isExiting(),
+            'scale-100 opacity-100': !isEntering() && !isExiting(),
+          }}
           style={{
             background: 'var(--dialog-bg)',
             'backdrop-filter': 'var(--popup-blur)',
@@ -111,7 +149,7 @@ const TopicSearchModal: Component<TopicSearchModalProps> = (props) => {
             <button
               type="button"
               class={btnClose}
-              onClick={() => props.onClose()}
+              onClick={handleClose}
               aria-label={t('common.close') as string}
             >
               <Icon name="x" size={18} class="stroke-[2.5]" />

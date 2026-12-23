@@ -571,10 +571,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                     <div class="w-9 h-1 rounded-full bg-[rgba(var(--text-base-rgb),0.18)] group-hover:bg-[rgba(var(--primary-rgb),0.55)] transition-colors" />
                   </div>
                 </Show>
-                <div
-                  class="px-2 py-1.5 flex items-center justify-between gap-2 cursor-pointer select-none"
-                  onClick={toggleTopicDrawer}
-                >
+                <div class="px-2 py-1.5 flex items-center justify-between gap-2 select-none">
                   <span class="text-[0.85rem] font-medium text-[rgba(var(--text-base-rgb),0.75)] truncate">
                     {t('chat.sidebar.topics')}
                   </span>

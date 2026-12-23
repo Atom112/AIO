@@ -87,7 +87,7 @@ const sectionAddButton =
 /** The drawer may grow up to this fraction of the space above the footer. */
 const DRAWER_MAX_RATIO = 0.6;
 
-/** Rounded-square icon button used in the bottom-left sidebar footer. */
+/** Rounded-square icon button used for sidebar header actions. */
 const footerIconButton =
   'flex items-center justify-center shrink-0 w-9 h-9 rounded-lg border-none bg-transparent cursor-pointer transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)]';
 
@@ -459,7 +459,31 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
           >
             {/* Sidebar header: brand + app-section entries. Mirrors the tab strip's
                 40px/34px row so icons and tab labels share one horizontal centre line. */}
-            <SidebarBrandHeader section="chat" />
+            <SidebarBrandHeader
+              section="chat"
+              actions={
+                <>
+                  <button
+                    type="button"
+                    class={footerIconButton}
+                    title={t('nav.settings')}
+                    aria-label={t('nav.settings') as string}
+                    onClick={() => openSettingsTab()}
+                  >
+                    <Icon src="/icons/app-logo/settings-gear.svg" class="w-[18px] h-[18px]" />
+                  </button>
+                  <button
+                    type="button"
+                    class={footerIconButton}
+                    title={t('chat.searchHistory')}
+                    aria-label={t('chat.searchHistory') as string}
+                    onClick={() => setTopicSearchOpen(true)}
+                  >
+                    <Icon name="search" size={17} />
+                  </button>
+                </>
+              }
+            />
 
             <div ref={drawerHostRef} class="flex-1 flex flex-col min-h-0 overflow-hidden">
               {/* Projects (workspaces) take the flexible upper area; each project
@@ -684,31 +708,6 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                   </div>
                 </div>
               </div>
-            </div>
-
-            {/* Bottom-left actions: search (opens the history dialog) + settings, icon-only */}
-            <div
-              class="shrink-0 mt-1 pt-2 mb-0.5 border-t flex items-center gap-1"
-              style={{ 'border-color': 'var(--border-dim)' }}
-            >
-              <button
-                type="button"
-                class={footerIconButton}
-                title={t('nav.settings')}
-                aria-label={t('nav.settings') as string}
-                onClick={() => openSettingsTab()}
-              >
-                <Icon src="/icons/app-logo/settings-gear.svg" class="w-[18px] h-[18px]" />
-              </button>
-              <button
-                type="button"
-                class={footerIconButton}
-                title={t('chat.searchHistory')}
-                aria-label={t('chat.searchHistory') as string}
-                onClick={() => setTopicSearchOpen(true)}
-              >
-                <Icon name="search" size={17} />
-              </button>
             </div>
           </div>
         </div>

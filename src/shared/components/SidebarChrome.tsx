@@ -316,15 +316,20 @@ export const SidebarBrandLogo: Component<{ topPx?: number }> = (props) => (
 
 /**
  * Brand header: one left-aligned pill merging the app logo with the mode
- * switcher (logo + current section label + chevron opens the section list).
- * Mirrors the tab strip's 40px/34px row so icons and tab labels share one
- * horizontal centre line.
+ * switcher (logo + current section label + chevron opens the section list),
+ * plus optional right-aligned action buttons. Mirrors the tab strip's 40px/34px
+ * row so icons and tab labels share one horizontal centre line.
  */
-export const SidebarBrandHeader: Component<{ section: WorkbenchSection }> = (props) => (
+export const SidebarBrandHeader: Component<{ section: WorkbenchSection; actions?: JSX.Element }> = (
+  props,
+) => (
   <div class="h-10 shrink-0 flex items-end mb-2 [app-region:drag]">
     <div class="h-9 w-full flex items-center gap-1">
       <WorkbenchModeMenu section={props.section} />
       <div class="flex-1 h-full [app-region:drag]" />
+      <Show when={props.actions}>
+        <div class="shrink-0 flex items-center gap-1 [app-region:no-drag]">{props.actions}</div>
+      </Show>
     </div>
   </div>
 );

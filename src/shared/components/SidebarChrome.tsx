@@ -153,18 +153,33 @@ export const WorkbenchModeMenu: Component<{
         '[app-region:no-drag]': !props.inRail,
         'w-9': props.inRail,
       }}
-      style={{ height: `${closedHeightPx()}px` }}
+      style={{
+        height: `${closedHeightPx()}px`,
+        // Align the expanded brand mark with the collapsed rail logo: panel
+        // roots expose their current horizontal padding, so undo any extra
+        // inset beyond the 6px logo offset.
+        'margin-left': props.inRail ? undefined : 'calc(6px - var(--sidebar-brand-pad-left, 6px))',
+      }}
     >
-      {/* Invisible flow sizer mirroring the trigger and the widest option row
-          (including the card and button paddings), so the pill stays at one
-          fixed content-fit width and opening the menu never stretches it. */}
+      {/* Invisible flow sizer mirroring the trigger for every label and the
+          widest option row (including card/button insets), so the pill keeps
+          one fixed width sized for the 36px brand mark and opening never
+          stretches it. */}
       <Show when={!props.inRail}>
-        <div class="invisible grid w-max h-8 overflow-hidden" aria-hidden="true">
-          <div class="flex h-8 items-center gap-1 px-2 text-xs font-medium whitespace-nowrap">
-            <img src="/icons/app-logo/logo.svg" alt="" class="w-6 h-6 shrink-0 object-contain" />
-            <span>{currentLabel()}</span>
-            <Icon name="chevron-down" size={12} class="shrink-0" />
-          </div>
+        <div class="invisible grid w-max h-9 overflow-hidden" aria-hidden="true">
+          <For each={MODE_ORDER}>
+            {(mode) => (
+              <div class="flex h-9 items-center gap-1 pl-0 pr-1 text-xs font-medium whitespace-nowrap">
+                <img
+                  src="/icons/app-logo/logo.svg"
+                  alt=""
+                  class="w-9 h-9 shrink-0 object-contain"
+                />
+                <span>{t(MODE_LABEL[mode])}</span>
+                <span class="w-3 shrink-0" />
+              </div>
+            )}
+          </For>
           <For each={MODE_ORDER}>
             {(mode) => (
               <div class="flex h-8 items-center gap-1 px-2 text-xs font-medium whitespace-nowrap">
@@ -199,16 +214,18 @@ export const WorkbenchModeMenu: Component<{
           id={triggerId}
           type="button"
           tabIndex={open() ? -1 : 0}
-          class="absolute h-8 flex items-center rounded-lg border-0 bg-transparent cursor-pointer transition-all duration-150"
+          class="absolute flex items-center rounded-lg border-0 bg-transparent cursor-pointer transition-all duration-150"
           classList={{
-            'justify-center': props.inRail,
-            'gap-1 px-1 text-left': !props.inRail,
+            'h-8 justify-center': props.inRail,
+            'h-9 gap-1 text-left': !props.inRail,
             'opacity-0 pointer-events-none': open(),
             'opacity-100 pointer-events-auto': !open(),
           }}
           style={{
-            top: `${padPx()}px`,
-            left: `${padPx()}px`,
+            // Expanded: 36px logo sits at x=card left, y=card top + 2 so its
+            // absolute box matches SidebarBrandLogo in the collapsed rail.
+            top: props.inRail ? `${padPx()}px` : '2px',
+            left: props.inRail ? `${padPx()}px` : '0px',
             right: `${padPx()}px`,
           }}
           onClick={() => setOpen(!open())}
@@ -223,7 +240,7 @@ export const WorkbenchModeMenu: Component<{
               <img
                 src="/icons/app-logo/logo.svg"
                 alt=""
-                class="w-6 h-6 shrink-0 object-contain select-none pointer-events-none"
+                class="w-9 h-9 shrink-0 object-contain select-none pointer-events-none"
               />
             }
           >

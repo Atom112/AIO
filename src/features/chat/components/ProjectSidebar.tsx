@@ -434,6 +434,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
         // Right padding exceeds the left by PAGE_SIDE_INSET_PX to compensate the page container's left inset,
         // equalizing spacing to the left window edge and the panel edge (interpolated by width; each state takes its own value)
         padding: `${padTop()}px ${padX() + PAGE_SIDE_INSET_PX}px ${padY()}px ${padX()}px`,
+        '--sidebar-brand-pad-left': `${padX()}px`,
         transition: props.isResizing ? 'none' : 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
       }}
       onContextMenu={(e) => e.preventDefault()}

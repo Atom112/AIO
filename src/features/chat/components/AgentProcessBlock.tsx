@@ -6,8 +6,10 @@
  * - Old mode (no agentSteps): legacy-data fallback, shows the reasoning + interimContent + toolCalls blocks
  *
  * Interaction:
- * - Running steps: auto-expanded with a pulsing icon/opacity
- * - Completed steps: collapsed by default (header only), click to expand individually
+ * - Running thinking / interim-summary steps: auto-expanded with a pulsing icon/opacity
+ * - Tool calls and subagents (running or completed): collapsed on entry, opened only by a
+ *   user click (subagent cards in chat open their standalone view instead)
+ * - Completed thinking / interim-summary steps: collapsed by default, click to expand
  * - Outer toggle button: collapse / expand the whole step list
  */
 import DiffView from '../../../shared/components/DiffView';
@@ -230,8 +232,12 @@ const StepCard: Component<{
 
   // Lock the expanded state during the entrance animation: a fast running → complete flip would
   // collapse the body height and visually squash the animation; real expanded returns once it ends.
+  // Only the auto-expanded element types keep that lock — tool calls and subagents must enter
+  // collapsed and would otherwise flash open for the duration of the animation.
   const [entranceDone, setEntranceDone] = createSignal(!isNew);
-  const effectiveExpanded = () => !entranceDone() || props.expanded;
+  const effectiveExpanded = () =>
+    (!entranceDone() && (props.step.type === 'thinking' || props.step.type === 'content')) ||
+    props.expanded;
 
   onMount(() => {
     if (!isNew || !entranceRef) return;
@@ -336,7 +342,10 @@ const StepCard: Component<{
               props.onToggle();
             }
           }}
-          disabled={props.step.status === 'running' && props.step.type !== 'subagent'}
+          disabled={
+            props.step.status === 'running' &&
+            (props.step.type === 'thinking' || props.step.type === 'content')
+          }
         >
           <span
             class="flex items-center justify-center w-4 h-4 rounded bg-[rgba(var(--overlay-rgb),0.05)] shrink-0"
@@ -440,11 +449,9 @@ const StepCard: Component<{
         class="overflow-hidden opacity-0 max-h-0 px-2.5"
         style={(() => {
           const expanded = effectiveExpanded();
-          const running = props.step.status === 'running';
           // Subagent cards have no expandable body in chat (clicking the card opens the standalone view);
           // harness subagents are plain cards and expand to their reported progress.
-          const open =
-            (expanded || running) && (props.step.type !== 'subagent' || !props.subagentInteractive);
+          const open = expanded && (props.step.type !== 'subagent' || !props.subagentInteractive);
           return {
             transition:
               'max-height 0.25s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.18s, padding 0.25s',
@@ -702,7 +709,10 @@ const AgentProcessBlock: Component<AgentProcessBlockProps> = (props) => {
   };
 
   const isStepExpanded = (step: AgentStep) => {
-    if (step.status === 'running') return true;
+    // Only thinking and interim-summary bodies auto-expand while running; tool calls
+    // and subagents enter collapsed and open solely on an explicit user click.
+    if (step.status === 'running' && (step.type === 'thinking' || step.type === 'content'))
+      return true;
     return expandedSteps().has(step.id);
   };
 

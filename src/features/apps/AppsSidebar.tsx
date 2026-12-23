@@ -25,6 +25,8 @@ interface AppsSidebarProps {
   width: number;
   isCollapsed: boolean;
   revealMinPx?: number;
+  /** Narrowest settled expanded width as a percentage of the page width (fixed 230px floor at the current window size). */
+  minWidthPct?: number;
   isResizing: boolean;
   onToggle: (e: MouseEvent) => void;
   onResize: (e: MouseEvent) => void;
@@ -57,6 +59,7 @@ const AppsSidebar: Component<AppsSidebarProps> = (props) => {
       width={props.width}
       isCollapsed={props.isCollapsed}
       revealMinPx={props.revealMinPx}
+      minWidthPct={props.minWidthPct}
       isResizing={props.isResizing}
       onToggle={props.onToggle}
       onResize={props.onResize}
@@ -139,7 +142,7 @@ const AppsSidebar: Component<AppsSidebarProps> = (props) => {
         </>
       }
       rail={
-        <div class="flex flex-col items-center gap-3 pt-[72px] pb-2 h-full">
+        <div class="flex flex-col items-center gap-3 pt-[59px] pb-2 h-full">
           <WorkbenchModeMenu section="apps" inRail />
           <div class="flex flex-col items-center gap-1 flex-1 w-full overflow-y-auto">
             <button

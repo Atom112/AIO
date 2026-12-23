@@ -12,6 +12,7 @@ import { Portal } from 'solid-js/web';
 import {
   datas,
   currentAssistantId,
+  currentTopicId,
   setCurrentAssistantId,
   setCurrentTopicId,
   projects,
@@ -26,6 +27,7 @@ import {
   setShowProjectCreateModal,
   openSettingsTab,
   setSettingsTabActive,
+  setPendingSearchJump,
 } from '../../../core/store/store';
 import { deleteProject as deleteProjectApi, listProjects } from '../../../core/api/project';
 import Icon from '../../../shared/components/Icon';
@@ -35,12 +37,19 @@ import {
   sidebarRow,
   sidebarRowAction,
 } from '../../../shared/components/buttonStyles';
+import {
+  loadTopicDrawerExpanded,
+  loadTopicDrawerHeight,
+  saveTopicDrawerExpanded,
+  saveTopicDrawerHeight,
+  TOPIC_DRAWER_MIN_PX,
+} from '../../../core/store/layout';
 import ProjectCreateModal from './ProjectCreateModal';
 import TopicList from './TopicList';
+import TopicSearchModal from './TopicSearchModal';
 import {
   SidebarBrandHeader,
   SidebarBrandLogo,
-  SidebarSettingsRow,
   WorkbenchModeMenu,
 } from '../../../shared/components/SidebarChrome';
 import { t } from '../../../core/i18n';
@@ -54,6 +63,8 @@ interface ProjectSidebarProps {
   onOpenSettings: (assistantId: string) => void;
   /** Layout width (px) for expanded content: when narrowing, content keeps this width and is revealed by clipping at the panel's left edge */
   revealMinPx?: number;
+  /** Narrowest settled expanded width as a percentage of the page width (fixed 230px floor at the current window size). */
+  minWidthPct?: number;
   /** Topic whose name is being edited (shared with the topic lists). */
   editingTopicId: string | null;
   setEditingTopicId: (id: string | null) => void;
@@ -67,18 +78,27 @@ interface ProjectSidebarProps {
 const sidebarEmptyHint =
   'px-2.5 py-2 text-[0.75rem] select-none leading-relaxed text-[rgba(var(--text-base-rgb),0.4)]';
 
-/** Larger section heading used by the topics / projects panes (the shared label stays compact for other sidebars). */
+/** Section heading used by the projects pane; the topics drawer uses the same compact size. */
 const sidebarSectionTitle =
-  'flex items-center h-7 px-2.5 text-[0.9rem] font-medium text-[rgba(var(--text-base-rgb),0.6)] select-none';
+  'flex items-center h-7 px-2.5 text-[0.7rem] font-medium text-[rgba(var(--text-base-rgb),0.6)] select-none';
 
 /** Round icon button used for the section "+" actions. */
 const sectionAddButton =
   'flex items-center justify-center shrink-0 w-7 h-7 rounded-full bg-transparent text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors cursor-pointer';
 
-/** Height of the draggable divider between the topics and projects panes. */
-const SPLITTER_PX = 12;
-/** Both panes keep at least this many pixels when the divider is dragged. */
-const MIN_SPLIT_PANE_PX = 150;
+/** The drawer may grow up to this fraction of the space above the footer. */
+const DRAWER_MAX_RATIO = 0.6;
+
+/** Rounded-square icon button used for sidebar header actions. */
+const footerIconButton =
+  'flex items-center justify-center shrink-0 w-9 h-9 rounded-lg border-none bg-transparent cursor-pointer transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)]';
+
+/** Expanded horizontal padding (px); reduced from the legacy 15px so sidebar content sits closer to both edges. */
+const EXPANDED_PAD_X = 6;
+/** Page container left inset (ChatPage root px-[6px]); the panel adds the same value to its right padding so both sides match. */
+const PAGE_SIDE_INSET_PX = 6;
+/** Content-box inset of the minimal expanded panel: both horizontal paddings plus a 2px reveal safety margin. */
+export const PROJECT_SIDEBAR_REVEAL_INSET_PX = 2 * EXPANDED_PAD_X + PAGE_SIDE_INSET_PX + 2;
 
 const DIALOG_ASST_ID = 'default-assistant-id';
 
@@ -126,6 +146,16 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
   /** Assistant of a project (may be absent until the project is opened once). */
   const projectAssistant = (projectId: string) =>
     datas.assistants.find((a) => a.projectId === projectId);
+  /** Search scope: the plain chat assistant plus every project assistant. */
+  const searchAssistants = createMemo(() =>
+    datas.assistants.filter((a) => a.id === DIALOG_ASST_ID || a.projectId),
+  );
+  /** Project label for a search result owned by a project assistant. */
+  const projectNameFor = (assistantId: string) => {
+    const asst = datas.assistants.find((a) => a.id === assistantId);
+    if (!asst?.projectId) return undefined;
+    return projects().find((p) => p.id === asst.projectId)?.name;
+  };
 
   // Projects expanded into their topic submenu. The active project always expands
   // so the current context is visible after startup/project switches.
@@ -144,29 +174,42 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
     });
   };
 
-  // ---- Draggable divider between the topics and projects panes ----
-  const [topicsRatio, setTopicsRatio] = createSignal(0.5);
-  let splitAreaRef: HTMLDivElement | undefined;
+  // ---- Collapsible topics drawer (pure-chat topics below the projects) ----
+  const [drawerExpanded, setDrawerExpanded] = createSignal(loadTopicDrawerExpanded());
+  const [drawerHeight, setDrawerHeight] = createSignal(loadTopicDrawerHeight());
+  const [isResizingDrawer, setIsResizingDrawer] = createSignal(false);
+  const [topicSearchOpen, setTopicSearchOpen] = createSignal(false);
+  let drawerHostRef: HTMLDivElement | undefined;
 
-  const startSplitResize = (e: MouseEvent) => {
+  const toggleTopicDrawer = () => {
+    const next = !drawerExpanded();
+    setDrawerExpanded(next);
+    saveTopicDrawerExpanded(next);
+  };
+
+  const startDrawerResize = (e: MouseEvent) => {
     e.preventDefault();
-    const area = splitAreaRef;
-    if (!area) return;
-    const rect = area.getBoundingClientRect();
-    const usable = Math.max(rect.height - SPLITTER_PX, 1);
-    const minRatio = Math.min(MIN_SPLIT_PANE_PX / usable, 0.5);
+    if (!drawerExpanded()) return;
+    const host = drawerHostRef;
+    if (!host) return;
+    const startY = e.clientY;
+    const startH = drawerHeight();
+    setIsResizingDrawer(true);
     const onMove = (ev: MouseEvent) => {
-      const ratio = (ev.clientY - rect.top) / usable;
-      setTopicsRatio(Math.min(Math.max(ratio, minRatio), 1 - minRatio));
+      const maxH = Math.max(TOPIC_DRAWER_MIN_PX, Math.floor(host.clientHeight * DRAWER_MAX_RATIO));
+      const next = Math.min(maxH, Math.max(TOPIC_DRAWER_MIN_PX, startH + (startY - ev.clientY)));
+      setDrawerHeight(next);
     };
     const onUp = () => {
       document.removeEventListener('mousemove', onMove);
       document.removeEventListener('mouseup', onUp);
       document.body.style.cursor = '';
+      setIsResizingDrawer(false);
+      saveTopicDrawerHeight(drawerHeight());
     };
     document.addEventListener('mousemove', onMove);
     document.addEventListener('mouseup', onUp);
-    document.body.style.cursor = 'row-resize';
+    document.body.style.cursor = 'ns-resize';
   };
 
   const openMenu = (e: MouseEvent, projectId: string, isRightClick = false) => {
@@ -273,6 +316,20 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
     setCurrentTopicId(topicId);
   };
 
+  /** Open a conversation from the search dialog; project assistants switch project first. */
+  const openSearchTopic = async (assistantId: string, topicId: string, messageId?: string) => {
+    setTopicSearchOpen(false);
+    const asst = datas.assistants.find((a) => a.id === assistantId);
+    if (asst?.projectId) {
+      await selectProjectTopic(asst.projectId, topicId);
+    } else {
+      selectChatTopic(topicId);
+    }
+    if (messageId && currentTopicId() === topicId) {
+      setPendingSearchJump({ topicId, messageId });
+    }
+  };
+
   /** Create a topic in the pure-chat assistant and switch to it. */
   const addChatTopic = () => {
     setSettingsTabActive(false);
@@ -328,8 +385,10 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
     return allProjects;
   });
 
+  /** Narrowest settled expanded width (%): defaults to the legacy 15% when no live floor is supplied. */
+  const minWidthPct = () => props.minWidthPct ?? 15;
   /** Expansion ratio 0-1: used to interpolate padding and fade content in by width */
-  const expandRatio = () => Math.min(Math.max(props.width / 15, 0), 1);
+  const expandRatio = () => Math.min(Math.max(props.width / minWidthPct(), 0), 1);
   /**
    * Expanded-content opacity: meets the rail icons' fade-out curve end to end (crossing at 4%-5%),
    * so at any width at least one of the two content layers stays visible with no empty transition frames;
@@ -339,40 +398,33 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
   /**
    * Curtain soft-transition mask: computes the right-edge fade zone from the exact overflow amount
    * (covering the whole clipped region plus a 20px margin) so no raw clip line is exposed: icons stay sharp
-   * while labels fade out instead of being cut mid-glyph. Back at 15% width (no overflow) the fade zone
-   * collapses to 0 for a seamless switch. Container width is derived from revealMin: revealMin = base*0.15 - 38 (same as ChatPage, with 2px safety margin).
+   * while labels fade out instead of being cut mid-glyph. Back at the minimal width (no overflow) the fade zone
+   * collapses to 0 for a seamless switch. Container width is derived from revealMin: revealMin = minWidth - PROJECT_SIDEBAR_REVEAL_INSET_PX (ChatPage uses the same inset).
    */
   const revealMask = () => {
     const w = props.width;
-    if (props.isCollapsed || w >= 15) return 'none';
+    if (props.isCollapsed) return 'none';
     const revealMin = props.revealMinPx ?? 0;
     if (revealMin <= 0) return 'none';
-    const base = (revealMin + 38) / 0.15;
+    const base = (revealMin + PROJECT_SIDEBAR_REVEAL_INSET_PX) / (minWidthPct() / 100);
     const contentPx = (w / 100) * base - 2 * padX() - PAGE_SIDE_INSET_PX; // subtract the asymmetric horizontal padding
     const overflowPx = revealMin - contentPx;
     if (overflowPx <= 0.5) return 'none';
     const fadePx = Math.min(overflowPx + 20, contentPx * 0.6);
     return `linear-gradient(to right, black calc(100% - ${fadePx}px), transparent 100%)`;
   };
-  /**
-   * Page container left inset (ChatPage root px-[6px]). The panel's right edge sits at the resize handle,
-   * while left-side elements are 6px away from the window edge. Adding the same value to the right padding
-   * makes the spacing to the left window edge and to the panel edge equal (each state keeps its own spacing values).
-   */
-  const PAGE_SIDE_INSET_PX = 6;
   /** Collapsed rail width: 54px leaves 12px on each side of the icons (matching the window-edge spacing), centering icons between window edge and panel edge */
   const RAIL_WIDTH_PX = 54;
-  /** Effective padding (px): rail value when collapsed; when expanded, interpolated from the rail value to 15px by width */
-  const padY = () => (props.isCollapsed ? 6 : 6 + 9 * expandRatio());
-  const padX = () => (props.isCollapsed ? 4 : 4 + 11 * expandRatio());
+  /** Effective bottom padding (px): matches the 12px visual left/top/bottom inset (page pb 6 + settings row margin 2). */
+  const padY = () => (props.isCollapsed ? 6 : 6 - 2 * expandRatio());
+  /** Effective horizontal padding (px): rail value when collapsed; expanded interpolates up to EXPANDED_PAD_X. */
+  const padX = () => (props.isCollapsed ? 4 : 4 + (EXPANDED_PAD_X - 4) * expandRatio());
   /**
-   * Top inset: the expanded header must sit in the same 40px band as the chat
-   * tab strip (same 1px page top inset), so the logo/app icons and the tabs share
-   * one horizontal center line. Collapsed keeps the rail inset.
+   * Top inset: places the brand row's visual top inset at 12px, matching the 12px
+   * visual left inset (page 6 + padX 6); the header stays vertically aligned with
+   * the logo and independent of the horizontal padding.
    */
-  // Keep the logo's optical top and left insets equal as the panel width animates:
-  // top = 1px page + padTop + 4px inner alignment, left = 6px page + padX + 4px logo margin.
-  const padTop = () => (props.isCollapsed ? 6 : padX() + 5);
+  const padTop = () => (props.isCollapsed ? 6 : 6 + expandRatio());
 
   return (
     <div
@@ -386,11 +438,14 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
         // Right padding exceeds the left by PAGE_SIDE_INSET_PX to compensate the page container's left inset,
         // equalizing spacing to the left window edge and the panel edge (interpolated by width; each state takes its own value)
         padding: `${padTop()}px ${padX() + PAGE_SIDE_INSET_PX}px ${padY()}px ${padX()}px`,
+        '--sidebar-brand-pad-left': `${padX()}px`,
         transition: props.isResizing ? 'none' : 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
       }}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <SidebarBrandLogo />
+      <Show when={props.isCollapsed}>
+        <SidebarBrandLogo topPx={11} />
+      </Show>
       <div class="relative flex-1 min-h-0">
         {/* Expanded state - curtain-style soft reveal: content keeps its full layout without reflow, the part beyond the panel is clipped, and the right edge uses a mask fade instead of a hard clip */}
         <div
@@ -408,67 +463,39 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
           >
             {/* Sidebar header: brand + app-section entries. Mirrors the tab strip's
                 40px/34px row so icons and tab labels share one horizontal centre line. */}
-            <SidebarBrandHeader section="chat" />
-
-            <div ref={splitAreaRef} class="flex-1 flex flex-col min-h-0 overflow-hidden">
-              {/* Pure-chat topics: always the default assistant. Selecting one leaves
-                any project/agent context and continues in plain chat mode. */}
-              <div
-                class="flex flex-col shrink-0 min-h-0"
-                style={{
-                  height: `calc(${topicsRatio() * 100}% - ${topicsRatio() * SPLITTER_PX}px)`,
-                  'min-height': `${MIN_SPLIT_PANE_PX}px`,
-                }}
-              >
-                <div class="flex items-center gap-2 shrink-0 pr-1">
-                  <div class={sidebarSectionTitle + ' flex-1'}>{t('chat.sidebar.topics')}</div>
+            <SidebarBrandHeader
+              section="chat"
+              actions={
+                <>
                   <button
                     type="button"
-                    class={sectionAddButton}
-                    title={t('chat.newTopic')}
-                    aria-label={t('chat.newTopic')}
-                    onClick={addChatTopic}
+                    class={footerIconButton}
+                    title={t('nav.settings')}
+                    aria-label={t('nav.settings') as string}
+                    onClick={() => openSettingsTab()}
                   >
-                    <Icon name="plus" size={14} stroke-width={2.6} />
+                    <Icon src="/icons/app-logo/settings-gear.svg" class="w-[18px] h-[18px]" />
                   </button>
-                </div>
-                <div class="flex-1 min-h-0 overflow-y-auto mt-2">
-                  <Show
-                    when={chatAssistant()}
-                    fallback={<div class={sidebarEmptyHint}>{t('chat.sidebar.noTopics')}</div>}
+                  <button
+                    type="button"
+                    class={footerIconButton}
+                    title={t('chat.searchHistory')}
+                    aria-label={t('chat.searchHistory') as string}
+                    onClick={() => setTopicSearchOpen(true)}
                   >
-                    {(asst) => (
-                      <TopicList
-                        assistant={asst()}
-                        editingTopicId={props.editingTopicId}
-                        setEditingTopicId={props.setEditingTopicId}
-                        onExportTopic={(topicId) => {
-                          // The export flow reads the active assistant; the top list is
-                          // always plain chat, so enter chat context before exporting.
-                          selectChatTopic(topicId);
-                          props.onExportTopic(topicId);
-                        }}
-                        onSelectTopic={(_assistantId, topicId) => selectChatTopic(topicId)}
-                        showSearch
-                        showCollab
-                      />
-                    )}
-                  </Show>
-                </div>
-              </div>
+                    <Icon name="search" size={17} />
+                  </button>
+                </>
+              }
+            />
 
-              {/* Draggable divider: topics above, projects below; both keep a minimum height. */}
+            <div ref={drawerHostRef} class="flex-1 flex flex-col min-h-0 overflow-hidden">
+              {/* Projects (workspaces) take the flexible upper area; each project
+                  expands into its topic submenu. Pure-chat topics live in the
+                  collapsible drawer below. */}
               <div
-                class="group h-3 shrink-0 flex items-center cursor-row-resize select-none"
-                onMouseDown={startSplitResize}
-              >
-                <div class="w-full border-t border-[rgba(var(--border-rgb),0.1)] group-hover:border-[rgba(var(--border-rgb),0.25)]" />
-              </div>
-
-              {/* Project section: each project expands into its topic submenu */}
-              <div
-                class="flex flex-col flex-1 min-h-0"
-                style={{ 'min-height': `${MIN_SPLIT_PANE_PX}px` }}
+                class="flex flex-col flex-1 min-h-0 mt-1 pt-3 border-t"
+                style={{ 'border-color': 'var(--border-dim)' }}
               >
                 <div class="flex items-center gap-2 shrink-0 pr-1">
                   <div class={sidebarSectionTitle + ' flex-1'}>{t('project.sidebar.project')}</div>
@@ -482,7 +509,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                     <Icon name="plus" size={14} stroke-width={2.6} />
                   </button>
                 </div>
-                <div class="flex-1 min-h-0 overflow-y-auto mt-2">
+                <div class="flex-1 min-h-0 overflow-y-auto mt-0.5">
                   <For each={projectList()}>
                     {(project) => {
                       const isExpanded = () => expandedProjectIds().has(project.id);
@@ -588,10 +615,104 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                   </For>
                 </div>
               </div>
-            </div>
 
-            {/* Settings entry: bottom-left corner of the sidebar */}
-            <SidebarSettingsRow onOpen={() => openSettingsTab()} />
+              {/* Collapsible topics drawer: pure-chat topics of the default assistant.
+                  The header toggles open/closed; the grip above it resizes the body.
+                  Selecting a topic leaves any project context and continues in plain chat. */}
+              <div
+                class="shrink-0 flex flex-col border-t"
+                style={{ 'border-color': 'var(--border-dim)' }}
+              >
+                <Show when={drawerExpanded()}>
+                  <div
+                    class="h-2 w-full cursor-ns-resize flex items-center justify-center group hover:bg-[var(--hover-bg)] transition-colors"
+                    title={t('chat.sidebar.resizeTopicsDrawer')}
+                    onMouseDown={startDrawerResize}
+                  >
+                    <div class="w-9 h-1 rounded-full bg-[rgba(var(--text-base-rgb),0.18)] group-hover:bg-[rgba(var(--primary-rgb),0.55)] transition-colors" />
+                  </div>
+                </Show>
+                <div class="px-2 py-1.5 flex items-center justify-between gap-2 select-none">
+                  <span class="text-[0.7rem] font-medium text-[rgba(var(--text-base-rgb),0.6)] truncate">
+                    {t('chat.sidebar.topics')}
+                  </span>
+                  <div class="flex items-center gap-0.5 shrink-0">
+                    <button
+                      type="button"
+                      class={sectionAddButton}
+                      title={t('chat.newTopic')}
+                      aria-label={t('chat.newTopic')}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        addChatTopic();
+                      }}
+                    >
+                      <Icon name="plus" size={14} stroke-width={2.6} />
+                    </button>
+                    <button
+                      type="button"
+                      class={sectionAddButton}
+                      title={
+                        drawerExpanded()
+                          ? t('chat.sidebar.collapseTopicsDrawer')
+                          : t('chat.sidebar.expandTopicsDrawer')
+                      }
+                      aria-label={
+                        drawerExpanded()
+                          ? t('chat.sidebar.collapseTopicsDrawer')
+                          : t('chat.sidebar.expandTopicsDrawer')
+                      }
+                      aria-expanded={drawerExpanded()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleTopicDrawer();
+                      }}
+                    >
+                      <span
+                        class="inline-flex items-center justify-center transition-transform duration-200"
+                        classList={{ 'rotate-180': drawerExpanded() }}
+                      >
+                        <Icon name="chevron-up" size={15} />
+                      </span>
+                    </button>
+                  </div>
+                </div>
+                <div
+                  class="overflow-hidden"
+                  style={{
+                    height: drawerExpanded() ? `${drawerHeight()}px` : '0px',
+                    opacity: drawerExpanded() ? '1' : '0',
+                    transition: isResizingDrawer()
+                      ? 'none'
+                      : 'height 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease',
+                  }}
+                  inert={!drawerExpanded()}
+                >
+                  <div class="h-full overflow-y-auto px-0.5 pb-3">
+                    <Show
+                      when={chatAssistant()}
+                      fallback={<div class={sidebarEmptyHint}>{t('chat.sidebar.noTopics')}</div>}
+                    >
+                      {(asst) => (
+                        <TopicList
+                          assistant={asst()}
+                          editingTopicId={props.editingTopicId}
+                          setEditingTopicId={props.setEditingTopicId}
+                          onExportTopic={(topicId) => {
+                            // The export flow reads the active assistant; this list is
+                            // always plain chat, so enter chat context before exporting.
+                            selectChatTopic(topicId);
+                            props.onExportTopic(topicId);
+                          }}
+                          onSelectTopic={(_assistantId, topicId) => selectChatTopic(topicId)}
+                          showCollab
+                        />
+                      )}
+                    </Show>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -606,7 +727,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
           transition: props.isResizing ? 'none' : 'opacity 0.3s ease-out',
         }}
       >
-        <div class="flex flex-col items-center gap-3 pt-[72px] pb-2 h-full">
+        <div class="flex flex-col items-center gap-3 pt-[59px] pb-2 h-full">
           <WorkbenchModeMenu section="chat" inRail />
           <div class="flex-1 w-full" />
           <button
@@ -669,6 +790,17 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
             onCreated={handleProjectCreated}
           />
         </Portal>
+      </Show>
+
+      {/* Chat history search dialog: opened from the footer search button */}
+      <Show when={topicSearchOpen()}>
+        <TopicSearchModal
+          assistants={searchAssistants()}
+          projectNameFor={projectNameFor}
+          onClose={() => setTopicSearchOpen(false)}
+          onSelectTopic={(assistantId, topicId) => void openSearchTopic(assistantId, topicId)}
+          onSelectMatch={(m) => void openSearchTopic(m.assistantId, m.topicId, m.messageId)}
+        />
       </Show>
 
       {/* Resize handle: 6px grab strip centered on the panel edge; when collapsed it can still be dragged outward to expand */}

@@ -92,9 +92,10 @@ const ModeOptionRow: Component<{
 
 /**
  * Fixed-width, fixed-position mode switcher card used both in the expanded
- * header (current icon + label, options with labels) and below the logo in
- * collapsed rails (icon + bottom chevron, options as icon-only rows). Opening
- * expands the same card downward in place with all modes in fixed order.
+ * header (brand logo + current section label + chevron; section icons appear
+ * only in the option list) and below the logo in collapsed rails (icon + bottom
+ * chevron, options as icon-only rows). Opening expands the same card downward
+ * in place with all modes in fixed order.
  */
 export const WorkbenchModeMenu: Component<{
   section: WorkbenchSection;
@@ -149,19 +150,63 @@ export const WorkbenchModeMenu: Component<{
       ref={rootRef}
       class="relative shrink-0"
       classList={{
-        'w-1/2 [app-region:no-drag]': !props.inRail,
+        '[app-region:no-drag]': !props.inRail,
         'w-9': props.inRail,
       }}
-      style={{ height: `${closedHeightPx()}px` }}
+      style={{
+        height: `${closedHeightPx()}px`,
+        // Align the expanded brand mark with the collapsed rail logo: panel
+        // roots expose their current horizontal padding, so undo any extra
+        // inset beyond the 6px logo offset.
+        'margin-left': props.inRail ? undefined : 'calc(6px - var(--sidebar-brand-pad-left, 6px))',
+        // Keep the expanded mark locked to the collapsed logo position while the
+        // panel padding eases during collapse/expand (same curve as the panel).
+        transition: props.inRail ? undefined : 'margin-left 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
+      }}
     >
+      {/* Invisible flow sizer mirroring the trigger for every label and the
+          widest option row (including card/button insets), so the pill keeps
+          one fixed width sized for the 36px brand mark and opening never
+          stretches it. */}
+      <Show when={!props.inRail}>
+        <div class="invisible grid w-max h-9 overflow-hidden" aria-hidden="true">
+          <For each={MODE_ORDER}>
+            {(mode) => (
+              <div class="flex h-9 items-center gap-1 pl-0 pr-1 text-xs font-medium whitespace-nowrap">
+                <img
+                  src="/icons/app-logo/logo.svg"
+                  alt=""
+                  class="w-9 h-9 shrink-0 object-contain"
+                />
+                <span>{t(MODE_LABEL[mode])}</span>
+                <span class="w-3 shrink-0" />
+              </div>
+            )}
+          </For>
+          <For each={MODE_ORDER}>
+            {(mode) => (
+              <div class="flex h-8 items-center gap-1 px-2 text-xs font-medium whitespace-nowrap">
+                <span class="flex items-center justify-center shrink-0">{modeIcon(mode)}</span>
+                <span>{t(MODE_LABEL[mode])}</span>
+                <span class="w-3 shrink-0" />
+              </div>
+            )}
+          </For>
+        </div>
+      </Show>
+
       <div
-        class="absolute top-0 left-0 w-full rounded-xl overflow-hidden will-change-[height]"
+        class="absolute top-0 rounded-xl overflow-hidden will-change-[height]"
         classList={{
+          'left-0': props.inRail,
+          'right-0': !props.inRail,
           'z-20 bg-transparent hover:bg-[var(--hover-bg)] cursor-pointer': !open(),
           'z-40 bg-[rgb(var(--surface-bg))] shadow-[var(--shadow-acrylic)]': open(),
         }}
         style={{
           height: open() ? `${openHeightPx()}px` : `${closedHeightPx()}px`,
+          width: props.inRail || !open() ? '100%' : 'max-content',
+          'min-width': '100%',
           padding: `${padPx()}px`,
           transition:
             'height 300ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 300ms cubic-bezier(0.16, 1, 0.3, 1), background-color 200ms ease-out',
@@ -172,16 +217,18 @@ export const WorkbenchModeMenu: Component<{
           id={triggerId}
           type="button"
           tabIndex={open() ? -1 : 0}
-          class="absolute h-8 flex items-center rounded-lg border-0 bg-transparent cursor-pointer transition-all duration-150"
+          class="absolute flex items-center rounded-lg border-0 bg-transparent cursor-pointer transition-all duration-150"
           classList={{
-            'justify-center': props.inRail,
-            'gap-1 px-1 text-left': !props.inRail,
+            'h-8 justify-center': props.inRail,
+            'h-9 gap-1 text-left': !props.inRail,
             'opacity-0 pointer-events-none': open(),
             'opacity-100 pointer-events-auto': !open(),
           }}
           style={{
-            top: `${padPx()}px`,
-            left: `${padPx()}px`,
+            // Expanded: 36px logo sits at x=card left, y=card top + 2 so its
+            // absolute box matches SidebarBrandLogo in the collapsed rail.
+            top: props.inRail ? `${padPx()}px` : '2px',
+            left: props.inRail ? `${padPx()}px` : '0px',
             right: `${padPx()}px`,
           }}
           onClick={() => setOpen(!open())}
@@ -190,9 +237,20 @@ export const WorkbenchModeMenu: Component<{
           aria-controls={listId}
           title={currentLabel()}
         >
-          <span class="flex items-center justify-center shrink-0 text-[rgba(var(--text-base-rgb),0.7)]">
-            {modeIcon(props.section)}
-          </span>
+          <Show
+            when={props.inRail}
+            fallback={
+              <img
+                src="/icons/app-logo/logo.svg"
+                alt=""
+                class="w-9 h-9 shrink-0 object-contain select-none pointer-events-none"
+              />
+            }
+          >
+            <span class="flex items-center justify-center shrink-0 text-[rgba(var(--text-base-rgb),0.7)]">
+              {modeIcon(props.section)}
+            </span>
+          </Show>
           <Show when={!props.inRail}>
             <span class="flex-1 min-w-0 truncate text-xs font-medium text-[rgb(var(--text-base-rgb))]">
               {currentLabel()}
@@ -241,29 +299,37 @@ export const WorkbenchModeMenu: Component<{
 };
 
 /**
- * Brand logo shared by the expanded header and collapsed rail: rendered once
- * at a fixed offset inside the sidebar panel root so it never moves when the
- * panel collapses or expands.
+ * Brand logo used by the collapsed rail: rendered once at a fixed offset inside
+ * the sidebar panel root so it stays put while the panel is collapsed. The
+ * expanded header embeds the same asset inside the merged mode-switch pill.
+ * `topPx` lets a sidebar whose horizontal inset differs from the default match
+ * its visual top and left margins.
  */
-export const SidebarBrandLogo: Component = () => (
+export const SidebarBrandLogo: Component<{ topPx?: number }> = (props) => (
   <img
     src="/icons/app-logo/logo.svg"
     alt="AIO"
-    class="absolute top-[24px] left-[6px] w-9 h-9 object-contain block select-none pointer-events-none z-20 [app-region:no-drag]"
+    class="absolute left-[6px] w-9 h-9 object-contain block select-none pointer-events-none z-20 [app-region:no-drag]"
+    style={{ top: `${props.topPx ?? 24}px` }}
   />
 );
 
 /**
- * Brand header: fixed-width mode-switch card on the right; the logo is the
- * shared SidebarBrandLogo overlay anchored to the panel root.
- * Mirrors the tab strip's 40px/34px row so icons and tab labels share one
- * horizontal centre line.
+ * Brand header: one left-aligned pill merging the app logo with the mode
+ * switcher (logo + current section label + chevron opens the section list),
+ * plus optional right-aligned action buttons. Mirrors the tab strip's 40px/34px
+ * row so icons and tab labels share one horizontal centre line.
  */
-export const SidebarBrandHeader: Component<{ section: WorkbenchSection }> = (props) => (
+export const SidebarBrandHeader: Component<{ section: WorkbenchSection; actions?: JSX.Element }> = (
+  props,
+) => (
   <div class="h-10 shrink-0 flex items-end mb-2 [app-region:drag]">
     <div class="h-9 w-full flex items-center gap-1">
-      <div class="flex-1 h-full [app-region:drag]" />
       <WorkbenchModeMenu section={props.section} />
+      <div class="flex-1 h-full [app-region:drag]" />
+      <Show when={props.actions}>
+        <div class="shrink-0 flex items-center gap-1 [app-region:no-drag]">{props.actions}</div>
+      </Show>
     </div>
   </div>
 );

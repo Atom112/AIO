@@ -121,7 +121,7 @@ import {
 import { unregisterCommand, resolveSlashCommand } from '../../core/shortcuts';
 import { t } from '../../core/i18n';
 import { isImageGenModel, modelSupportsReasoningEffort } from '../../core/utils/models';
-import ProjectSidebar from './components/ProjectSidebar';
+import ProjectSidebar, { PROJECT_SIDEBAR_REVEAL_INSET_PX } from './components/ProjectSidebar';
 import ProjectSettingsPanel from './components/ProjectSettingsPanel';
 import HarnessToolConfigPage from '../settings/components/HarnessToolConfigPage';
 import ProjectMcpTrustModal from './components/ProjectMcpTrustModal';
@@ -185,7 +185,7 @@ const ProviderDetailLazy = lazy(() => import('../settings/ProviderDetailPage'));
 
 const ChatPage: Component = () => {
   const settingsActive = () => settingsTabActive();
-  const [leftPanelWidth, setLeftPanelWidth] = createSignal(loadPanelWidth('left')); // left Panel width percentage (topics + projects), default 18%, range 15%-30%
+  const [leftPanelWidth, setLeftPanelWidth] = createSignal(loadPanelWidth('left')); // left panel width percentage (topics + projects), default 18%, min 230px, max 30%
   const [isLeftCollapsed, setIsLeftCollapsed] = createSignal(loadPanelCollapsed('left')); // left panel collapsed state
   const [inputMessage, setInputMessage] = createSignal(''); // message text currently in the input box
   const [pendingFiles, setPendingFiles] = createSignal<PendingAttachment[]>([]); // files staged for sending (copied into the app attachment dir, not yet linked to a message)
@@ -209,20 +209,15 @@ const ChatPage: Component = () => {
   let chatPageRef: HTMLDivElement | undefined;
   /**
    * Compute the left panel display width.
-   * @returns {number} live tracking width while dragging, otherwise the remembered width (collapsed state is rendered as rail width by the child component)
+   * @returns {number} live tracking width while dragging, otherwise the remembered width clamped to the fixed 230px floor (collapsed state is rendered as rail width by the child component)
    */
-  const displayLeftWidth = () => leftDragWidth() ?? leftPanelWidth();
+  const displayLeftWidth = () => leftDragWidth() ?? Math.max(leftPanelWidth(), leftMinWidthPct());
   /**
    * Whether the left panel currently renders as the collapsed rail.
    * During tracking (leftDragWidth non-null) it always renders expanded, so dragging
    * out from the rail is truly cursor-driven instead of popping open via CSS on release.
    */
   const leftPanelCollapsed = () => isLeftCollapsed() && leftDragWidth() === null;
-
-  // Legacy: old drag code could persist intermediate widths < 15% to localStorage; restore the default when expanded
-  createEffect(() => {
-    if (!isLeftCollapsed() && leftPanelWidth() < 15) setLeftPanelWidth(18);
-  });
 
   // Selecting another assistant/topic is a navigation away from the project /
   // tool / provider settings tabs; the tabs remain in the strip, but their panel
@@ -241,8 +236,9 @@ const ChatPage: Component = () => {
     ),
   );
 
-  // Curtain-reveal target width: content-box width of the 15% minimal panel (asymmetric padding 15 left
-  // + 21 right, plus a 2px safety margin so content never overflows at 15%); recomputed on resize; ProjectSidebar infers container width from -38
+  // Curtain-reveal target width: content-box width of the 230px minimal panel (padding sum plus a 2px
+  // safety margin so content never overflows); ProjectSidebar inverts the same inset.
+  // See usePanelResize's leftRevealInsetPx.
 
   /**
    * Set the left panel collapsed state and persist it (single entry point for collapse/expand, with width fallback).
@@ -256,13 +252,15 @@ const ChatPage: Component = () => {
     }
   };
 
-  const { isResizing, leftDragWidth, leftRevealMinPx, startLeftResize } = usePanelResize({
-    chatPageRef: () => chatPageRef,
-    isLeftCollapsed,
-    setLeftCollapsed,
-    leftPanelWidth,
-    setLeftPanelWidth,
-  });
+  const { isResizing, leftDragWidth, leftRevealMinPx, leftMinWidthPct, startLeftResize } =
+    usePanelResize({
+      chatPageRef: () => chatPageRef,
+      isLeftCollapsed,
+      setLeftCollapsed,
+      leftPanelWidth,
+      setLeftPanelWidth,
+      leftRevealInsetPx: PROJECT_SIDEBAR_REVEAL_INSET_PX,
+    });
 
   /** Active diff tab in the main tab surface; undefined means the chat/settings view shows instead. */
   const activeDiffTab = () => {
@@ -1029,6 +1027,7 @@ const ChatPage: Component = () => {
         width={displayLeftWidth()}
         isCollapsed={leftPanelCollapsed()}
         revealMinPx={leftRevealMinPx()}
+        minWidthPct={leftMinWidthPct()}
         onToggle={toggleLeft}
         onResize={(e) => startLeftResize(e as MouseEvent)}
         isResizing={isResizing()}

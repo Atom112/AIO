@@ -3,7 +3,7 @@
  * HarnessSidebar, AppsSidebar): curtain-reveal expanded layer, collapsed icon
  * rail, right-edge divider, 6px drag-resize strip and floating collapse pill.
  */
-import { Component, type JSX } from 'solid-js';
+import { Component, Show, type JSX } from 'solid-js';
 import Icon from './Icon';
 import { SidebarBrandLogo } from './SidebarChrome';
 
@@ -11,6 +11,8 @@ export interface WorkbenchSidebarPanelProps {
   width: number;
   isCollapsed: boolean;
   revealMinPx?: number;
+  /** Narrowest settled expanded width as a percentage of the page width (fixed 230px floor at the current window size). */
+  minWidthPct?: number;
   isResizing: boolean;
   onToggle: (e: MouseEvent) => void;
   onResize: (e: MouseEvent) => void;
@@ -28,14 +30,23 @@ export interface WorkbenchSidebarPanelProps {
 const PAGE_SIDE_INSET_PX = 6;
 /** Collapsed rail width: 54px leaves 12px on each side of the icons. */
 const RAIL_WIDTH_PX = 54;
+/**
+ * Static inner padding that keeps the expanded workbench content's side/bottom
+ * inset while the panel chrome animates its padding with chat-page parity. The
+ * top stays 0 so the brand row aligns with the chat sidebar.
+ */
+const CONTENT_PAD_X_PX = 9;
+const CONTENT_PAD_BOTTOM_PX = 11;
 
 /** Flexible add-button pill style shared by the workbench sidebars' resize handle. */
 const pillClass =
   'absolute z-[1001] w-[10px] h-12 rounded-[20px] backdrop-blur-md cursor-pointer flex items-center justify-center text-xs font-bold transition-all duration-200 opacity-0 group-hover:opacity-100 hover:scale-110';
 
 export const WorkbenchSidebarPanel: Component<WorkbenchSidebarPanelProps> = (props) => {
+  /** Narrowest settled expanded width (%): defaults to the legacy 15% when no live floor is supplied. */
+  const minWidthPct = () => props.minWidthPct ?? 15;
   /** Expansion ratio 0-1: interpolates padding and fades content in by width. */
-  const expandRatio = () => Math.min(Math.max(props.width / 15, 0), 1);
+  const expandRatio = () => Math.min(Math.max(props.width / minWidthPct(), 0), 1);
   /**
    * Expanded-content opacity: meets the rail icons' fade-out curve end to end
    * (crossing at 4%-5%), so at any width at least one of the two content layers
@@ -45,25 +56,25 @@ export const WorkbenchSidebarPanel: Component<WorkbenchSidebarPanelProps> = (pro
   /**
    * Curtain soft-transition mask: computes the right-edge fade zone from the
    * exact overflow amount so no raw clip line is exposed. Container width is
-   * derived from revealMin: revealMin = base*0.15 - 38 (same as ChatPage).
+   * derived from revealMin: revealMin = minWidth - 38 (same as ChatPage).
    */
   const revealMask = () => {
-    const w = props.width;
-    if (props.isCollapsed || w >= 15) return 'none';
+    if (props.isCollapsed) return 'none';
     const revealMin = props.revealMinPx ?? 0;
     if (revealMin <= 0) return 'none';
-    const base = (revealMin + 38) / 0.15;
-    const contentPx = (w / 100) * base - 2 * padX() - PAGE_SIDE_INSET_PX;
+    const base = (revealMin + 38) / (minWidthPct() / 100);
+    const contentPx =
+      (props.width / 100) * base - 2 * padX() - PAGE_SIDE_INSET_PX - 2 * CONTENT_PAD_X_PX;
     const overflowPx = revealMin - contentPx;
     if (overflowPx <= 0.5) return 'none';
     const fadePx = Math.min(overflowPx + 20, contentPx * 0.6);
     return `linear-gradient(to right, black calc(100% - ${fadePx}px), transparent 100%)`;
   };
-  /** Effective padding (px): rail value when collapsed; interpolated to 15px by width. */
-  const padY = () => (props.isCollapsed ? 6 : 6 + 9 * expandRatio());
-  const padX = () => (props.isCollapsed ? 4 : 4 + 11 * expandRatio());
-  /** Top inset keeps the logo's optical top and left insets equal while animating. */
-  const padTop = () => (props.isCollapsed ? 6 : padX() + 5);
+  // Panel padding animates with the same endpoints as ProjectSidebar (chat). The
+  // expanded workbench content keeps its larger inset inside the inner wrapper.
+  const padY = () => (props.isCollapsed ? 6 : 6 - 2 * expandRatio());
+  const padX = () => (props.isCollapsed ? 4 : 4 + 2 * expandRatio());
+  const padTop = () => (props.isCollapsed ? 6 : 6 + expandRatio());
 
   return (
     <div
@@ -76,11 +87,14 @@ export const WorkbenchSidebarPanel: Component<WorkbenchSidebarPanelProps> = (pro
         width: props.isCollapsed ? `${RAIL_WIDTH_PX}px` : `${props.width}%`,
         // Right padding exceeds the left by PAGE_SIDE_INSET_PX to compensate the page container's left inset
         padding: `${padTop()}px ${padX() + PAGE_SIDE_INSET_PX}px ${padY()}px ${padX()}px`,
+        '--sidebar-brand-pad-left': `${padX() + CONTENT_PAD_X_PX}px`,
         transition: props.isResizing ? 'none' : 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
       }}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <SidebarBrandLogo />
+      <Show when={props.isCollapsed}>
+        <SidebarBrandLogo topPx={11} />
+      </Show>
       <div class="relative flex-1 min-h-0">
         {/* Expanded layer — curtain-style soft reveal: content keeps its full layout
             without reflow, clipped at the panel edge with a soft mask fade. */}
@@ -95,7 +109,10 @@ export const WorkbenchSidebarPanel: Component<WorkbenchSidebarPanelProps> = (pro
         >
           <div
             class="h-full w-full flex flex-col overflow-hidden"
-            style={{ 'min-width': 'var(--reveal-min, 0px)' }}
+            style={{
+              padding: `0 ${CONTENT_PAD_X_PX}px ${CONTENT_PAD_BOTTOM_PX}px ${CONTENT_PAD_X_PX}px`,
+              'min-width': `calc(var(--reveal-min, 0px) + ${2 * CONTENT_PAD_X_PX}px)`,
+            }}
           >
             {props.expanded}
           </div>

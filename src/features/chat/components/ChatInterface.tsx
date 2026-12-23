@@ -159,6 +159,9 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
   // content growth changes scrollHeight but not its box size (RO on it only fires once, at
   // observe()); the wrapper grows with content, so each streaming expansion triggers RO.
   let streamContentRef: HTMLDivElement | undefined;
+  // Width of the scroll container's reserved scrollbar lane: the centered fixed rows offset by the
+  // same amount so their 820px column lines up with the message column inside the scroll area.
+  const [scrollGutterPx, setScrollGutterPx] = createSignal(0);
   const { autoScroll, handleWheel, handleScroll, scrollBackToBottom } = useChatAutoScroll({
     scrollContainerRef: () => scrollContainerRef,
     streamContentRef: () => streamContentRef,
@@ -530,6 +533,13 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
     void jumpToSearchHit(jump.topicId, jump.messageId);
   });
   onMount(() => {
+    const measureScrollGutter = () => {
+      const el = scrollContainerRef;
+      if (el) setScrollGutterPx(Math.max(el.offsetWidth - el.clientWidth, 0));
+    };
+    measureScrollGutter();
+    window.addEventListener('resize', measureScrollGutter);
+    onCleanup(() => window.removeEventListener('resize', measureScrollGutter));
     const io = new IntersectionObserver(
       (entries) => {
         if (entries.some((en) => en.isIntersecting)) loadEarlier();
@@ -553,7 +563,10 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
       <Show
         when={props.isSelectingMessages}
         fallback={
-          <div class="flex h-8 items-center justify-between gap-3 px-1 pb-1.5 shrink-0">
+          <div
+            class="flex h-8 w-full max-w-[820px] self-center items-center justify-between gap-3 px-1 pb-1.5 shrink-0"
+            style={{ 'margin-right': `${scrollGutterPx()}px` }}
+          >
             {/* pb biases the breadcrumb + share group upward inside the fixed h-8
                 row, keeping clearance to the content starting below it. */}
             <TopicBreadcrumb topic={props.activeTopic} class="flex-1" />
@@ -595,7 +608,10 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
         }
       >
         {/* Selection-mode toolbar */}
-        <div class="flex items-center justify-between px-1 pb-3 shrink-0 animate-fade-in">
+        <div
+          class="flex w-full max-w-[820px] self-center items-center justify-between px-1 pb-3 shrink-0 animate-fade-in"
+          style={{ 'margin-right': `${scrollGutterPx()}px` }}
+        >
           <div class="flex items-center gap-2">
             <button class={btnSecondarySm} onClick={() => props.onSelectAll()}>
               {t('common.selectAll')}
@@ -751,9 +767,12 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
       {/* Scroll-to-bottom button: shown after the user scrolls up into history; click returns to the latest messages */}
       <Show when={!autoScroll()}>
         <button
-          class="absolute bottom-[200px] right-[30px] z-[50] flex items-center justify-center w-9 h-9 rounded-full cursor-pointer
+          class="absolute bottom-[200px] z-[50] flex items-center justify-center w-9 h-9 rounded-full cursor-pointer
                            animate-fade-in transition-all duration-200 hover:scale-110 active:scale-95"
           style={{
+            // Sit just outside the centered 820px content column (its right edge is
+            // 50% + 410px minus half the scrollbar gutter), left edge flush with it.
+            left: `calc(50% + 410px - ${scrollGutterPx() / 2}px)`,
             background: 'rgba(var(--primary-rgb),0.15)',
             border: '1px solid rgba(var(--primary-rgb),0.25)',
             color: 'rgba(var(--primary-rgb),0.7)',
@@ -790,12 +809,20 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
       </Show>
 
       {/* Pending attachments (extracted: PendingFileChips) */}
-      <PendingFileChips
-        pendingFiles={() => props.pendingFiles}
-        setPendingFiles={props.setPendingFiles}
-      />
+      <div
+        class="w-full max-w-[820px] self-center"
+        style={{ 'margin-right': `${scrollGutterPx()}px` }}
+      >
+        <PendingFileChips
+          pendingFiles={() => props.pendingFiles}
+          setPendingFiles={props.setPendingFiles}
+        />
+      </div>
 
-      <div class="bg-transparent flex flex-col relative w-full z-10">
+      <div
+        class="bg-transparent flex flex-col relative w-full max-w-[820px] self-center z-10"
+        style={{ 'margin-right': `${scrollGutterPx()}px` }}
+      >
         {/* Agent mode status bar */}
         <Show when={!isChatMode()}>
           {(() => {

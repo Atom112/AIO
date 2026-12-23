@@ -159,17 +159,15 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
             'contain-intrinsic-size': 'auto 100px',
           }}
         >
-          <div
-            class={`flex w-full ${msg.role === 'assistant' ? 'justify-center' : 'justify-end items-start pr-[10px]'}`}
-          >
+          <div class="flex w-full justify-center items-start">
             <div
-              class={`flex flex-col ${msg.role === 'assistant' ? 'w-full max-w-[820px] items-stretch px-1' : 'max-w-[75%] items-end'}`}
+              class={`flex flex-col w-full max-w-[820px] px-1 ${msg.role === 'assistant' ? 'items-stretch' : 'items-end'}`}
             >
               <div
-                class={`leading-relaxed max-w-full min-h-[1.5em] break-words group relative ${
+                class={`leading-relaxed min-h-[1.5em] break-words group relative ${
                   msg.role === 'assistant'
-                    ? 'text-[rgb(var(--text-base-rgb))]'
-                    : 'rounded-[10px] rounded-tr-[2px] px-[14px] py-[10px] text-[rgb(var(--text-base-rgb))] transition-[height] duration-200'
+                    ? 'max-w-full text-[rgb(var(--text-base-rgb))]'
+                    : 'max-w-[75%] rounded-[10px] rounded-tr-[2px] px-[14px] py-[10px] text-[rgb(var(--text-base-rgb))] transition-[height] duration-200'
                 }`}
                 style={
                   msg.role === 'assistant'
@@ -656,7 +654,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
               };
               return (
                 <div
-                  class="rounded-lg overflow-hidden transition-opacity duration-300 w-[80%] self-center mt-3"
+                  class="rounded-lg overflow-hidden transition-opacity duration-300 w-full max-w-[820px] self-center mt-3"
                   classList={{ 'opacity-40': isReverted() }}
                   style={{
                     border: '1px solid var(--border-dim)',

@@ -169,8 +169,10 @@ export const WorkbenchModeMenu: Component<{
       </Show>
 
       <div
-        class="absolute top-0 left-0 rounded-xl overflow-hidden will-change-[height]"
+        class="absolute top-0 rounded-xl overflow-hidden will-change-[height]"
         classList={{
+          'left-0': props.inRail,
+          'right-0': !props.inRail,
           'z-20 bg-transparent hover:bg-[var(--hover-bg)] cursor-pointer': !open(),
           'z-40 bg-[rgb(var(--surface-bg))] shadow-[var(--shadow-acrylic)]': open(),
         }}

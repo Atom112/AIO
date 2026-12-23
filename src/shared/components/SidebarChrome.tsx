@@ -220,7 +220,7 @@ export const WorkbenchModeMenu: Component<{
             {modeIcon(props.section)}
           </span>
           <Show when={!props.inRail}>
-            <span class="min-w-0 truncate text-xs font-medium text-[rgb(var(--text-base-rgb))]">
+            <span class="flex-1 min-w-0 truncate text-xs font-medium text-[rgb(var(--text-base-rgb))]">
               {currentLabel()}
             </span>
             <Icon name="chevron-down" size={12} class="shrink-0 opacity-60" />

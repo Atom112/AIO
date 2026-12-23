@@ -11,6 +11,8 @@ export interface WorkbenchSidebarPanelProps {
   width: number;
   isCollapsed: boolean;
   revealMinPx?: number;
+  /** Narrowest settled expanded width as a percentage of the page width (fixed 290px floor at the current window size). */
+  minWidthPct?: number;
   isResizing: boolean;
   onToggle: (e: MouseEvent) => void;
   onResize: (e: MouseEvent) => void;
@@ -41,8 +43,10 @@ const pillClass =
   'absolute z-[1001] w-[10px] h-12 rounded-[20px] backdrop-blur-md cursor-pointer flex items-center justify-center text-xs font-bold transition-all duration-200 opacity-0 group-hover:opacity-100 hover:scale-110';
 
 export const WorkbenchSidebarPanel: Component<WorkbenchSidebarPanelProps> = (props) => {
+  /** Narrowest settled expanded width (%): defaults to the legacy 15% when no live floor is supplied. */
+  const minWidthPct = () => props.minWidthPct ?? 15;
   /** Expansion ratio 0-1: interpolates padding and fades content in by width. */
-  const expandRatio = () => Math.min(Math.max(props.width / 15, 0), 1);
+  const expandRatio = () => Math.min(Math.max(props.width / minWidthPct(), 0), 1);
   /**
    * Expanded-content opacity: meets the rail icons' fade-out curve end to end
    * (crossing at 4%-5%), so at any width at least one of the two content layers
@@ -52,15 +56,15 @@ export const WorkbenchSidebarPanel: Component<WorkbenchSidebarPanelProps> = (pro
   /**
    * Curtain soft-transition mask: computes the right-edge fade zone from the
    * exact overflow amount so no raw clip line is exposed. Container width is
-   * derived from revealMin: revealMin = base*0.15 - 38 (same as ChatPage).
+   * derived from revealMin: revealMin = minWidth - 38 (same as ChatPage).
    */
   const revealMask = () => {
-    const w = props.width;
-    if (props.isCollapsed || w >= 15) return 'none';
+    if (props.isCollapsed) return 'none';
     const revealMin = props.revealMinPx ?? 0;
     if (revealMin <= 0) return 'none';
-    const base = (revealMin + 38) / 0.15;
-    const contentPx = (w / 100) * base - 2 * padX() - PAGE_SIDE_INSET_PX - 2 * CONTENT_PAD_X_PX;
+    const base = (revealMin + 38) / (minWidthPct() / 100);
+    const contentPx =
+      (props.width / 100) * base - 2 * padX() - PAGE_SIDE_INSET_PX - 2 * CONTENT_PAD_X_PX;
     const overflowPx = revealMin - contentPx;
     if (overflowPx <= 0.5) return 'none';
     const fadePx = Math.min(overflowPx + 20, contentPx * 0.6);

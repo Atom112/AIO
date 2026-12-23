@@ -64,18 +64,20 @@ const AppsPage: Component = () => {
     }
   };
 
-  const { isResizing, leftDragWidth, leftRevealMinPx, startLeftResize } = usePanelResize({
-    chatPageRef: () => pageRef,
-    isLeftCollapsed,
-    setLeftCollapsed,
-    leftPanelWidth,
-    setLeftPanelWidth: (v: number) => {
-      setLeftPanelWidth(v);
-      savePanelWidth('left', v);
-    },
-  });
+  const { isResizing, leftDragWidth, leftRevealMinPx, leftMinWidthPct, startLeftResize } =
+    usePanelResize({
+      chatPageRef: () => pageRef,
+      isLeftCollapsed,
+      setLeftCollapsed,
+      leftPanelWidth,
+      setLeftPanelWidth: (v: number) => {
+        setLeftPanelWidth(v);
+        savePanelWidth('left', v);
+      },
+    });
 
-  const displayLeftWidth = () => leftDragWidth() ?? leftPanelWidth();
+  // Clamp to the fixed 290px floor so window shrinking cannot squeeze the panel below it.
+  const displayLeftWidth = () => leftDragWidth() ?? Math.max(leftPanelWidth(), leftMinWidthPct());
   const leftPanelCollapsed = () => isLeftCollapsed() && leftDragWidth() === null;
 
   /** Tile whose uninstall confirmation is showing (inline, never a native dialog). */
@@ -288,6 +290,7 @@ const AppsPage: Component = () => {
         width={displayLeftWidth()}
         isCollapsed={leftPanelCollapsed()}
         revealMinPx={leftRevealMinPx()}
+        minWidthPct={leftMinWidthPct()}
         isResizing={isResizing()}
         onToggle={(e) => {
           e.stopPropagation();

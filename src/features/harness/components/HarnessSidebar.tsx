@@ -27,6 +27,8 @@ interface HarnessSidebarProps {
   width: number;
   isCollapsed: boolean;
   revealMinPx?: number;
+  /** Narrowest settled expanded width as a percentage of the page width (fixed 290px floor at the current window size). */
+  minWidthPct?: number;
   isResizing: boolean;
   onToggle: (e: MouseEvent) => void;
   onResize: (e: MouseEvent) => void;
@@ -84,6 +86,7 @@ const HarnessSidebar: Component<HarnessSidebarProps> = (props) => {
       width={props.width}
       isCollapsed={props.isCollapsed}
       revealMinPx={props.revealMinPx}
+      minWidthPct={props.minWidthPct}
       isResizing={props.isResizing}
       onToggle={props.onToggle}
       onResize={props.onResize}

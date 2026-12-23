@@ -104,22 +104,24 @@ const HarnessPage: Component = () => {
   } | null>(null);
   let pageRef: HTMLDivElement | undefined;
 
-  const { isResizing, leftDragWidth, leftRevealMinPx, startLeftResize } = usePanelResize({
-    chatPageRef: () => pageRef,
-    isLeftCollapsed,
-    setLeftCollapsed: (collapsed: boolean) => {
-      setIsLeftCollapsed(collapsed);
-      savePanelCollapsed('left', collapsed);
-      if (!collapsed && leftPanelWidth() < 5) setLeftPanelWidth(18);
-    },
-    leftPanelWidth,
-    setLeftPanelWidth: (v: number) => {
-      setLeftPanelWidth(v);
-      savePanelWidth('left', v);
-    },
-  });
+  const { isResizing, leftDragWidth, leftRevealMinPx, leftMinWidthPct, startLeftResize } =
+    usePanelResize({
+      chatPageRef: () => pageRef,
+      isLeftCollapsed,
+      setLeftCollapsed: (collapsed: boolean) => {
+        setIsLeftCollapsed(collapsed);
+        savePanelCollapsed('left', collapsed);
+        if (!collapsed && leftPanelWidth() < 5) setLeftPanelWidth(18);
+      },
+      leftPanelWidth,
+      setLeftPanelWidth: (v: number) => {
+        setLeftPanelWidth(v);
+        savePanelWidth('left', v);
+      },
+    });
 
-  const displayLeftWidth = () => leftDragWidth() ?? leftPanelWidth();
+  // Clamp to the fixed 290px floor so window shrinking cannot squeeze the panel below it.
+  const displayLeftWidth = () => leftDragWidth() ?? Math.max(leftPanelWidth(), leftMinWidthPct());
   const leftPanelCollapsed = () => isLeftCollapsed() && leftDragWidth() === null;
 
   /** Currently selected tool row (undefined when the id points at a deleted tool). */
@@ -531,6 +533,7 @@ const HarnessPage: Component = () => {
         width={displayLeftWidth()}
         isCollapsed={leftPanelCollapsed()}
         revealMinPx={leftRevealMinPx()}
+        minWidthPct={leftMinWidthPct()}
         onToggle={(e) => {
           e.stopPropagation();
           const next = !isLeftCollapsed();

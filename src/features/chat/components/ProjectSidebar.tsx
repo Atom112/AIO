@@ -63,6 +63,8 @@ interface ProjectSidebarProps {
   onOpenSettings: (assistantId: string) => void;
   /** Layout width (px) for expanded content: when narrowing, content keeps this width and is revealed by clipping at the panel's left edge */
   revealMinPx?: number;
+  /** Narrowest settled expanded width as a percentage of the page width (fixed 290px floor at the current window size). */
+  minWidthPct?: number;
   /** Topic whose name is being edited (shared with the topic lists). */
   editingTopicId: string | null;
   setEditingTopicId: (id: string | null) => void;
@@ -95,7 +97,7 @@ const footerIconButton =
 const EXPANDED_PAD_X = 6;
 /** Page container left inset (ChatPage root px-[6px]); the panel adds the same value to its right padding so both sides match. */
 const PAGE_SIDE_INSET_PX = 6;
-/** Content-box inset of the 15% minimal panel: both horizontal paddings plus a 2px reveal safety margin. */
+/** Content-box inset of the minimal expanded panel: both horizontal paddings plus a 2px reveal safety margin. */
 export const PROJECT_SIDEBAR_REVEAL_INSET_PX = 2 * EXPANDED_PAD_X + PAGE_SIDE_INSET_PX + 2;
 
 const DIALOG_ASST_ID = 'default-assistant-id';
@@ -383,8 +385,10 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
     return allProjects;
   });
 
+  /** Narrowest settled expanded width (%): defaults to the legacy 15% when no live floor is supplied. */
+  const minWidthPct = () => props.minWidthPct ?? 15;
   /** Expansion ratio 0-1: used to interpolate padding and fade content in by width */
-  const expandRatio = () => Math.min(Math.max(props.width / 15, 0), 1);
+  const expandRatio = () => Math.min(Math.max(props.width / minWidthPct(), 0), 1);
   /**
    * Expanded-content opacity: meets the rail icons' fade-out curve end to end (crossing at 4%-5%),
    * so at any width at least one of the two content layers stays visible with no empty transition frames;
@@ -394,15 +398,15 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
   /**
    * Curtain soft-transition mask: computes the right-edge fade zone from the exact overflow amount
    * (covering the whole clipped region plus a 20px margin) so no raw clip line is exposed: icons stay sharp
-   * while labels fade out instead of being cut mid-glyph. Back at 15% width (no overflow) the fade zone
-   * collapses to 0 for a seamless switch. Container width is derived from revealMin: revealMin = base*0.15 - PROJECT_SIDEBAR_REVEAL_INSET_PX (ChatPage uses the same inset).
+   * while labels fade out instead of being cut mid-glyph. Back at the minimal width (no overflow) the fade zone
+   * collapses to 0 for a seamless switch. Container width is derived from revealMin: revealMin = minWidth - PROJECT_SIDEBAR_REVEAL_INSET_PX (ChatPage uses the same inset).
    */
   const revealMask = () => {
     const w = props.width;
-    if (props.isCollapsed || w >= 15) return 'none';
+    if (props.isCollapsed) return 'none';
     const revealMin = props.revealMinPx ?? 0;
     if (revealMin <= 0) return 'none';
-    const base = (revealMin + PROJECT_SIDEBAR_REVEAL_INSET_PX) / 0.15;
+    const base = (revealMin + PROJECT_SIDEBAR_REVEAL_INSET_PX) / (minWidthPct() / 100);
     const contentPx = (w / 100) * base - 2 * padX() - PAGE_SIDE_INSET_PX; // subtract the asymmetric horizontal padding
     const overflowPx = revealMin - contentPx;
     if (overflowPx <= 0.5) return 'none';

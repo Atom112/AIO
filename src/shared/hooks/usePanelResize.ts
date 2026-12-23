@@ -29,9 +29,23 @@ export interface PanelResizeDeps {
 
 /** Collapsed rail width of the left panel (kept in sync with ProjectSidebar). */
 const LEFT_RAIL_WIDTH_PX = 54;
+/** Narrowest expanded width of the left panel: a fixed pixel floor independent of window size. */
+export const LEFT_MIN_WIDTH_PX = 290;
 const LEFT_MAX_WIDTH_PCT = 30;
 /** Release deadzone (px): dragging out less than this counts as not really opened → collapse on release. */
 const LEFT_RELEASE_DEADZONE_PX = 12;
+
+/**
+ * Percentage basis for the left panel's CSS width: the page root's content box
+ * (clientWidth minus horizontal padding), matching how CSS `width: %` resolves.
+ */
+const measureWidthBasisPx = (root: HTMLDivElement | undefined): number => {
+  if (!root) return window.innerWidth;
+  const style = getComputedStyle(root);
+  const contentPx =
+    root.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+  return Math.max(contentPx, 1);
+};
 
 export function usePanelResize(deps: PanelResizeDeps) {
   const { chatPageRef, isLeftCollapsed, setLeftCollapsed, leftPanelWidth, setLeftPanelWidth } =
@@ -50,26 +64,30 @@ export function usePanelResize(deps: PanelResizeDeps) {
    */
   const [rightDragWidth, setRightDragWidth] = createSignal<number | null>(null);
   /**
-   * "Curtain" layout width of the expanded content (px, = content-box width of the 15% minimal panel).
+   * "Curtain" layout width of the expanded content (px, = content-box width of the minimal 290px panel).
    * While narrowing, content neither reflows nor fades — it is progressively clipped by the panel's left
    * edge (curtain reveal), avoiding an empty transition frame with both content sets invisible.
    */
   const [leftRevealMinPx, setLeftRevealMinPx] = createSignal(0);
+  /** Live page width basis (content box px); drives the fixed-pixel minimum expressed as a percentage. */
+  const [leftBasePx, setLeftBasePx] = createSignal(window.innerWidth);
+  /** Narrowest settled expanded width in percentage of the current page width (fixed 290px floor). */
+  const leftMinWidthPct = () => (LEFT_MIN_WIDTH_PX / Math.max(leftBasePx(), 1)) * 100;
   /** rAF id of the release snap animation: cancelled when a new drag starts so it never fights the user's gesture */
   let leftSnapRaf: number | undefined;
 
-  // Curtain-reveal target width: content-box width of the 15% minimal panel (horizontal padding sum
-  // plus a 2px safety margin so content never overflows at 15%); recomputed on resize; the sidebar's
-  // reveal mask inverts the same inset to recover the container width.
+  // Curtain-reveal target width: content-box width of the minimal expanded panel (horizontal padding sum
+  // plus a 2px safety margin so content never overflows at 290px); the sidebar's reveal mask inverts the
+  // same inset with the live minimum percentage to recover the container width.
   const leftRevealInsetPx = deps.leftRevealInsetPx ?? 38;
   onMount(() => {
-    const updateRevealMin = () => {
-      const base = chatPageRef()?.clientWidth ?? window.innerWidth;
-      setLeftRevealMinPx(Math.max(base * 0.15 - leftRevealInsetPx, 120));
+    const updateMetrics = () => {
+      setLeftBasePx(measureWidthBasisPx(chatPageRef()));
+      setLeftRevealMinPx(Math.max(LEFT_MIN_WIDTH_PX - leftRevealInsetPx, 120));
     };
-    updateRevealMin();
-    window.addEventListener('resize', updateRevealMin);
-    onCleanup(() => window.removeEventListener('resize', updateRevealMin));
+    updateMetrics();
+    window.addEventListener('resize', updateMetrics);
+    onCleanup(() => window.removeEventListener('resize', updateMetrics));
     onCleanup(() => {
       if (leftSnapRaf !== undefined) cancelAnimationFrame(leftSnapRaf);
     });
@@ -82,10 +100,10 @@ export function usePanelResize(deps: PanelResizeDeps) {
    *   width when collapsed, the DOM-measured rendered width when expanded (the handle sits at the
    *   panel's right edge, so measuring guarantees zero first-frame displacement and no jump).
    *   Width delta = cursor delta, strictly 1:1;
-   * - Percentage conversion uses `clientWidth` (content width), matching how CSS `width:%` resolves;
+   * - Percentage conversion uses the page content box, matching how CSS `width:%` resolves;
    * - Minimum width: tracking width never drops below the collapsed rail width, so the handle cannot
    *   be dragged to the far left and content never overflows;
-   * - Release snap: pinned at the minimum or still inside the deadzone -> collapse; otherwise land at >= 15% and remember.
+   * - Release snap: pinned at the minimum or still inside the deadzone -> collapse; otherwise land at >= 290px and remember.
    */
   const startLeftResize = (e: MouseEvent) => {
     // user re-grabbed the handle: cancel the in-flight snap animation, the gesture takes over
@@ -93,9 +111,11 @@ export function usePanelResize(deps: PanelResizeDeps) {
       cancelAnimationFrame(leftSnapRaf);
       leftSnapRaf = undefined;
     }
-    const cssBase = chatPageRef()?.clientWidth ?? window.innerWidth;
+    const cssBase = measureWidthBasisPx(chatPageRef());
     const wasCollapsed = isLeftCollapsed();
-    const doCollapse = LEFT_RAIL_WIDTH_PX / cssBase; // narrowest tracking width (%)
+    const doCollapse = (LEFT_RAIL_WIDTH_PX / cssBase) * 100; // narrowest tracking width (%)
+    const minPct = (LEFT_MIN_WIDTH_PX / cssBase) * 100; // narrowest settled expanded width (%)
+    const maxPct = Math.max(LEFT_MAX_WIDTH_PCT, minPct);
     // panel's current occupied pixel width: rail width when collapsed; measured when expanded (falls back to the remembered width if unmeasurable)
     const handleEl = e.currentTarget instanceof Element ? e.currentTarget : null;
     const measuredPx = handleEl?.parentElement?.getBoundingClientRect().width ?? 0;
@@ -111,7 +131,7 @@ export function usePanelResize(deps: PanelResizeDeps) {
 
     const handleMove = (moveEvent: MouseEvent) => {
       const pct = ((moveEvent.clientX - anchorX) / cssBase) * 100;
-      setLeftDragWidth(Math.min(Math.max(pct, doCollapse), LEFT_MAX_WIDTH_PCT));
+      setLeftDragWidth(Math.min(Math.max(pct, doCollapse), maxPct));
     };
 
     const stopResize = () => {
@@ -130,10 +150,10 @@ export function usePanelResize(deps: PanelResizeDeps) {
         setLeftCollapsed(true);
         return;
       }
-      // Opened: ease the preview width to the snap target (>= 15%) with rAF.
+      // Opened: ease the preview width to the snap target (>= 290px) with rAF.
       // Mask/padding/opacity follow each frame's width, so the ending has no hard clip or jump;
       // isResizing stays true (CSS transitions disabled) during it to avoid double smoothing.
-      const target = Math.max(dragged, 15);
+      const target = Math.min(Math.max(dragged, minPct), maxPct);
       const durationMs = 250;
       const start = performance.now();
       const step = (now: number) => {
@@ -189,6 +209,7 @@ export function usePanelResize(deps: PanelResizeDeps) {
     isResizing,
     leftDragWidth,
     leftRevealMinPx,
+    leftMinWidthPct,
     rightDragWidth,
     startLeftResize,
     startResizeRight,

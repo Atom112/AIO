@@ -28,6 +28,13 @@ export interface WorkbenchSidebarPanelProps {
 const PAGE_SIDE_INSET_PX = 6;
 /** Collapsed rail width: 54px leaves 12px on each side of the icons. */
 const RAIL_WIDTH_PX = 54;
+/**
+ * Static inner padding that keeps the expanded workbench content at its visual
+ * 15px inset while the panel chrome animates its padding with chat-page parity.
+ */
+const CONTENT_PAD_TOP_PX = 13;
+const CONTENT_PAD_X_PX = 9;
+const CONTENT_PAD_BOTTOM_PX = 11;
 
 /** Flexible add-button pill style shared by the workbench sidebars' resize handle. */
 const pillClass =
@@ -53,17 +60,17 @@ export const WorkbenchSidebarPanel: Component<WorkbenchSidebarPanelProps> = (pro
     const revealMin = props.revealMinPx ?? 0;
     if (revealMin <= 0) return 'none';
     const base = (revealMin + 38) / 0.15;
-    const contentPx = (w / 100) * base - 2 * padX() - PAGE_SIDE_INSET_PX;
+    const contentPx = (w / 100) * base - 2 * padX() - PAGE_SIDE_INSET_PX - 2 * CONTENT_PAD_X_PX;
     const overflowPx = revealMin - contentPx;
     if (overflowPx <= 0.5) return 'none';
     const fadePx = Math.min(overflowPx + 20, contentPx * 0.6);
     return `linear-gradient(to right, black calc(100% - ${fadePx}px), transparent 100%)`;
   };
-  /** Effective padding (px): rail value when collapsed; interpolated to 15px by width. */
-  const padY = () => (props.isCollapsed ? 6 : 6 + 9 * expandRatio());
-  const padX = () => (props.isCollapsed ? 4 : 4 + 11 * expandRatio());
-  /** Top inset keeps the logo's optical top and left insets equal while animating. */
-  const padTop = () => (props.isCollapsed ? 6 : padX() + 5);
+  // Panel padding animates with the same endpoints as ProjectSidebar (chat). The
+  // expanded workbench content keeps its larger inset inside the inner wrapper.
+  const padY = () => (props.isCollapsed ? 6 : 6 - 2 * expandRatio());
+  const padX = () => (props.isCollapsed ? 4 : 4 + 2 * expandRatio());
+  const padTop = () => (props.isCollapsed ? 6 : 6 + expandRatio());
 
   return (
     <div
@@ -76,7 +83,7 @@ export const WorkbenchSidebarPanel: Component<WorkbenchSidebarPanelProps> = (pro
         width: props.isCollapsed ? `${RAIL_WIDTH_PX}px` : `${props.width}%`,
         // Right padding exceeds the left by PAGE_SIDE_INSET_PX to compensate the page container's left inset
         padding: `${padTop()}px ${padX() + PAGE_SIDE_INSET_PX}px ${padY()}px ${padX()}px`,
-        '--sidebar-brand-pad-left': `${padX()}px`,
+        '--sidebar-brand-pad-left': `${padX() + CONTENT_PAD_X_PX}px`,
         transition: props.isResizing ? 'none' : 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
       }}
       onContextMenu={(e) => e.preventDefault()}
@@ -98,7 +105,10 @@ export const WorkbenchSidebarPanel: Component<WorkbenchSidebarPanelProps> = (pro
         >
           <div
             class="h-full w-full flex flex-col overflow-hidden"
-            style={{ 'min-width': 'var(--reveal-min, 0px)' }}
+            style={{
+              padding: `${CONTENT_PAD_TOP_PX}px ${CONTENT_PAD_X_PX}px ${CONTENT_PAD_BOTTOM_PX}px ${CONTENT_PAD_X_PX}px`,
+              'min-width': `calc(var(--reveal-min, 0px) + ${2 * CONTENT_PAD_X_PX}px)`,
+            }}
           >
             {props.expanded}
           </div>

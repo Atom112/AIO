@@ -159,6 +159,9 @@ export const WorkbenchModeMenu: Component<{
         // roots expose their current horizontal padding, so undo any extra
         // inset beyond the 6px logo offset.
         'margin-left': props.inRail ? undefined : 'calc(6px - var(--sidebar-brand-pad-left, 6px))',
+        // Keep the expanded mark locked to the collapsed logo position while the
+        // panel padding eases during collapse/expand (same curve as the panel).
+        transition: props.inRail ? undefined : 'margin-left 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
       }}
     >
       {/* Invisible flow sizer mirroring the trigger for every label and the

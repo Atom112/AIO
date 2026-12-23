@@ -26,6 +26,7 @@ import {
   setShowProjectCreateModal,
   openSettingsTab,
   setSettingsTabActive,
+  setPendingSearchJump,
 } from '../../../core/store/store';
 import { deleteProject as deleteProjectApi, listProjects } from '../../../core/api/project';
 import Icon from '../../../shared/components/Icon';
@@ -44,10 +45,10 @@ import {
 } from '../../../core/store/layout';
 import ProjectCreateModal from './ProjectCreateModal';
 import TopicList from './TopicList';
+import TopicSearchModal from './TopicSearchModal';
 import {
   SidebarBrandHeader,
   SidebarBrandLogo,
-  SidebarSettingsRow,
   WorkbenchModeMenu,
 } from '../../../shared/components/SidebarChrome';
 import { t } from '../../../core/i18n';
@@ -82,8 +83,12 @@ const sidebarSectionTitle =
 const sectionAddButton =
   'flex items-center justify-center shrink-0 w-7 h-7 rounded-full bg-transparent text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)] transition-colors cursor-pointer';
 
-/** The drawer may grow up to this fraction of the space above the settings row. */
+/** The drawer may grow up to this fraction of the space above the footer. */
 const DRAWER_MAX_RATIO = 0.6;
+
+/** Rounded-square icon button used in the bottom-left sidebar footer. */
+const footerIconButton =
+  'flex items-center justify-center shrink-0 w-9 h-9 rounded-lg border-none bg-transparent cursor-pointer transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)]';
 
 /** Expanded horizontal padding (px); reduced from the legacy 15px so sidebar content sits closer to both edges. */
 const EXPANDED_PAD_X = 6;
@@ -160,6 +165,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
   const [drawerExpanded, setDrawerExpanded] = createSignal(loadTopicDrawerExpanded());
   const [drawerHeight, setDrawerHeight] = createSignal(loadTopicDrawerHeight());
   const [isResizingDrawer, setIsResizingDrawer] = createSignal(false);
+  const [topicSearchOpen, setTopicSearchOpen] = createSignal(false);
   let drawerHostRef: HTMLDivElement | undefined;
 
   const toggleTopicDrawer = () => {
@@ -643,7 +649,6 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                             props.onExportTopic(topicId);
                           }}
                           onSelectTopic={(_assistantId, topicId) => selectChatTopic(topicId)}
-                          showSearch
                           showCollab
                         />
                       )}
@@ -653,8 +658,30 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
               </div>
             </div>
 
-            {/* Settings entry: bottom-left corner of the sidebar */}
-            <SidebarSettingsRow onOpen={() => openSettingsTab()} />
+            {/* Bottom-left actions: search (opens the history dialog) + settings, icon-only */}
+            <div
+              class="shrink-0 mt-1 pt-2 mb-0.5 border-t flex items-center gap-1"
+              style={{ 'border-color': 'var(--border-dim)' }}
+            >
+              <button
+                type="button"
+                class={footerIconButton}
+                title={t('chat.searchHistory')}
+                aria-label={t('chat.searchHistory') as string}
+                onClick={() => setTopicSearchOpen(true)}
+              >
+                <Icon name="search" size={17} />
+              </button>
+              <button
+                type="button"
+                class={footerIconButton}
+                title={t('nav.settings')}
+                aria-label={t('nav.settings') as string}
+                onClick={() => openSettingsTab()}
+              >
+                <Icon src="/icons/app-logo/settings-gear.svg" class="w-[18px] h-[18px]" />
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -732,6 +759,23 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
             onCreated={handleProjectCreated}
           />
         </Portal>
+      </Show>
+
+      {/* Chat history search dialog: opened from the footer search button */}
+      <Show when={topicSearchOpen()}>
+        <TopicSearchModal
+          assistant={chatAssistant()}
+          onClose={() => setTopicSearchOpen(false)}
+          onSelectTopic={(topicId) => {
+            selectChatTopic(topicId);
+            setTopicSearchOpen(false);
+          }}
+          onSelectMatch={(m) => {
+            selectChatTopic(m.topicId);
+            setPendingSearchJump({ topicId: m.topicId, messageId: m.messageId });
+            setTopicSearchOpen(false);
+          }}
+        />
       </Show>
 
       {/* Resize handle: 6px grab strip centered on the panel edge; when collapsed it can still be dragged outward to expand */}

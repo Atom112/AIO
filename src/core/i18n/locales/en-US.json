@@ -260,6 +260,7 @@
   "chat.renameTopic": "Rename topic",
   "chat.resendMessage": "Resend",
   "chat.scrollLatest": "Scroll to latest message",
+  "chat.historyTitle": "Chat history",
   "chat.searchHistory": "Search chat history",
   "chat.searchNoResults": "No matching messages",
   "chat.selectedMessages": "{{count}} selected",

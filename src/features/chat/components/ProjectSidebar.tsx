@@ -380,17 +380,16 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
   };
   /** Collapsed rail width: 54px leaves 12px on each side of the icons (matching the window-edge spacing), centering icons between window edge and panel edge */
   const RAIL_WIDTH_PX = 54;
-  /** Effective vertical padding (px): rail value when collapsed; when expanded, interpolated from the rail value to 15px by width */
-  const padY = () => (props.isCollapsed ? 6 : 6 + 9 * expandRatio());
+  /** Effective bottom padding (px): matches the 12px visual left/top/bottom inset (page pb 6 + settings row margin 2). */
+  const padY = () => (props.isCollapsed ? 6 : 6 - 2 * expandRatio());
   /** Effective horizontal padding (px): rail value when collapsed; expanded interpolates up to EXPANDED_PAD_X. */
   const padX = () => (props.isCollapsed ? 4 : 4 + (EXPANDED_PAD_X - 4) * expandRatio());
   /**
-   * Top inset: the expanded header must sit in the same 40px band as the chat
-   * tab strip (same 1px page top inset), so the logo/app icons and the tabs share
-   * one horizontal center line. Collapsed keeps the rail inset. Kept independent
-   * of the horizontal padding so the header stays vertically aligned.
+   * Top inset: places the brand row's visual top inset at 12px, matching the 12px
+   * visual left inset (page 6 + padX 6); the header stays vertically aligned with
+   * the logo and independent of the horizontal padding.
    */
-  const padTop = () => (props.isCollapsed ? 6 : 9 + 11 * expandRatio());
+  const padTop = () => (props.isCollapsed ? 6 : 6 + expandRatio());
 
   return (
     <div
@@ -408,7 +407,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
       }}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <SidebarBrandLogo />
+      <SidebarBrandLogo topPx={11} />
       <div class="relative flex-1 min-h-0">
         {/* Expanded state - curtain-style soft reveal: content keeps its full layout without reflow, the part beyond the panel is clipped, and the right edge uses a mask fade instead of a hard clip */}
         <div
@@ -670,7 +669,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
           transition: props.isResizing ? 'none' : 'opacity 0.3s ease-out',
         }}
       >
-        <div class="flex flex-col items-center gap-3 pt-[72px] pb-2 h-full">
+        <div class="flex flex-col items-center gap-3 pt-[59px] pb-2 h-full">
           <WorkbenchModeMenu section="chat" inRail />
           <div class="flex-1 w-full" />
           <button

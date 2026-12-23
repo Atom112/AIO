@@ -243,13 +243,15 @@ export const WorkbenchModeMenu: Component<{
 /**
  * Brand logo shared by the expanded header and collapsed rail: rendered once
  * at a fixed offset inside the sidebar panel root so it never moves when the
- * panel collapses or expands.
+ * panel collapses or expands. `topPx` lets a sidebar whose horizontal inset
+ * differs from the default match its visual top and left margins.
  */
-export const SidebarBrandLogo: Component = () => (
+export const SidebarBrandLogo: Component<{ topPx?: number }> = (props) => (
   <img
     src="/icons/app-logo/logo.svg"
     alt="AIO"
-    class="absolute top-[24px] left-[6px] w-9 h-9 object-contain block select-none pointer-events-none z-20 [app-region:no-drag]"
+    class="absolute left-[6px] w-9 h-9 object-contain block select-none pointer-events-none z-20 [app-region:no-drag]"
+    style={{ top: `${props.topPx ?? 24}px` }}
   />
 );
 

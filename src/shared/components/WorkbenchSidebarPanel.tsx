@@ -29,10 +29,10 @@ const PAGE_SIDE_INSET_PX = 6;
 /** Collapsed rail width: 54px leaves 12px on each side of the icons. */
 const RAIL_WIDTH_PX = 54;
 /**
- * Static inner padding that keeps the expanded workbench content at its visual
- * 15px inset while the panel chrome animates its padding with chat-page parity.
+ * Static inner padding that keeps the expanded workbench content's side/bottom
+ * inset while the panel chrome animates its padding with chat-page parity. The
+ * top stays 0 so the brand row aligns with the chat sidebar.
  */
-const CONTENT_PAD_TOP_PX = 13;
 const CONTENT_PAD_X_PX = 9;
 const CONTENT_PAD_BOTTOM_PX = 11;
 
@@ -89,7 +89,7 @@ export const WorkbenchSidebarPanel: Component<WorkbenchSidebarPanelProps> = (pro
       onContextMenu={(e) => e.preventDefault()}
     >
       <Show when={props.isCollapsed}>
-        <SidebarBrandLogo />
+        <SidebarBrandLogo topPx={11} />
       </Show>
       <div class="relative flex-1 min-h-0">
         {/* Expanded layer — curtain-style soft reveal: content keeps its full layout
@@ -106,7 +106,7 @@ export const WorkbenchSidebarPanel: Component<WorkbenchSidebarPanelProps> = (pro
           <div
             class="h-full w-full flex flex-col overflow-hidden"
             style={{
-              padding: `${CONTENT_PAD_TOP_PX}px ${CONTENT_PAD_X_PX}px ${CONTENT_PAD_BOTTOM_PX}px ${CONTENT_PAD_X_PX}px`,
+              padding: `0 ${CONTENT_PAD_X_PX}px ${CONTENT_PAD_BOTTOM_PX}px ${CONTENT_PAD_X_PX}px`,
               'min-width': `calc(var(--reveal-min, 0px) + ${2 * CONTENT_PAD_X_PX}px)`,
             }}
           >

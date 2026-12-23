@@ -142,7 +142,7 @@ const HarnessSidebar: Component<HarnessSidebarProps> = (props) => {
         </>
       }
       rail={
-        <div class="flex flex-col items-center gap-3 pt-[72px] pb-2 h-full">
+        <div class="flex flex-col items-center gap-3 pt-[59px] pb-2 h-full">
           <WorkbenchModeMenu section="harness" inRail />
           <div class="flex flex-col items-center gap-1 flex-1 w-full overflow-y-auto">
             <button

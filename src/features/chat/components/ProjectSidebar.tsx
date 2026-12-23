@@ -572,20 +572,12 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                   </div>
                 </Show>
                 <div
-                  class="px-2 py-1.5 flex items-center justify-between gap-2 cursor-pointer select-none hover:bg-[var(--hover-bg)] transition-colors"
+                  class="px-2 py-1.5 flex items-center justify-between gap-2 cursor-pointer select-none"
                   onClick={toggleTopicDrawer}
                 >
-                  <div class="flex items-center gap-2 min-w-0">
-                    <span class="flex items-center justify-center shrink-0 w-6 h-6 rounded-md bg-[rgba(var(--text-base-rgb),0.08)] text-[rgba(var(--text-base-rgb),0.6)]">
-                      <Icon name="chat" size={13} />
-                    </span>
-                    <span class="text-[0.85rem] font-medium text-[rgba(var(--text-base-rgb),0.75)] truncate">
-                      {t('chat.sidebar.topics')}
-                    </span>
-                    <span class="px-1.5 py-0.5 text-[10px] font-semibold rounded-full tabular-nums bg-[rgba(var(--text-base-rgb),0.08)] text-[rgba(var(--text-base-rgb),0.55)]">
-                      {chatAssistant()?.topics?.length ?? 0}
-                    </span>
-                  </div>
+                  <span class="text-[0.85rem] font-medium text-[rgba(var(--text-base-rgb),0.75)] truncate">
+                    {t('chat.sidebar.topics')}
+                  </span>
                   <div class="flex items-center gap-0.5 shrink-0">
                     <button
                       type="button"

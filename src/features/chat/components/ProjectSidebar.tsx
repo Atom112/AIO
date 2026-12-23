@@ -12,6 +12,7 @@ import { Portal } from 'solid-js/web';
 import {
   datas,
   currentAssistantId,
+  currentTopicId,
   setCurrentAssistantId,
   setCurrentTopicId,
   projects,
@@ -143,6 +144,16 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
   /** Assistant of a project (may be absent until the project is opened once). */
   const projectAssistant = (projectId: string) =>
     datas.assistants.find((a) => a.projectId === projectId);
+  /** Search scope: the plain chat assistant plus every project assistant. */
+  const searchAssistants = createMemo(() =>
+    datas.assistants.filter((a) => a.id === DIALOG_ASST_ID || a.projectId),
+  );
+  /** Project label for a search result owned by a project assistant. */
+  const projectNameFor = (assistantId: string) => {
+    const asst = datas.assistants.find((a) => a.id === assistantId);
+    if (!asst?.projectId) return undefined;
+    return projects().find((p) => p.id === asst.projectId)?.name;
+  };
 
   // Projects expanded into their topic submenu. The active project always expands
   // so the current context is visible after startup/project switches.
@@ -301,6 +312,20 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
     setCurrentProjectId(null);
     setCurrentAssistantId(DIALOG_ASST_ID);
     setCurrentTopicId(topicId);
+  };
+
+  /** Open a conversation from the search dialog; project assistants switch project first. */
+  const openSearchTopic = async (assistantId: string, topicId: string, messageId?: string) => {
+    setTopicSearchOpen(false);
+    const asst = datas.assistants.find((a) => a.id === assistantId);
+    if (asst?.projectId) {
+      await selectProjectTopic(asst.projectId, topicId);
+    } else {
+      selectChatTopic(topicId);
+    }
+    if (messageId && currentTopicId() === topicId) {
+      setPendingSearchJump({ topicId, messageId });
+    }
   };
 
   /** Create a topic in the pure-chat assistant and switch to it. */
@@ -490,9 +515,6 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                             </button>
                             <Icon name="folder" size={15} class="shrink-0 -ml-1" />
                             <span class="flex-1 min-w-0 truncate -ml-1">{project.name}</span>
-                            <span class="shrink-0 text-[0.7rem] font-medium tabular-nums text-[rgba(var(--text-base-rgb),0.4)]">
-                              {projectAssistant(project.id)?.topics.length ?? 0}
-                            </span>
 
                             <button
                               class={sidebarRowAction}
@@ -666,20 +688,20 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
               <button
                 type="button"
                 class={footerIconButton}
-                title={t('chat.searchHistory')}
-                aria-label={t('chat.searchHistory') as string}
-                onClick={() => setTopicSearchOpen(true)}
-              >
-                <Icon name="search" size={17} />
-              </button>
-              <button
-                type="button"
-                class={footerIconButton}
                 title={t('nav.settings')}
                 aria-label={t('nav.settings') as string}
                 onClick={() => openSettingsTab()}
               >
                 <Icon src="/icons/app-logo/settings-gear.svg" class="w-[18px] h-[18px]" />
+              </button>
+              <button
+                type="button"
+                class={footerIconButton}
+                title={t('chat.searchHistory')}
+                aria-label={t('chat.searchHistory') as string}
+                onClick={() => setTopicSearchOpen(true)}
+              >
+                <Icon name="search" size={17} />
               </button>
             </div>
           </div>
@@ -764,17 +786,11 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
       {/* Chat history search dialog: opened from the footer search button */}
       <Show when={topicSearchOpen()}>
         <TopicSearchModal
-          assistant={chatAssistant()}
+          assistants={searchAssistants()}
+          projectNameFor={projectNameFor}
           onClose={() => setTopicSearchOpen(false)}
-          onSelectTopic={(topicId) => {
-            selectChatTopic(topicId);
-            setTopicSearchOpen(false);
-          }}
-          onSelectMatch={(m) => {
-            selectChatTopic(m.topicId);
-            setPendingSearchJump({ topicId: m.topicId, messageId: m.messageId });
-            setTopicSearchOpen(false);
-          }}
+          onSelectTopic={(assistantId, topicId) => void openSearchTopic(assistantId, topicId)}
+          onSelectMatch={(m) => void openSearchTopic(m.assistantId, m.topicId, m.messageId)}
         />
       </Show>
 

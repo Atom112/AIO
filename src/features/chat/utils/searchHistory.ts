@@ -13,6 +13,8 @@
 import type { Assistant, Message, Topic } from '../../../core/store/types';
 
 export interface ChatSearchMatch {
+  /** Assistant that owns the matched topic (default chat or a project assistant). */
+  assistantId: string;
   topicId: string;
   topicName: string;
   messageId: string;
@@ -69,6 +71,7 @@ export function searchChatHistory(assistant: Assistant, query: string): ChatSear
       if (at < 0) continue;
       const hitEnd = at + q.length;
       out.push({
+        assistantId: assistant.id,
         topicId: topic.id,
         topicName: topic.name,
         messageId: msg.id,
@@ -89,6 +92,22 @@ export function searchChatHistory(assistant: Assistant, query: string): ChatSear
               : '',
         },
       });
+    }
+  }
+  return out;
+}
+
+/**
+ * Search across the default chat assistant and every project assistant.
+ * Results keep the shared cap so a single hot term cannot flood the dialog.
+ */
+export function searchAllChatHistories(assistants: Assistant[], query: string): ChatSearchMatch[] {
+  if (!query.trim()) return [];
+  const out: ChatSearchMatch[] = [];
+  for (const assistant of assistants) {
+    for (const match of searchChatHistory(assistant, query)) {
+      out.push(match);
+      if (out.length >= MAX_MATCHES) return out;
     }
   }
   return out;

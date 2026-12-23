@@ -1,22 +1,25 @@
 /**
  * Chat history search dialog: a centered modal opened from the sidebar's search
- * button. Empty query lists the assistant's conversations (recent-first order);
- * a query searches message text and jumps to the matching message on selection.
+ * button. Empty query lists every conversation of the chat and project
+ * assistants; a query searches message text across them and jumps to the
+ * matching message on selection.
  */
-import { Component, For, Show, createSignal, onCleanup, onMount } from 'solid-js';
+import { Component, For, Show, createMemo, createSignal, onCleanup, onMount } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import type { Assistant } from '../../../core/store/types';
 import { t } from '../../../core/i18n';
 import Icon from '../../../shared/components/Icon';
 import { btnClose } from '../../../shared/components/buttonStyles';
-import { searchChatHistory, type ChatSearchMatch } from '../utils/searchHistory';
+import { searchAllChatHistories, type ChatSearchMatch } from '../utils/searchHistory';
 
 interface TopicSearchModalProps {
-  /** Assistant whose history is searched (pure-chat assistant). */
-  assistant: Assistant | undefined;
+  /** Assistants whose conversations are listed and searched (chat + project assistants). */
+  assistants: Assistant[];
+  /** Project name for a project assistant; undefined for the plain chat assistant. */
+  projectNameFor?: (assistantId: string) => string | undefined;
   onClose: () => void;
   /** Open a conversation from the empty-query list. */
-  onSelectTopic: (topicId: string) => void;
+  onSelectTopic: (assistantId: string, topicId: string) => void;
   /** Jump to the matching message inside its conversation. */
   onSelectMatch: (match: ChatSearchMatch) => void;
 }
@@ -28,13 +31,23 @@ const TopicSearchModal: Component<TopicSearchModalProps> = (props) => {
   let searchDebounce: number | undefined;
   let inputRef: HTMLInputElement | undefined;
 
+  /** All conversations across the search scope, in assistant order. */
+  const allTopics = createMemo(() =>
+    props.assistants.flatMap((asst) =>
+      (asst.topics ?? []).map((topic) => ({
+        assistantId: asst.id,
+        topicId: topic.id,
+        topicName: topic.name,
+      })),
+    ),
+  );
+
   const runSearch = (q: string) => {
-    const asst = props.assistant;
-    if (!q.trim() || !asst) {
+    if (!q.trim()) {
       setResults(null);
       return;
     }
-    setResults(searchChatHistory(asst, q));
+    setResults(searchAllChatHistories(props.assistants, q));
   };
 
   const onSearchInput = (v: string) => {
@@ -45,7 +58,7 @@ const TopicSearchModal: Component<TopicSearchModalProps> = (props) => {
       return;
     }
     // Debounce fires untracked: the assistant scope is read at fire time so a
-    // context switch inside the 150ms window searches the new scope.
+    // context switch inside the 150ms window searches the current scope.
     // eslint-disable-next-line solid/reactivity
     searchDebounce = window.setTimeout(() => runSearch(v), 150);
   };
@@ -64,9 +77,9 @@ const TopicSearchModal: Component<TopicSearchModalProps> = (props) => {
     });
   });
 
-  const selectTopic = (topicId: string) => {
+  const selectTopic = (assistantId: string, topicId: string) => {
     window.clearTimeout(searchDebounce);
-    props.onSelectTopic(topicId);
+    props.onSelectTopic(assistantId, topicId);
   };
 
   const selectMatch = (match: ChatSearchMatch) => {
@@ -77,7 +90,7 @@ const TopicSearchModal: Component<TopicSearchModalProps> = (props) => {
   return (
     <Portal>
       <div
-        class="fixed inset-0 z-[2000] flex items-start justify-center bg-black/25 px-4 pt-[12vh]"
+        class="fixed inset-0 z-[2000] flex items-start justify-center bg-black/25 backdrop-blur-sm px-4 pt-[12vh]"
         onClick={(e) => e.target === e.currentTarget && props.onClose()}
       >
         <div
@@ -163,10 +176,18 @@ const TopicSearchModal: Component<TopicSearchModalProps> = (props) => {
                       onClick={() => selectMatch(m)}
                     >
                       <div
-                        class="text-[11px] truncate mb-0.5"
+                        class="flex items-center gap-1.5 text-[11px] truncate mb-0.5"
                         style={{ color: 'rgba(var(--text-base-rgb),0.5)' }}
                       >
-                        {m.topicName}
+                        <Show when={props.projectNameFor?.(m.assistantId)}>
+                          {(name) => (
+                            <>
+                              <span class="shrink-0">{name()}</span>
+                              <span class="shrink-0 opacity-60">/</span>
+                            </>
+                          )}
+                        </Show>
+                        <span class="truncate">{m.topicName}</span>
                       </div>
                       <div
                         class="text-xs leading-relaxed line-clamp-2 break-words"
@@ -185,7 +206,7 @@ const TopicSearchModal: Component<TopicSearchModalProps> = (props) => {
             </Show>
             <Show when={!query().trim()}>
               <Show
-                when={(props.assistant?.topics.length ?? 0) > 0}
+                when={allTopics().length > 0}
                 fallback={
                   <div
                     class="px-3 py-4 text-xs"
@@ -195,14 +216,32 @@ const TopicSearchModal: Component<TopicSearchModalProps> = (props) => {
                   </div>
                 }
               >
-                <For each={props.assistant?.topics ?? []}>
-                  {(topic) => (
+                <For each={allTopics()}>
+                  {(entry) => (
                     <button
                       type="button"
-                      class="w-full text-left px-3 py-2.5 rounded-md border-none bg-transparent cursor-pointer text-sm text-[rgba(var(--text-base-rgb),0.8)] hover:bg-[var(--hover-bg)] transition-colors duration-150 truncate"
-                      onClick={() => selectTopic(topic.id)}
+                      class="w-full text-left px-3 py-2.5 rounded-md border-none bg-transparent cursor-pointer text-sm text-[rgba(var(--text-base-rgb),0.8)] hover:bg-[var(--hover-bg)] transition-colors duration-150 flex items-center gap-1.5 min-w-0"
+                      onClick={() => selectTopic(entry.assistantId, entry.topicId)}
                     >
-                      {topic.name}
+                      <Show when={props.projectNameFor?.(entry.assistantId)}>
+                        {(name) => (
+                          <>
+                            <span
+                              class="shrink-0 text-[11px]"
+                              style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+                            >
+                              {name()}
+                            </span>
+                            <span
+                              class="shrink-0 text-[11px] opacity-60"
+                              style={{ color: 'rgba(var(--text-base-rgb),0.45)' }}
+                            >
+                              /
+                            </span>
+                          </>
+                        )}
+                      </Show>
+                      <span class="truncate">{entry.topicName}</span>
                     </button>
                   )}
                 </For>

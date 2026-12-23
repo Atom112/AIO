@@ -19,7 +19,7 @@ interface BtwResponseBoxProps {
 const BtwResponseBox: Component<BtwResponseBoxProps> = (props) => {
   return (
     <div
-      class="rounded-lg overflow-hidden w-full my-2"
+      class="rounded-lg overflow-hidden w-[85%] self-center my-2"
       style={{
         border: '1px solid var(--border-dim)',
         background: 'rgba(200,180,255,0.03)',

@@ -1,7 +1,7 @@
 /**
  * SubagentConversationView DOM parity tests (main-topic rendering):
  * the standalone subagent view must render through the same shapes the main
- * conversation uses — no avatar, a full-width content column,
+ * conversation uses — no avatar, a centered max-w-[820px] content column,
  * right-aligned task bubble, one AgentProcessBlock timeline per round, and
  * the final report as bare markdown text.
  *
@@ -155,25 +155,18 @@ describe('SubagentConversationView main-topic parity', () => {
     closeView(host);
   });
 
-  it('has NO avatar and spans the full content column', async () => {
+  it('has NO avatar and constrains content to the main topic 820px column', async () => {
     const host = await mountAndOpen(topicWith(round1, 'complete'));
     // No avatar: the old 36px profile circles are gone
     const avatars = [...host.querySelectorAll('div')].filter((d) =>
       /(^|\s)w-9(\s|$)/.test(d.className),
     );
     expect(avatars.length).toBe(0);
-    // Content rows are no longer capped to a centered 820px column: they share the full column width
-    const rows = [...host.querySelectorAll('div')].filter(
-      (d) =>
-        /(^|\s)flex-col(\s|$)/.test(d.className) &&
-        /(^|\s)w-full(\s|$)/.test(d.className) &&
-        /(^|\s)mb-3(\s|$)/.test(d.className),
-    );
-    expect(rows.length).toBeGreaterThan(0);
-    const capped = [...host.querySelectorAll('div')].filter((d) =>
+    // Content column: the same max-w-[820px] cap the main topic applies
+    const cols = [...host.querySelectorAll('div')].filter((d) =>
       d.className.includes('max-w-[820px]'),
     );
-    expect(capped.length).toBe(0);
+    expect(cols.length).toBeGreaterThan(0);
     closeView(host);
   });
 

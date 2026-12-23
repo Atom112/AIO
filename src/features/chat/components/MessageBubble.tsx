@@ -160,10 +160,10 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
           }}
         >
           <div
-            class={`flex w-full ${msg.role === 'assistant' ? 'items-stretch' : 'justify-end items-start pr-[10px]'}`}
+            class={`flex w-full ${msg.role === 'assistant' ? 'justify-center' : 'justify-end items-start pr-[10px]'}`}
           >
             <div
-              class={`flex flex-col ${msg.role === 'assistant' ? 'w-full items-stretch' : 'max-w-[75%] items-end'}`}
+              class={`flex flex-col ${msg.role === 'assistant' ? 'w-full max-w-[820px] items-stretch px-1' : 'max-w-[75%] items-end'}`}
             >
               <div
                 class={`leading-relaxed max-w-full min-h-[1.5em] break-words group relative ${
@@ -656,7 +656,7 @@ const MessageBubble: Component<MessageBubbleProps> = (props) => {
               };
               return (
                 <div
-                  class="rounded-lg overflow-hidden transition-opacity duration-300 w-full mt-3"
+                  class="rounded-lg overflow-hidden transition-opacity duration-300 w-full max-w-[820px] self-center mt-3"
                   classList={{ 'opacity-40': isReverted() }}
                   style={{
                     border: '1px solid var(--border-dim)',

@@ -22,7 +22,6 @@ import {
   Show,
   Index,
   onCleanup,
-  onMount,
   type JSX,
 } from 'solid-js';
 import Icon from '../../../shared/components/Icon';
@@ -153,18 +152,6 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
   // scroll box; observing it fires no RO on content growth, while the wrapper's height truly grows with the bubble content).
   let contentRef: HTMLDivElement | undefined;
   const [autoScroll, setAutoScroll] = createSignal(true);
-  // Width of the scroll container's reserved scrollbar lane: the fixed header gets the same right
-  // inset so it shares the message column's width.
-  const [scrollGutterPx, setScrollGutterPx] = createSignal(0);
-  onMount(() => {
-    const measureScrollGutter = () => {
-      const el = bodyRef;
-      if (el) setScrollGutterPx(Math.max(el.offsetWidth - el.clientWidth, 0));
-    };
-    measureScrollGutter();
-    window.addEventListener('resize', measureScrollGutter);
-    onCleanup(() => window.removeEventListener('resize', measureScrollGutter));
-  });
   let userScrolledUp = false;
   let suppressScroll = false;
 
@@ -225,10 +212,12 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
   });
 
   // ---- Main-topic assistant row shape (MessageBubble parity) ----
-  // No avatar, no bubble: a full-width column (the same width the main topic gives
-  // assistant text), content bare on the page.
+  // No avatar, no bubble: a centered max-w-[820px] column (the same constraint
+  // the main topic puts on assistant text), content bare on the page.
   const agentRow = (children: JSX.Element) => (
-    <div class="flex flex-col w-full mb-3">{children}</div>
+    <div class="flex flex-col items-center w-full mb-3">
+      <div class="w-full max-w-[820px] px-1">{children}</div>
+    </div>
   );
 
   return (
@@ -236,10 +225,7 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
       {/* Header — identical row styling to the main topic's top action bar
           (h-8, px-1, pb-1.5, no card surface); the subagent identity chips sit
           where the main topic's share/collab controls are. */}
-      <div
-        class="flex h-8 items-center justify-between gap-3 px-1 pb-1.5 shrink-0"
-        style={{ 'padding-right': `${scrollGutterPx() + 4}px` }}
-      >
+      <div class="flex h-8 items-center justify-between gap-3 px-1 pb-1.5 shrink-0">
         <TopicBreadcrumb topic={props.topic} class="flex-1" />
 
         <div class="flex items-center gap-2 shrink-0">

@@ -65,6 +65,30 @@ export const saveTopicFoldState = (assistantId: string, ids: Set<string>): void 
   }
 };
 
+const TOPIC_DRAWER_EXPANDED_KEY = 'chat-topic-drawer-expanded';
+const TOPIC_DRAWER_HEIGHT_KEY = 'chat-topic-drawer-height';
+/** Minimum height (px) of the collapsible topics drawer body. */
+export const TOPIC_DRAWER_MIN_PX = 120;
+const TOPIC_DRAWER_DEFAULT_PX = 224;
+
+/** Topics drawer open flag; absent defaults to open. */
+export const loadTopicDrawerExpanded = (): boolean =>
+  safeGet(TOPIC_DRAWER_EXPANDED_KEY) !== 'false';
+
+export const saveTopicDrawerExpanded = (expanded: boolean): void => {
+  safeSet(TOPIC_DRAWER_EXPANDED_KEY, String(expanded));
+};
+
+/** Drawer body height (px); invalid or below-minimum values fall back to the default. */
+export const loadTopicDrawerHeight = (): number => {
+  const v = Number(safeGet(TOPIC_DRAWER_HEIGHT_KEY));
+  return Number.isFinite(v) && v >= TOPIC_DRAWER_MIN_PX ? v : TOPIC_DRAWER_DEFAULT_PX;
+};
+
+export const saveTopicDrawerHeight = (height: number): void => {
+  safeSet(TOPIC_DRAWER_HEIGHT_KEY, String(Math.round(height)));
+};
+
 const HARNESS_TOOL_FOLD_KEY = 'harness-tool-fold-state';
 
 /**

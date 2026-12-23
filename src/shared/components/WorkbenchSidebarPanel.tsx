@@ -11,7 +11,7 @@ export interface WorkbenchSidebarPanelProps {
   width: number;
   isCollapsed: boolean;
   revealMinPx?: number;
-  /** Narrowest settled expanded width as a percentage of the page width (fixed 290px floor at the current window size). */
+  /** Narrowest settled expanded width as a percentage of the page width (fixed 230px floor at the current window size). */
   minWidthPct?: number;
   isResizing: boolean;
   onToggle: (e: MouseEvent) => void;

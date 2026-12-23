@@ -30,7 +30,7 @@ export interface PanelResizeDeps {
 /** Collapsed rail width of the left panel (kept in sync with ProjectSidebar). */
 const LEFT_RAIL_WIDTH_PX = 54;
 /** Narrowest expanded width of the left panel: a fixed pixel floor independent of window size. */
-export const LEFT_MIN_WIDTH_PX = 290;
+export const LEFT_MIN_WIDTH_PX = 230;
 const LEFT_MAX_WIDTH_PCT = 30;
 /** Release deadzone (px): dragging out less than this counts as not really opened → collapse on release. */
 const LEFT_RELEASE_DEADZONE_PX = 12;
@@ -64,20 +64,20 @@ export function usePanelResize(deps: PanelResizeDeps) {
    */
   const [rightDragWidth, setRightDragWidth] = createSignal<number | null>(null);
   /**
-   * "Curtain" layout width of the expanded content (px, = content-box width of the minimal 290px panel).
+   * "Curtain" layout width of the expanded content (px, = content-box width of the minimal 230px panel).
    * While narrowing, content neither reflows nor fades — it is progressively clipped by the panel's left
    * edge (curtain reveal), avoiding an empty transition frame with both content sets invisible.
    */
   const [leftRevealMinPx, setLeftRevealMinPx] = createSignal(0);
   /** Live page width basis (content box px); drives the fixed-pixel minimum expressed as a percentage. */
   const [leftBasePx, setLeftBasePx] = createSignal(window.innerWidth);
-  /** Narrowest settled expanded width in percentage of the current page width (fixed 290px floor). */
+  /** Narrowest settled expanded width in percentage of the current page width (fixed 230px floor). */
   const leftMinWidthPct = () => (LEFT_MIN_WIDTH_PX / Math.max(leftBasePx(), 1)) * 100;
   /** rAF id of the release snap animation: cancelled when a new drag starts so it never fights the user's gesture */
   let leftSnapRaf: number | undefined;
 
   // Curtain-reveal target width: content-box width of the minimal expanded panel (horizontal padding sum
-  // plus a 2px safety margin so content never overflows at 290px); the sidebar's reveal mask inverts the
+  // plus a 2px safety margin so content never overflows at 230px); the sidebar's reveal mask inverts the
   // same inset with the live minimum percentage to recover the container width.
   const leftRevealInsetPx = deps.leftRevealInsetPx ?? 38;
   onMount(() => {
@@ -103,7 +103,7 @@ export function usePanelResize(deps: PanelResizeDeps) {
    * - Percentage conversion uses the page content box, matching how CSS `width:%` resolves;
    * - Minimum width: tracking width never drops below the collapsed rail width, so the handle cannot
    *   be dragged to the far left and content never overflows;
-   * - Release snap: pinned at the minimum or still inside the deadzone -> collapse; otherwise land at >= 290px and remember.
+   * - Release snap: pinned at the minimum or still inside the deadzone -> collapse; otherwise land at >= 230px and remember.
    */
   const startLeftResize = (e: MouseEvent) => {
     // user re-grabbed the handle: cancel the in-flight snap animation, the gesture takes over
@@ -150,7 +150,7 @@ export function usePanelResize(deps: PanelResizeDeps) {
         setLeftCollapsed(true);
         return;
       }
-      // Opened: ease the preview width to the snap target (>= 290px) with rAF.
+      // Opened: ease the preview width to the snap target (>= 230px) with rAF.
       // Mask/padding/opacity follow each frame's width, so the ending has no hard clip or jump;
       // isResizing stays true (CSS transitions disabled) during it to avoid double smoothing.
       const target = Math.min(Math.max(dragged, minPct), maxPct);

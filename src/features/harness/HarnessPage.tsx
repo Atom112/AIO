@@ -120,7 +120,7 @@ const HarnessPage: Component = () => {
       },
     });
 
-  // Clamp to the fixed 290px floor so window shrinking cannot squeeze the panel below it.
+  // Clamp to the fixed 230px floor so window shrinking cannot squeeze the panel below it.
   const displayLeftWidth = () => leftDragWidth() ?? Math.max(leftPanelWidth(), leftMinWidthPct());
   const leftPanelCollapsed = () => isLeftCollapsed() && leftDragWidth() === null;
 

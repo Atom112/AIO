@@ -63,7 +63,7 @@ interface ProjectSidebarProps {
   onOpenSettings: (assistantId: string) => void;
   /** Layout width (px) for expanded content: when narrowing, content keeps this width and is revealed by clipping at the panel's left edge */
   revealMinPx?: number;
-  /** Narrowest settled expanded width as a percentage of the page width (fixed 290px floor at the current window size). */
+  /** Narrowest settled expanded width as a percentage of the page width (fixed 230px floor at the current window size). */
   minWidthPct?: number;
   /** Topic whose name is being edited (shared with the topic lists). */
   editingTopicId: string | null;

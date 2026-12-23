@@ -185,7 +185,7 @@ const ProviderDetailLazy = lazy(() => import('../settings/ProviderDetailPage'));
 
 const ChatPage: Component = () => {
   const settingsActive = () => settingsTabActive();
-  const [leftPanelWidth, setLeftPanelWidth] = createSignal(loadPanelWidth('left')); // left panel width percentage (topics + projects), default 18%, min 290px, max 30%
+  const [leftPanelWidth, setLeftPanelWidth] = createSignal(loadPanelWidth('left')); // left panel width percentage (topics + projects), default 18%, min 230px, max 30%
   const [isLeftCollapsed, setIsLeftCollapsed] = createSignal(loadPanelCollapsed('left')); // left panel collapsed state
   const [inputMessage, setInputMessage] = createSignal(''); // message text currently in the input box
   const [pendingFiles, setPendingFiles] = createSignal<PendingAttachment[]>([]); // files staged for sending (copied into the app attachment dir, not yet linked to a message)
@@ -209,7 +209,7 @@ const ChatPage: Component = () => {
   let chatPageRef: HTMLDivElement | undefined;
   /**
    * Compute the left panel display width.
-   * @returns {number} live tracking width while dragging, otherwise the remembered width clamped to the fixed 290px floor (collapsed state is rendered as rail width by the child component)
+   * @returns {number} live tracking width while dragging, otherwise the remembered width clamped to the fixed 230px floor (collapsed state is rendered as rail width by the child component)
    */
   const displayLeftWidth = () => leftDragWidth() ?? Math.max(leftPanelWidth(), leftMinWidthPct());
   /**
@@ -236,7 +236,7 @@ const ChatPage: Component = () => {
     ),
   );
 
-  // Curtain-reveal target width: content-box width of the 290px minimal panel (padding sum plus a 2px
+  // Curtain-reveal target width: content-box width of the 230px minimal panel (padding sum plus a 2px
   // safety margin so content never overflows); ProjectSidebar inverts the same inset.
   // See usePanelResize's leftRevealInsetPx.
 

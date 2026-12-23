@@ -154,17 +154,25 @@ export const WorkbenchModeMenu: Component<{
       }}
       style={{ height: `${closedHeightPx()}px` }}
     >
-      {/* Invisible flow sizer mirroring the trigger content plus the card and
-          button paddings, so the closed pill hugs icon + label + chevron at any
-          sidebar width. The absolute card below sizes itself from this width. */}
+      {/* Invisible flow sizer mirroring the trigger and the widest option row
+          (including the card and button paddings), so the pill stays at one
+          fixed content-fit width and opening the menu never stretches it. */}
       <Show when={!props.inRail}>
-        <div
-          class="invisible flex h-8 items-center gap-1 px-2 text-xs font-medium whitespace-nowrap"
-          aria-hidden="true"
-        >
-          <span class="flex items-center justify-center shrink-0">{modeIcon(props.section)}</span>
-          <span>{currentLabel()}</span>
-          <Icon name="chevron-down" size={12} class="shrink-0" />
+        <div class="invisible grid w-max h-8 overflow-hidden" aria-hidden="true">
+          <div class="flex h-8 items-center gap-1 px-2 text-xs font-medium whitespace-nowrap">
+            <span class="flex items-center justify-center shrink-0">{modeIcon(props.section)}</span>
+            <span>{currentLabel()}</span>
+            <Icon name="chevron-down" size={12} class="shrink-0" />
+          </div>
+          <For each={MODE_ORDER}>
+            {(mode) => (
+              <div class="flex h-8 items-center gap-1 px-2 text-xs font-medium whitespace-nowrap">
+                <span class="flex items-center justify-center shrink-0">{modeIcon(mode)}</span>
+                <span>{t(MODE_LABEL[mode])}</span>
+                <span class="w-3 shrink-0" />
+              </div>
+            )}
+          </For>
         </div>
       </Show>
 

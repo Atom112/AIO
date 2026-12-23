@@ -78,7 +78,7 @@ const sidebarEmptyHint =
 
 /** Section heading used by the projects pane; the topics drawer uses the same compact size. */
 const sidebarSectionTitle =
-  'flex items-center h-7 px-2.5 text-[0.75rem] font-medium text-[rgba(var(--text-base-rgb),0.6)] select-none';
+  'flex items-center h-7 px-2.5 text-[0.7rem] font-medium text-[rgba(var(--text-base-rgb),0.6)] select-none';
 
 /** Round icon button used for the section "+" actions. */
 const sectionAddButton =
@@ -478,7 +478,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                     <Icon name="plus" size={14} stroke-width={2.6} />
                   </button>
                 </div>
-                <div class="flex-1 min-h-0 overflow-y-auto mt-2">
+                <div class="flex-1 min-h-0 overflow-y-auto mt-0.5">
                   <For each={projectList()}>
                     {(project) => {
                       const isExpanded = () => expandedProjectIds().has(project.id);
@@ -602,7 +602,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                   </div>
                 </Show>
                 <div class="px-2 py-1.5 flex items-center justify-between gap-2 select-none">
-                  <span class="text-[0.75rem] font-medium text-[rgba(var(--text-base-rgb),0.6)] truncate">
+                  <span class="text-[0.7rem] font-medium text-[rgba(var(--text-base-rgb),0.6)] truncate">
                     {t('chat.sidebar.topics')}
                   </span>
                   <div class="flex items-center gap-0.5 shrink-0">

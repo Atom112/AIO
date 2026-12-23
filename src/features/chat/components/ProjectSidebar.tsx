@@ -85,6 +85,13 @@ const sectionAddButton =
 /** The drawer may grow up to this fraction of the space above the settings row. */
 const DRAWER_MAX_RATIO = 0.6;
 
+/** Expanded horizontal padding (px); reduced from the legacy 15px so sidebar content sits closer to both edges. */
+const EXPANDED_PAD_X = 6;
+/** Page container left inset (ChatPage root px-[6px]); the panel adds the same value to its right padding so both sides match. */
+const PAGE_SIDE_INSET_PX = 6;
+/** Content-box inset of the 15% minimal panel: both horizontal paddings plus a 2px reveal safety margin. */
+export const PROJECT_SIDEBAR_REVEAL_INSET_PX = 2 * EXPANDED_PAD_X + PAGE_SIDE_INSET_PX + 2;
+
 const DIALOG_ASST_ID = 'default-assistant-id';
 
 /**
@@ -357,39 +364,33 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
    * Curtain soft-transition mask: computes the right-edge fade zone from the exact overflow amount
    * (covering the whole clipped region plus a 20px margin) so no raw clip line is exposed: icons stay sharp
    * while labels fade out instead of being cut mid-glyph. Back at 15% width (no overflow) the fade zone
-   * collapses to 0 for a seamless switch. Container width is derived from revealMin: revealMin = base*0.15 - 38 (same as ChatPage, with 2px safety margin).
+   * collapses to 0 for a seamless switch. Container width is derived from revealMin: revealMin = base*0.15 - PROJECT_SIDEBAR_REVEAL_INSET_PX (ChatPage uses the same inset).
    */
   const revealMask = () => {
     const w = props.width;
     if (props.isCollapsed || w >= 15) return 'none';
     const revealMin = props.revealMinPx ?? 0;
     if (revealMin <= 0) return 'none';
-    const base = (revealMin + 38) / 0.15;
+    const base = (revealMin + PROJECT_SIDEBAR_REVEAL_INSET_PX) / 0.15;
     const contentPx = (w / 100) * base - 2 * padX() - PAGE_SIDE_INSET_PX; // subtract the asymmetric horizontal padding
     const overflowPx = revealMin - contentPx;
     if (overflowPx <= 0.5) return 'none';
     const fadePx = Math.min(overflowPx + 20, contentPx * 0.6);
     return `linear-gradient(to right, black calc(100% - ${fadePx}px), transparent 100%)`;
   };
-  /**
-   * Page container left inset (ChatPage root px-[6px]). The panel's right edge sits at the resize handle,
-   * while left-side elements are 6px away from the window edge. Adding the same value to the right padding
-   * makes the spacing to the left window edge and to the panel edge equal (each state keeps its own spacing values).
-   */
-  const PAGE_SIDE_INSET_PX = 6;
   /** Collapsed rail width: 54px leaves 12px on each side of the icons (matching the window-edge spacing), centering icons between window edge and panel edge */
   const RAIL_WIDTH_PX = 54;
-  /** Effective padding (px): rail value when collapsed; when expanded, interpolated from the rail value to 15px by width */
+  /** Effective vertical padding (px): rail value when collapsed; when expanded, interpolated from the rail value to 15px by width */
   const padY = () => (props.isCollapsed ? 6 : 6 + 9 * expandRatio());
-  const padX = () => (props.isCollapsed ? 4 : 4 + 11 * expandRatio());
+  /** Effective horizontal padding (px): rail value when collapsed; expanded interpolates up to EXPANDED_PAD_X. */
+  const padX = () => (props.isCollapsed ? 4 : 4 + (EXPANDED_PAD_X - 4) * expandRatio());
   /**
    * Top inset: the expanded header must sit in the same 40px band as the chat
    * tab strip (same 1px page top inset), so the logo/app icons and the tabs share
-   * one horizontal center line. Collapsed keeps the rail inset.
+   * one horizontal center line. Collapsed keeps the rail inset. Kept independent
+   * of the horizontal padding so the header stays vertically aligned.
    */
-  // Keep the logo's optical top and left insets equal as the panel width animates:
-  // top = 1px page + padTop + 4px inner alignment, left = 6px page + padX + 4px logo margin.
-  const padTop = () => (props.isCollapsed ? 6 : padX() + 5);
+  const padTop = () => (props.isCollapsed ? 6 : 9 + 11 * expandRatio());
 
   return (
     <div
@@ -559,10 +560,7 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                   Selecting a topic leaves any project context and continues in plain chat. */}
               <div
                 class="shrink-0 flex flex-col border-t"
-                style={{
-                  'border-color': 'var(--border-dim)',
-                  background: 'rgba(var(--text-base-rgb),0.025)',
-                }}
+                style={{ 'border-color': 'var(--border-dim)' }}
               >
                 <Show when={drawerExpanded()}>
                   <div

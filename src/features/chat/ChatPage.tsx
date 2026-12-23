@@ -121,7 +121,7 @@ import {
 import { unregisterCommand, resolveSlashCommand } from '../../core/shortcuts';
 import { t } from '../../core/i18n';
 import { isImageGenModel, modelSupportsReasoningEffort } from '../../core/utils/models';
-import ProjectSidebar from './components/ProjectSidebar';
+import ProjectSidebar, { PROJECT_SIDEBAR_REVEAL_INSET_PX } from './components/ProjectSidebar';
 import ProjectSettingsPanel from './components/ProjectSettingsPanel';
 import HarnessToolConfigPage from '../settings/components/HarnessToolConfigPage';
 import ProjectMcpTrustModal from './components/ProjectMcpTrustModal';
@@ -241,8 +241,9 @@ const ChatPage: Component = () => {
     ),
   );
 
-  // Curtain-reveal target width: content-box width of the 15% minimal panel (asymmetric padding 15 left
-  // + 21 right, plus a 2px safety margin so content never overflows at 15%); recomputed on resize; ProjectSidebar infers container width from -38
+  // Curtain-reveal target width: content-box width of the 15% minimal panel (padding sum plus a 2px
+  // safety margin so content never overflows at 15%); ProjectSidebar inverts the same inset.
+  // See usePanelResize's leftRevealInsetPx.
 
   /**
    * Set the left panel collapsed state and persist it (single entry point for collapse/expand, with width fallback).
@@ -262,6 +263,7 @@ const ChatPage: Component = () => {
     setLeftCollapsed,
     leftPanelWidth,
     setLeftPanelWidth,
+    leftRevealInsetPx: PROJECT_SIDEBAR_REVEAL_INSET_PX,
   });
 
   /** Active diff tab in the main tab surface; undefined means the chat/settings view shows instead. */

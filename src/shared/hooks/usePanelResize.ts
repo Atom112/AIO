@@ -23,6 +23,8 @@ export interface PanelResizeDeps {
   setLeftPanelWidth: (v: number) => void;
   /** Fallback commit target for the right panel when the caller passes no onCommit. */
   setRightPanelWidth?: (v: number) => void;
+  /** Horizontal padding sum of the left panel plus the 2px reveal safety margin; defaults to the legacy 38. */
+  leftRevealInsetPx?: number;
 }
 
 /** Collapsed rail width of the left panel (kept in sync with ProjectSidebar). */
@@ -56,13 +58,14 @@ export function usePanelResize(deps: PanelResizeDeps) {
   /** rAF id of the release snap animation: cancelled when a new drag starts so it never fights the user's gesture */
   let leftSnapRaf: number | undefined;
 
-  // Curtain-reveal target width: content-box width of the 15% minimal panel (asymmetric padding 15 left
-  // + 21 right, plus a 2px safety margin so content never overflows at 15%); recomputed on resize;
-  // ProjectSidebar infers container width from -38
+  // Curtain-reveal target width: content-box width of the 15% minimal panel (horizontal padding sum
+  // plus a 2px safety margin so content never overflows at 15%); recomputed on resize; the sidebar's
+  // reveal mask inverts the same inset to recover the container width.
+  const leftRevealInsetPx = deps.leftRevealInsetPx ?? 38;
   onMount(() => {
     const updateRevealMin = () => {
       const base = chatPageRef()?.clientWidth ?? window.innerWidth;
-      setLeftRevealMinPx(Math.max(base * 0.15 - 38, 120));
+      setLeftRevealMinPx(Math.max(base * 0.15 - leftRevealInsetPx, 120));
     };
     updateRevealMin();
     window.addEventListener('resize', updateRevealMin);

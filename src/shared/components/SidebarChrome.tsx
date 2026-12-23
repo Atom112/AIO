@@ -149,19 +149,35 @@ export const WorkbenchModeMenu: Component<{
       ref={rootRef}
       class="relative shrink-0"
       classList={{
-        'w-1/2 [app-region:no-drag]': !props.inRail,
+        '[app-region:no-drag]': !props.inRail,
         'w-9': props.inRail,
       }}
       style={{ height: `${closedHeightPx()}px` }}
     >
+      {/* Invisible flow sizer mirroring the trigger content plus the card and
+          button paddings, so the closed pill hugs icon + label + chevron at any
+          sidebar width. The absolute card below sizes itself from this width. */}
+      <Show when={!props.inRail}>
+        <div
+          class="invisible flex h-8 items-center gap-1 px-2 text-xs font-medium whitespace-nowrap"
+          aria-hidden="true"
+        >
+          <span class="flex items-center justify-center shrink-0">{modeIcon(props.section)}</span>
+          <span>{currentLabel()}</span>
+          <Icon name="chevron-down" size={12} class="shrink-0" />
+        </div>
+      </Show>
+
       <div
-        class="absolute top-0 left-0 w-full rounded-xl overflow-hidden will-change-[height]"
+        class="absolute top-0 left-0 rounded-xl overflow-hidden will-change-[height]"
         classList={{
           'z-20 bg-transparent hover:bg-[var(--hover-bg)] cursor-pointer': !open(),
           'z-40 bg-[rgb(var(--surface-bg))] shadow-[var(--shadow-acrylic)]': open(),
         }}
         style={{
           height: open() ? `${openHeightPx()}px` : `${closedHeightPx()}px`,
+          width: props.inRail || !open() ? '100%' : 'max-content',
+          'min-width': '100%',
           padding: `${padPx()}px`,
           transition:
             'height 300ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 300ms cubic-bezier(0.16, 1, 0.3, 1), background-color 200ms ease-out',

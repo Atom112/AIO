@@ -43,7 +43,47 @@ const BtwHistoryModal: Component<BtwHistoryModalProps> = (props) => {
   const [items, setItems] = createSignal<BtwMessage[]>([]);
   const [loading, setLoading] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
+  /** Enter/exit transition state — mirrors TopicSearchModal's fade/scale. */
+  const [isEntering, setIsEntering] = createSignal(true);
+  const [isExiting, setIsExiting] = createSignal(false);
   let loadSeq = 0;
+  let closeTimer: number | undefined;
+  let rafId = 0;
+
+  /** Matches `duration-200` on the overlay and dialog, plus a frame of slack. */
+  const CLOSE_TRANSITION_MS = 210;
+
+  /** Play the fade/scale-out transition before the caller unmounts us. */
+  const animateClose = (after: () => void) => {
+    if (isExiting()) return;
+    setIsExiting(true);
+    closeTimer = window.setTimeout(() => {
+      closeTimer = undefined;
+      after();
+    }, CLOSE_TRANSITION_MS);
+  };
+
+  const handleClose = () => {
+    const onClose = props.onClose;
+    animateClose(() => onClose());
+  };
+
+  // Mount the entering style, then flip it on the next frame so the transition
+  // actually plays (two RAFs, same rationale as TopicSearchModal). Re-arms on
+  // every open: the <Show> unmounts the portal between opens.
+  createEffect(() => {
+    if (!props.open) return;
+    setIsEntering(true);
+    setIsExiting(false);
+    rafId = requestAnimationFrame(() => {
+      rafId = requestAnimationFrame(() => setIsEntering(false));
+    });
+  });
+
+  onCleanup(() => {
+    if (closeTimer !== undefined) window.clearTimeout(closeTimer);
+    cancelAnimationFrame(rafId);
+  });
 
   const load = async () => {
     const topicId = props.topicId;
@@ -91,7 +131,7 @@ const BtwHistoryModal: Component<BtwHistoryModalProps> = (props) => {
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.key === 'Escape' && props.open) props.onClose();
+    if (e.key === 'Escape' && props.open) handleClose();
   };
   onMount(() => document.addEventListener('keydown', onKeyDown));
   onCleanup(() => document.removeEventListener('keydown', onKeyDown));
@@ -100,13 +140,21 @@ const BtwHistoryModal: Component<BtwHistoryModalProps> = (props) => {
     <Show when={props.open}>
       <Portal>
         <div
-          class="fixed inset-0 z-[2000] flex items-center justify-center bg-black/25"
+          class="fixed inset-0 z-[2000] flex items-center justify-center bg-black/25 backdrop-blur-sm transition-all duration-200 ease-out"
+          classList={{
+            'opacity-0 pointer-events-none': isEntering() || isExiting(),
+            'opacity-100': !isEntering() && !isExiting(),
+          }}
           onClick={(e) => {
-            if (e.target === e.currentTarget) props.onClose();
+            if (e.target === e.currentTarget) handleClose();
           }}
         >
           <div
-            class="flex flex-col w-[min(780px,92vw)] max-h-[80vh] rounded-xl border border-[rgba(var(--border-rgb),0.15)] shadow-2xl overflow-hidden"
+            class="flex flex-col w-[min(780px,92vw)] max-h-[80vh] rounded-xl border border-[rgba(var(--border-rgb),0.15)] shadow-2xl overflow-hidden transition-all duration-200 ease-out transform"
+            classList={{
+              'scale-95 opacity-0': isEntering() || isExiting(),
+              'scale-100 opacity-100': !isEntering() && !isExiting(),
+            }}
             style={{ background: 'var(--dialog-bg)', 'backdrop-filter': 'var(--popup-blur)' }}
             onClick={(e) => e.stopPropagation()}
           >
@@ -123,7 +171,7 @@ const BtwHistoryModal: Component<BtwHistoryModalProps> = (props) => {
                   {t('chat.btwHistory.clear')}
                 </button>
               </Show>
-              <button class={btnClose} onClick={() => props.onClose()} title={t('chat.btw.close')}>
+              <button class={btnClose} onClick={handleClose} title={t('chat.btw.close')}>
                 <Icon name="x" class="w-4 h-4" />
               </button>
             </div>

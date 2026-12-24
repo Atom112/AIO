@@ -22,6 +22,7 @@ import {
   Show,
   Index,
   onCleanup,
+  onMount,
   type JSX,
 } from 'solid-js';
 import Icon from '../../../shared/components/Icon';
@@ -155,6 +156,11 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
   let userScrolledUp = false;
   let suppressScroll = false;
 
+  // Scrollbar lane width (scrollbar-gutter:stable) — the header offsets by it
+  // so its right edge aligns with the message column below (ChatInterface
+  // does the same for its top action bar). 0 when no scrollbar is showing.
+  const [scrollGutterPx, setScrollGutterPx] = createSignal(0);
+
   const isAtBottom = () => {
     if (!bodyRef) return true;
     const el = bodyRef;
@@ -202,6 +208,19 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
     }
   });
 
+  // Measure the scrollbar lane once the scroll box exists and on window
+  // resize (the header's margin-right tracks it). The observer above cannot
+  // host this: scrollbar appearance does not resize bodyRef's border box.
+  onMount(() => {
+    const measure = () => {
+      const el = bodyRef;
+      if (el) setScrollGutterPx(Math.max(el.offsetWidth - el.clientWidth, 0));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    onCleanup(() => window.removeEventListener('resize', measure));
+  });
+
   // Snap to bottom when entering the view
   createEffect(() => {
     if (step() && bodyRef) {
@@ -223,9 +242,13 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
   return (
     <div class="flex flex-col flex-grow items-stretch rounded-[12px] box-border overflow-hidden p-[15px] pb-5 relative h-full">
       {/* Header — identical row styling to the main topic's top action bar
-          (h-8, px-1, pb-1.5, no card surface); the subagent identity chips sit
-          where the main topic's share/collab controls are. */}
-      <div class="flex h-8 items-center justify-between gap-3 px-1 pb-1.5 shrink-0">
+          (h-8, max-w-[820px] self-center + scroll-gutter margin, px-1, pb-1.5,
+          no card surface); the subagent identity chips sit where the main
+          topic's share/collab controls are. */}
+      <div
+        class="flex h-8 w-full max-w-[820px] self-center items-center justify-between gap-3 px-1 pb-1.5 shrink-0"
+        style={{ 'margin-right': `${scrollGutterPx()}px` }}
+      >
         <TopicBreadcrumb topic={props.topic} class="flex-1" />
 
         <div class="flex items-center gap-2 shrink-0">

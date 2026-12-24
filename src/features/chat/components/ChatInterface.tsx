@@ -563,10 +563,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
       <Show
         when={props.isSelectingMessages}
         fallback={
-          <div
-            class="flex h-8 w-full max-w-[820px] self-center items-center justify-between gap-3 px-1 pb-1.5 shrink-0"
-            style={{ 'margin-right': `${scrollGutterPx()}px` }}
-          >
+          <div class="flex h-8 w-full items-center justify-between gap-3 px-1 pb-1.5 shrink-0">
             {/* pb biases the breadcrumb + share group upward inside the fixed h-8
                 row, keeping clearance to the content starting below it. */}
             <TopicBreadcrumb topic={props.activeTopic} class="flex-1" />
@@ -608,10 +605,7 @@ const ChatInterface: Component<ChatInterfaceProps> = (props) => {
         }
       >
         {/* Selection-mode toolbar */}
-        <div
-          class="flex w-full max-w-[820px] self-center items-center justify-between px-1 pb-3 shrink-0 animate-fade-in"
-          style={{ 'margin-right': `${scrollGutterPx()}px` }}
-        >
+        <div class="flex w-full items-center justify-between px-1 pb-3 shrink-0 animate-fade-in">
           <div class="flex items-center gap-2">
             <button class={btnSecondarySm} onClick={() => props.onSelectAll()}>
               {t('common.selectAll')}

@@ -89,7 +89,6 @@ export const openProjectSettingsTab = (assistantId: string, projectId: string): 
   setProjectSettingsTab({ assistantId, projectId });
   setProjectSettingsTabActive(true);
   setSettingsTabActive(false);
-  setToolSettingsTabActive(false);
   setActiveProviderSettingsTabId(null);
 };
 
@@ -97,28 +96,6 @@ export const openProjectSettingsTab = (assistantId: string, projectId: string): 
 export const closeProjectSettingsTab = (): void => {
   setProjectSettingsTab(null);
   setProjectSettingsTabActive(false);
-};
-
-/** One open CLI-tool settings tab (single tab; opening another tool replaces it). */
-export interface ToolSettingsTab {
-  toolId: string;
-}
-export const [toolSettingsTab, setToolSettingsTab] = createSignal<ToolSettingsTab | null>(null);
-export const [toolSettingsTabActive, setToolSettingsTabActive] = createSignal(false);
-
-/** Open a CLI tool's settings as a tab and make it the visible view. */
-export const openToolSettingsTab = (toolId: string): void => {
-  setToolSettingsTab({ toolId });
-  setToolSettingsTabActive(true);
-  setSettingsTabActive(false);
-  setProjectSettingsTabActive(false);
-  setActiveProviderSettingsTabId(null);
-};
-
-/** Close the CLI-tool settings tab. */
-export const closeToolSettingsTab = (): void => {
-  setToolSettingsTab(null);
-  setToolSettingsTabActive(false);
 };
 
 /** Open provider-settings tabs, in the order they were first opened. */
@@ -147,7 +124,6 @@ export const openProviderSettingsTab = (providerId: string): void => {
   setSettingsTabOpen(true);
   setSettingsTabActive(false);
   setProjectSettingsTabActive(false);
-  setToolSettingsTabActive(false);
 };
 
 /** Close one provider-settings tab; clearing the active view is the caller's job. */
@@ -167,7 +143,6 @@ export const openSettingsTab = (target?: { section?: string }): void => {
   setSettingsTabOpen(true);
   setSettingsTabActive(true);
   setProjectSettingsTabActive(false);
-  setToolSettingsTabActive(false);
   setActiveProviderSettingsTabId(null);
 };
 

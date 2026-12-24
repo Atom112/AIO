@@ -1,35 +1,28 @@
 /**
- * Harness topic list (upper section of the harness sidebar): section header with
- * new-topic / import-session actions, topic rows with inline rename, dot menu
- * and delete confirmation. Panel chrome lives in HarnessSidebar.
+ * Harness topic list (topic submenu of one workspace row): header with the
+ * new-topic action and topic rows with inline rename, dot menu and delete
+ * confirmation. Panel chrome lives in the sidebar; the topic set comes from
+ * the parent (the workspace's list in the shared workspace-keyed map).
  */
 import { Component, createSignal, For, Show, onCleanup, onMount } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import Icon from '../../../shared/components/Icon';
-import {
-  currentHarnessTopicId,
-  currentHarnessWorkspaceId,
-  harnessTopics,
-  type HarnessTopic,
-} from '../../../core/store/harness';
+import { currentHarnessTopicId, type HarnessTopic } from '../../../core/store/harness';
 import { t } from '../../../core/i18n';
 import { menuItem, menuItemDanger, sidebarRow } from '../../../shared/components/buttonStyles';
 
 interface HarnessTopicListProps {
+  /** Topics of this workspace (the parent resolves them from the shared map). */
+  topics: HarnessTopic[];
   onSelectTopic: (topic: HarnessTopic) => void;
   onAddTopic: () => void;
-  onImportSession: () => void;
   onRenameTopic: (id: string, title: string) => void;
   onDeleteTopic: (id: string) => void;
 }
 
-/** Muted one-line placeholder for an empty topic list. */
-const sidebarEmptyHint =
-  'px-2.5 py-2 text-[0.75rem] select-none leading-relaxed text-[rgba(var(--text-base-rgb),0.4)]';
-
-/** Larger section heading matching ProjectSidebar's topics / projects panes. */
+/** Compact section heading matching the workspace pane. */
 const sidebarSectionTitle =
-  'flex items-center h-7 px-2.5 text-[0.9rem] font-medium text-[rgba(var(--text-base-rgb),0.6)] select-none';
+  'flex items-center h-7 px-2.5 text-[0.7rem] font-medium text-[rgba(var(--text-base-rgb),0.6)] select-none';
 
 /** Round icon button used for the section header actions. */
 const sectionAddButton =
@@ -49,10 +42,8 @@ const HarnessTopicList: Component<HarnessTopicListProps> = (props) => {
   const closeMenu = () => {
     setMenu((p) => ({ ...p, open: false }));
     setMenuAnimatingOut(true);
-    setTimeout(() => {
-      setMenuDivShown(false);
-      setMenuAnimatingOut(false);
-    }, 200);
+    setMenuDivShown(false);
+    setTimeout(() => setMenuAnimatingOut(false), 200);
   };
 
   onMount(() => {
@@ -80,34 +71,22 @@ const HarnessTopicList: Component<HarnessTopicListProps> = (props) => {
   };
 
   return (
-    <div class="flex flex-col flex-1 min-h-0">
+    <div class="flex flex-col min-h-0">
       <div class="flex items-center gap-1 shrink-0 pr-1">
         <div class={sidebarSectionTitle + ' flex-1'}>{t('harness.sidebar.topicsSection')}</div>
         <button
           type="button"
           class={sectionAddButton}
           title={t('harness.topic.newTopic')}
-          aria-label={t('harness.topic.newTopic')}
+          aria-label={t('harness.topic.newTopic') as string}
           onClick={() => props.onAddTopic()}
         >
           <Icon name="plus" size={14} stroke-width={2.6} />
         </button>
-        <button
-          type="button"
-          class={sectionAddButton}
-          title={t('harness.import.button')}
-          aria-label={t('harness.import.button')}
-          onClick={() => props.onImportSession()}
-        >
-          <Icon name="download" size={14} stroke-width={2.6} />
-        </button>
       </div>
 
-      <div class="flex-1 min-h-0 overflow-y-auto mt-2 space-y-0.5">
-        <Show when={harnessTopics().length === 0 && currentHarnessWorkspaceId()}>
-          <div class={sidebarEmptyHint}>{t('harness.sidebar.noTopics')}</div>
-        </Show>
-        <For each={harnessTopics()}>
+      <div class="min-h-0 overflow-y-auto mt-0.5 space-y-0.5">
+        <For each={props.topics}>
           {(topic) => {
             const isCurrent = () => currentHarnessTopicId() === topic.id;
             return (
@@ -123,7 +102,7 @@ const HarnessTopicList: Component<HarnessTopicListProps> = (props) => {
                       class="flex-1 min-w-0 truncate pr-2 select-none"
                       style={{
                         color: 'rgba(var(--text-base-rgb),0.75)',
-                        'font-size': '0.9rem',
+                        'font-size': '0.85rem',
                       }}
                     >
                       {topic.title}
@@ -131,7 +110,7 @@ const HarnessTopicList: Component<HarnessTopicListProps> = (props) => {
                   }
                 >
                   <input
-                    class="rounded px-2 py-0.5 text-[0.85rem] h-6 outline-none w-[80%]"
+                    class="rounded px-2 py-0.5 text-[0.8rem] h-6 outline-none w-[80%]"
                     style={{
                       background: 'rgba(var(--overlay-rgb),0.06)',
                       border: '1px solid var(--border-dim)',
@@ -195,7 +174,7 @@ const HarnessTopicList: Component<HarnessTopicListProps> = (props) => {
             <button
               class={menuItemDanger}
               onClick={() => {
-                const target = harnessTopics().find((x) => x.id === menu().id);
+                const target = props.topics.find((x) => x.id === menu().id);
                 if (target && confirm(t('harness.topic.deleteConfirm', { name: target.title }))) {
                   props.onDeleteTopic(target.id);
                 }

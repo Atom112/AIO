@@ -470,20 +470,20 @@ const ProjectSidebar: Component<ProjectSidebarProps> = (props) => {
                   <button
                     type="button"
                     class={footerIconButton}
-                    title={t('nav.settings')}
-                    aria-label={t('nav.settings') as string}
-                    onClick={() => openSettingsTab()}
-                  >
-                    <Icon src="/icons/app-logo/settings-gear.svg" class="w-[18px] h-[18px]" />
-                  </button>
-                  <button
-                    type="button"
-                    class={footerIconButton}
                     title={t('chat.searchHistory')}
                     aria-label={t('chat.searchHistory') as string}
                     onClick={() => setTopicSearchOpen(true)}
                   >
                     <Icon name="search" size={17} />
+                  </button>
+                  <button
+                    type="button"
+                    class={footerIconButton}
+                    title={t('nav.settings')}
+                    aria-label={t('nav.settings') as string}
+                    onClick={() => openSettingsTab()}
+                  >
+                    <Icon src="/icons/app-logo/settings-gear.svg" class="w-[18px] h-[18px]" />
                   </button>
                 </>
               }

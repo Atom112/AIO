@@ -10,6 +10,9 @@
  *   AgentModeSelector replica: icon + label trigger, upward acrylic popup);
  * - the Claude-native permission mode rides the same HarnessModeSelect.
  *
+ * (Which CLI tool runs the workbench is chosen with the sidebar's tool
+ * dropdown above the workspace list — see HarnessToolSelect.)
+ *
  * Data sources (first non-empty wins) so the controls render eagerly:
  * 1. live: the current topic's reported option set (a driver has spawned);
  * 2. snapshot: the tool's last reported set persisted in localStorage;

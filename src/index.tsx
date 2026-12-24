@@ -21,7 +21,7 @@ import { t } from './core/i18n';
 import { reconcileActiveStreamKeys } from './core/api/chat';
 import { setIsThinking } from './core/store/stream';
 import { initCloud } from './core/store/cloud';
-import { openSettingsTab, openToolSettingsTab } from './core/store/store';
+import { openSettingsTab } from './core/store/store';
 
 // Apply the persisted app font-size scale before the first render (avoids a
 // standard-size flash; Layout keeps it in sync afterwards).
@@ -92,8 +92,9 @@ const SettingsRedirect: Component = () => {
     const hash = location.hash;
     const section = hash.startsWith('#settings-') ? hash.slice('#settings-'.length) : undefined;
     const tool = new URLSearchParams(location.search).get('tool') ?? undefined;
-    if (tool) openToolSettingsTab(tool);
-    else openSettingsTab({ section });
+    // CLI-tool config moved into Settings → CLI tools; the tool deep link
+    // lands on that section (it can no longer open a dedicated chat tab).
+    openSettingsTab(tool ? { section: 'cli-tools' } : { section });
     navigate('/chat', { replace: true });
   });
   return null;

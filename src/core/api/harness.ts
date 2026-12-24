@@ -13,6 +13,8 @@ import type {
   HarnessWorkspace,
 } from './harnessPayloads';
 
+export type { HarnessCustomAgent };
+
 /** Detect every built-in harness tool's availability. */
 export const harnessDetectTools = (): Promise<HarnessToolStatus[]> =>
   invoke<HarnessToolStatus[]>('harness_detect_tools');

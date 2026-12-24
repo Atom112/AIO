@@ -16,6 +16,7 @@ import UsageSettings from './components/UsageSettings';
 import SubagentModelSettings from './components/SubagentModelSettings';
 import EmbeddingModelSettings from './components/EmbeddingModelSettings';
 import LocalModelMarket from './components/LocalModelMarket';
+import HarnessToolsSettings from './components/HarnessToolsSettings';
 import TeamSettingsPage from './TeamSettingsPage';
 import AppSettings from './components/AppSettings';
 
@@ -52,6 +53,12 @@ const Settings: Component = () => {
       labelKey: 'settings.skills',
       icon: () => <Icon src="/icons/app-logo/prompt.svg" class="w-5 h-5" />,
       content: () => <SkillList />,
+    },
+    {
+      id: 'cli-tools',
+      labelKey: 'settings.cliTools',
+      icon: () => <Icon name="terminal" class="w-5 h-5" />,
+      content: () => <HarnessToolsSettings />,
     },
     {
       id: 'subagent-models',

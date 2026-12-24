@@ -60,6 +60,14 @@ export interface HarnessDraft {
 
 const [harnessTools, setHarnessTools] = createSignal<HarnessToolInfo[]>([]);
 const [harnessWorkspaces, setHarnessWorkspaces] = createSignal<HarnessWorkspace[]>([]);
+/**
+ * All known topics, keyed by workspace id (several workspaces' lists live side
+ * by side in the sidebar's project-workspace view; the currently active list
+ * also stays mirrored in `harnessTopics` for the existing consumers).
+ */
+const [harnessTopicsByWorkspace, setHarnessTopicsByWorkspace] = createSignal<
+  Record<string, HarnessTopic[]>
+>({});
 const [harnessTopics, setHarnessTopics] = createSignal<HarnessTopic[]>([]);
 const [harnessMessages, setHarnessMessages] = createSignal<Message[]>([]);
 const [harnessRunStates, setHarnessRunStates] = createSignal<Record<string, HarnessRunInfo>>({});
@@ -258,16 +266,51 @@ const harnessNativeThinking = (toolId: string) => harnessNativePrefs()[toolId]?.
 
 // ===== Mutators (used by the event listeners + page actions) =====
 
-const selectHarnessTool = (id: string | null) => {
-  setCurrentHarnessToolId(id);
-  setCurrentHarnessWorkspaceId(null);
-  setCurrentHarnessTopicId(null);
+/** Replace one workspace's topic list in the shared map (noop-safe). */
+const setHarnessWorkspaceTopics = (workspaceId: string, topics: HarnessTopic[]) => {
+  setHarnessTopicsByWorkspace((prev) => {
+    if (prev[workspaceId] === topics) return prev;
+    return { ...prev, [workspaceId]: topics };
+  });
+};
+
+/**
+ * Switch the active workspace. Setting null only clears the topic cursor (the
+ * tool survives: the selector owns the tool choice now, several workspaces
+ * share one tool). A non-null value also leaves the previous workspace's topic
+ * list mounted in the shared map for the sidebar.
+ */
+const selectHarnessWorkspace = (id: string | null) => {
+  const keepTopics = id === null ? harnessTopics() : (harnessTopicsByWorkspace()[id] ?? []);
+  setCurrentHarnessWorkspaceId(id);
+  if (id === null) {
+    setCurrentHarnessTopicId(null);
+    persistSelection();
+    return;
+  }
+  if (!currentHarnessTopicId() || !keepTopics.some((t) => t.id === currentHarnessTopicId())) {
+    setCurrentHarnessTopicId(keepTopics[0]?.id ?? null);
+  }
   persistSelection();
 };
 
-const selectHarnessWorkspace = (id: string | null) => {
-  setCurrentHarnessWorkspaceId(id);
-  setCurrentHarnessTopicId(null);
+/** Prune a deleted workspace's topic list from the shared map. */
+const dropHarnessWorkspaceTopics = (workspaceId: string) => {
+  setHarnessTopicsByWorkspace((prev) => {
+    if (!(workspaceId in prev)) return prev;
+    const next = { ...prev };
+    delete next[workspaceId];
+    return next;
+  });
+};
+
+/**
+ * Switch the active CLI tool. Kept generic (a future selector may scope
+ * per-workspace): for now every workspace sharing the tool pane means the
+ * workspace/topic cursors survive and re-resolve against the tool's rows.
+ */
+const selectHarnessTool = (id: string | null) => {
+  setCurrentHarnessToolId(id);
   persistSelection();
 };
 
@@ -284,6 +327,9 @@ export {
   setHarnessTools,
   harnessWorkspaces,
   setHarnessWorkspaces,
+  harnessTopicsByWorkspace,
+  setHarnessWorkspaceTopics,
+  dropHarnessWorkspaceTopics,
   harnessTopics,
   setHarnessTopics,
   harnessMessages,

@@ -26,7 +26,6 @@ import {
   setPendingQuestions,
   setProjectSettingsTabActive,
   setSettingsTabActive,
-  setToolSettingsTabActive,
   type Topic,
 } from '../../../core/store/store';
 
@@ -100,7 +99,6 @@ export const switchToTopic = async (
 ): Promise<void> => {
   setSettingsTabActive(false);
   setProjectSettingsTabActive(false);
-  setToolSettingsTabActive(false);
   setActiveProviderSettingsTabId(null);
   // Navigating to a topic shows its main conversation; open subagent tabs stay
   // in the strip (independent peer tabs) and can be re-activated by clicking.

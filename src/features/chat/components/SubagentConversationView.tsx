@@ -22,7 +22,6 @@ import {
   Show,
   Index,
   onCleanup,
-  onMount,
   type JSX,
 } from 'solid-js';
 import Icon from '../../../shared/components/Icon';
@@ -156,11 +155,6 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
   let userScrolledUp = false;
   let suppressScroll = false;
 
-  // Scrollbar lane width (scrollbar-gutter:stable) — the header offsets by it
-  // so its right edge aligns with the message column below (ChatInterface
-  // does the same for its top action bar). 0 when no scrollbar is showing.
-  const [scrollGutterPx, setScrollGutterPx] = createSignal(0);
-
   const isAtBottom = () => {
     if (!bodyRef) return true;
     const el = bodyRef;
@@ -208,19 +202,6 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
     }
   });
 
-  // Measure the scrollbar lane once the scroll box exists and on window
-  // resize (the header's margin-right tracks it). The observer above cannot
-  // host this: scrollbar appearance does not resize bodyRef's border box.
-  onMount(() => {
-    const measure = () => {
-      const el = bodyRef;
-      if (el) setScrollGutterPx(Math.max(el.offsetWidth - el.clientWidth, 0));
-    };
-    measure();
-    window.addEventListener('resize', measure);
-    onCleanup(() => window.removeEventListener('resize', measure));
-  });
-
   // Snap to bottom when entering the view
   createEffect(() => {
     if (step() && bodyRef) {
@@ -241,14 +222,11 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
 
   return (
     <div class="flex flex-col flex-grow items-stretch rounded-[12px] box-border overflow-hidden p-[15px] pb-5 relative h-full">
-      {/* Header — identical row styling to the main topic's top action bar
-          (h-8, max-w-[820px] self-center + scroll-gutter margin, px-1, pb-1.5,
-          no card surface); the subagent identity chips sit where the main
-          topic's share/collab controls are. */}
-      <div
-        class="flex h-8 w-full max-w-[820px] self-center items-center justify-between gap-3 px-1 pb-1.5 shrink-0"
-        style={{ 'margin-right': `${scrollGutterPx()}px` }}
-      >
+      {/* Header — full-width split row (user spec): breadcrumb flush left,
+          subagent identity chips flush right, NOT constrained to the message
+          column's 820px. h-8 + px-1 + pb-1.5 match the main topic's bar
+          metrics; the identity chips sit where the share/collab controls are. */}
+      <div class="flex h-8 items-center justify-between gap-3 px-1 pb-1.5 shrink-0">
         <TopicBreadcrumb topic={props.topic} class="flex-1" />
 
         <div class="flex items-center gap-2 shrink-0">
@@ -318,20 +296,28 @@ const SubagentConversationView: Component<SubagentConversationViewProps> = (prop
       >
         <div ref={contentRef} class="pt-3 pb-[15px]">
           <Show when={step()}>
-            {/* Task issued by the main agent: right user bubble */}
+            {/* Task issued by the main agent: right user bubble. Same width
+                chain as the main topic's user row (MessageBubble): the 820px
+                centered column caps the row so max-w-[75%] resolves against
+                the column, not the full scroll container — otherwise the
+                bubble's right edge lands well right of the main page's. */}
             <Show when={taskText()}>
-              <div class="flex items-start gap-2 mb-3 justify-end pr-[10px]">
-                <div class="flex flex-col items-end max-w-[75%]">
-                  <div
-                    class="rounded-[10px] rounded-tr-[2px] leading-relaxed max-w-full px-[14px] py-[10px] break-words text-[rgb(var(--text-base-rgb))]"
-                    style={{
-                      background: 'rgba(var(--primary-rgb),0.08)',
-                      border: '1px solid rgba(var(--primary-rgb),0.16)',
-                      'backdrop-filter': 'blur(6px)',
-                    }}
-                  >
-                    <div class="mt-1">
-                      <Markdown content={taskText()} />
+              <div class="flex flex-col items-center w-full mb-3">
+                <div class="w-full max-w-[820px] px-1">
+                  <div class="flex items-start gap-2 justify-end pr-[10px]">
+                    <div class="flex flex-col items-end max-w-[75%]">
+                      <div
+                        class="rounded-[10px] rounded-tr-[2px] leading-relaxed max-w-full px-[14px] py-[10px] break-words text-[rgb(var(--text-base-rgb))]"
+                        style={{
+                          background: 'rgba(var(--primary-rgb),0.08)',
+                          border: '1px solid rgba(var(--primary-rgb),0.16)',
+                          'backdrop-filter': 'blur(6px)',
+                        }}
+                      >
+                        <div class="mt-1">
+                          <Markdown content={taskText()} />
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>

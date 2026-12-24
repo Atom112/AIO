@@ -222,7 +222,12 @@ export const WorkbenchModeMenu: Component<{
             'h-8 justify-center': props.inRail,
             'h-9 gap-1 text-left': !props.inRail,
             'opacity-0 pointer-events-none': open(),
-            'opacity-100 pointer-events-auto': !open(),
+            // Rail variant: no explicit pointer-events — the panel layer owns
+            // hit-testing (expanded panel pe:none must hide this ghost button;
+            // forcing auto here made the invisible rail icon swallow clicks
+            // that overlap expanded content at the same coordinates).
+            'opacity-100': props.inRail,
+            'opacity-100 pointer-events-auto': !props.inRail && !open(),
           }}
           style={{
             // Expanded: 36px logo sits at x=card left, y=card top + 2 so its
@@ -264,7 +269,11 @@ export const WorkbenchModeMenu: Component<{
           class="relative z-[1] flex flex-col gap-[2px] transition-opacity duration-200"
           classList={{
             'opacity-0 pointer-events-none': !open(),
-            'opacity-100 pointer-events-auto': open(),
+            // Rail variant: inherit the panel layer's hit-testing in both
+            // states (an expanded panel's rail layer is pe:none — a forced
+            // auto here would render a clickable invisible menu).
+            'opacity-100': props.inRail,
+            'opacity-100 pointer-events-auto': !props.inRail,
           }}
           role="listbox"
           aria-labelledby={triggerId}

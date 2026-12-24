@@ -8,6 +8,7 @@
  * afterwards.
  */
 import { Component, createSignal, For, Show, createUniqueId, onCleanup, onMount } from 'solid-js';
+import { Portal } from 'solid-js/web';
 import Icon from '../../../shared/components/Icon';
 import { currentHarnessToolId, harnessTools, selectHarnessTool } from '../../../core/store/harness';
 import { t } from '../../../core/i18n';
@@ -27,6 +28,7 @@ const HarnessToolSelect: Component = () => {
   const triggerId = createUniqueId();
   let rootRef: HTMLDivElement | undefined;
   let triggerRef: HTMLButtonElement | undefined;
+  let cardRef: HTMLDivElement | undefined;
 
   const currentTool = () => harnessTools().find((x) => x.id === currentHarnessToolId());
   const currentLabel = () => currentTool()?.name ?? t('harness.chat.noTool');
@@ -35,6 +37,7 @@ const HarnessToolSelect: Component = () => {
   const onDocClick = (e: MouseEvent) => {
     if (!open()) return;
     if (rootRef?.contains(e.target as Node)) return;
+    if (cardRef?.contains(e.target as Node)) return;
     setOpen(false);
   };
   const onKeyDown = (e: KeyboardEvent) => {
@@ -56,14 +59,22 @@ const HarnessToolSelect: Component = () => {
 
   return (
     <div ref={rootRef} class="relative shrink-0 mb-2 [app-region:no-drag]">
-      {/* Trigger row: current tool's logo + name + chevron; opens downward in place. */}
+      {/* Trigger row: current tool's logo + name + chevron; opens downward in place.
+          NOTE: no hover background/transition here — repaint-under-cursor hit-testing
+          (WebView2) turns those into missed clicks; the button also swallows its
+          events so the header's app-region:drag never turns a click into a
+          window drag (which was bouncing the route back to /chat). */}
       <button
         ref={triggerRef}
         id={triggerId}
         type="button"
-        class="h-9 w-full flex items-center gap-2 px-2 rounded-lg border-0 bg-transparent cursor-pointer transition-colors duration-150 text-left hover:bg-[var(--hover-bg)]"
-        classList={{ 'bg-[var(--hover-bg)]': open() }}
-        onClick={() => setOpen(!open())}
+        class="h-9 w-full flex items-center gap-2 px-2 rounded-lg border-0 bg-transparent cursor-pointer text-left"
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen(!open());
+        }}
+        onMouseDown={(e) => e.stopPropagation()}
+        onMouseUp={(e) => e.stopPropagation()}
         aria-haspopup="listbox"
         aria-expanded={open()}
         aria-controls={listId}
@@ -90,79 +101,85 @@ const HarnessToolSelect: Component = () => {
         <Icon name="chevron-down" size={12} class="shrink-0 opacity-60" />
       </button>
 
-      {/* Option card: opens downward in place below the trigger row. */}
-      <div
-        id={listId}
-        class="absolute left-0 right-0 top-full mt-1 z-40 rounded-xl overflow-hidden will-change-[height] flex flex-col"
-        classList={{
-          'opacity-0 pointer-events-none': !open(),
-          'opacity-100 pointer-events-auto': open(),
-        }}
-        role="listbox"
-        aria-labelledby={triggerId}
-        style={{
-          background: 'var(--popup-bg)',
-          border: '1px solid var(--border-dim)',
-          'backdrop-filter': 'var(--popup-blur)',
-          'box-shadow': 'var(--shadow-acrylic)',
-          'max-height': '300px',
-          transition: 'opacity 150ms ease-out, box-shadow 200ms ease-out',
-        }}
-      >
-        <div
-          class="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-widest shrink-0"
-          style={{
-            color: 'rgba(var(--text-base-rgb),0.45)',
-            'border-bottom': '1px solid var(--border-dim)',
-          }}
-        >
-          {t('harness.sidebar.toolsSection')}
-        </div>
-        <div class="flex flex-col overflow-y-auto scrollbar-thin p-1">
-          <For each={harnessTools()}>
-            {(tool) => (
-              <button
-                type="button"
-                role="option"
-                aria-selected={currentHarnessToolId() === tool.id}
-                tabIndex={open() ? 0 : -1}
-                class="h-8 w-full flex items-center gap-2 px-1.5 rounded-lg cursor-pointer border-0 bg-transparent transition-colors duration-150 text-left"
-                classList={{
-                  'bg-[rgba(var(--primary-rgb),0.16)] text-[rgb(var(--text-base-rgb))] hover:bg-[rgba(var(--primary-rgb),0.22)]':
-                    currentHarnessToolId() === tool.id,
-                  'bg-transparent text-[rgba(var(--text-base-rgb),0.75)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]':
-                    currentHarnessToolId() !== tool.id,
-                }}
-                title={`${tool.name} (${stateLabel(tool.state)})`}
-                onClick={() => {
-                  selectHarnessTool(tool.id);
-                  setOpen(false);
-                }}
-              >
-                <span class="flex items-center justify-center shrink-0">
-                  <ToolLogo tool={tool} size={16} />
-                </span>
-                <span class="flex-1 min-w-0 truncate text-xs font-medium">{tool.name}</span>
-                <span
-                  class="w-2 h-2 rounded-full shrink-0"
-                  style={{ background: stateDot(tool.state) }}
-                  title={stateLabel(tool.state)}
-                />
-                <span class="w-3 shrink-0 flex items-center justify-center">
-                  <Show when={currentHarnessToolId() === tool.id}>
-                    <Icon name="check" size={12} class="text-pri" />
-                  </Show>
-                </span>
-              </button>
-            )}
-          </For>
-          <Show when={harnessTools().length === 0}>
-            <div class="px-2.5 py-2 text-xs text-[rgba(var(--text-base-rgb),0.4)]">
-              {t('harness.sidebar.noTools')}
+      {/* Option card: portaled to body and fixed-positioned at the trigger's
+          rect. The sidebar's curtain-reveal layer (overflow-hidden + mask)
+          would clip an absolutely-positioned card — that truncation both cut
+          the card's visual and made its lower rows unclickable. */}
+      <Show when={open()}>
+        <Portal>
+          <div
+            ref={cardRef}
+            id={listId}
+            class="fixed z-[60] rounded-xl overflow-hidden flex flex-col"
+            role="listbox"
+            aria-labelledby={triggerId}
+            style={{
+              top: `${(triggerRef?.getBoundingClientRect().bottom ?? 0) + 4}px`,
+              left: `${triggerRef?.getBoundingClientRect().left ?? 0}px`,
+              width: `${triggerRef?.getBoundingClientRect().width ?? 220}px`,
+              background: 'var(--popup-bg)',
+              border: '1px solid var(--border-dim)',
+              'backdrop-filter': 'var(--popup-blur)',
+              'box-shadow': 'var(--shadow-acrylic)',
+              'max-height': '300px',
+            }}
+          >
+            <div
+              class="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-widest shrink-0"
+              style={{
+                color: 'rgba(var(--text-base-rgb),0.45)',
+                'border-bottom': '1px solid var(--border-dim)',
+              }}
+            >
+              {t('harness.sidebar.toolsSection')}
             </div>
-          </Show>
-        </div>
-      </div>
+            <div class="flex flex-col overflow-y-auto scrollbar-thin p-1">
+              <For each={harnessTools()}>
+                {(tool) => (
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={currentHarnessToolId() === tool.id}
+                    tabIndex={0}
+                    class="h-8 w-full flex items-center gap-2 px-1.5 rounded-lg cursor-pointer border-0 bg-transparent transition-colors duration-150 text-left"
+                    classList={{
+                      'bg-[rgba(var(--primary-rgb),0.16)] text-[rgb(var(--text-base-rgb))] hover:bg-[rgba(var(--primary-rgb),0.22)]':
+                        currentHarnessToolId() === tool.id,
+                      'bg-transparent text-[rgba(var(--text-base-rgb),0.75)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]':
+                        currentHarnessToolId() !== tool.id,
+                    }}
+                    title={`${tool.name} (${stateLabel(tool.state)})`}
+                    onClick={() => {
+                      selectHarnessTool(tool.id);
+                      setOpen(false);
+                    }}
+                  >
+                    <span class="flex items-center justify-center shrink-0">
+                      <ToolLogo tool={tool} size={16} />
+                    </span>
+                    <span class="flex-1 min-w-0 truncate text-xs font-medium">{tool.name}</span>
+                    <span
+                      class="w-2 h-2 rounded-full shrink-0"
+                      style={{ background: stateDot(tool.state) }}
+                      title={stateLabel(tool.state)}
+                    />
+                    <span class="w-3 shrink-0 flex items-center justify-center">
+                      <Show when={currentHarnessToolId() === tool.id}>
+                        <Icon name="check" size={12} class="text-pri" />
+                      </Show>
+                    </span>
+                  </button>
+                )}
+              </For>
+              <Show when={harnessTools().length === 0}>
+                <div class="px-2.5 py-2 text-xs text-[rgba(var(--text-base-rgb),0.4)]">
+                  {t('harness.sidebar.noTools')}
+                </div>
+              </Show>
+            </div>
+          </div>
+        </Portal>
+      </Show>
     </div>
   );
 };

@@ -226,7 +226,7 @@ export const WorkbenchModeMenu: Component<{
             // hit-testing (expanded panel pe:none must hide this ghost button;
             // forcing auto here made the invisible rail icon swallow clicks
             // that overlap expanded content at the same coordinates).
-            'opacity-100': props.inRail,
+            'opacity-100': props.inRail && !open(),
             'opacity-100 pointer-events-auto': !props.inRail && !open(),
           }}
           style={{
@@ -268,12 +268,15 @@ export const WorkbenchModeMenu: Component<{
           id={listId}
           class="relative z-[1] flex flex-col gap-[2px] transition-opacity duration-200"
           classList={{
+            // Branches must stay mutually exclusive: Tailwind's opacity-100
+            // outranks opacity-0 in the stylesheet, so a combined class list
+            // shows the closed menu (that ghost row was overlapping the pill).
             'opacity-0 pointer-events-none': !open(),
-            // Rail variant: inherit the panel layer's hit-testing in both
-            // states (an expanded panel's rail layer is pe:none — a forced
+            // Rail variant: no explicit pointer-events — the panel layer owns
+            // hit-testing (an expanded panel's rail layer is pe:none — a forced
             // auto here would render a clickable invisible menu).
-            'opacity-100': props.inRail,
-            'opacity-100 pointer-events-auto': !props.inRail,
+            'opacity-100': props.inRail && open(),
+            'opacity-100 pointer-events-auto': !props.inRail && open(),
           }}
           role="listbox"
           aria-labelledby={triggerId}

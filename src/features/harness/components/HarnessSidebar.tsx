@@ -6,11 +6,9 @@
  * new-topic, workspace logos and page navigation.
  */
 import { Component, For } from 'solid-js';
-import { useNavigate } from '@solidjs/router';
 import Icon from '../../../shared/components/Icon';
 import WorkbenchSidebarPanel from '../../../shared/components/WorkbenchSidebarPanel';
 import { SidebarBrandHeader, WorkbenchModeMenu } from '../../../shared/components/SidebarChrome';
-import { openSettingsTab } from '../../../core/store/store';
 import {
   currentHarnessToolId,
   harnessWorkspaces,
@@ -38,7 +36,10 @@ interface HarnessSidebarProps {
   onDeleteTopic: (id: string) => void;
   onAddWorkspace: () => void;
   onRemoveWorkspace: (workspaceId: string) => void;
+  /** Open a specific tool's config (workspace row gear). */
   onToolSettings: (toolId: string, toolName: string) => void;
+  /** Open the settings view (header gear / rail gear). */
+  onOpenSettings: () => void;
   onEditInstruction: (workspaceId: string) => void;
 }
 
@@ -51,8 +52,6 @@ const footerIconButton =
   'flex items-center justify-center shrink-0 w-9 h-9 rounded-lg border-none bg-transparent cursor-pointer transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)]';
 
 const HarnessSidebar: Component<HarnessSidebarProps> = (props) => {
-  const navigate = useNavigate();
-
   return (
     <WorkbenchSidebarPanel
       width={props.width}
@@ -74,10 +73,7 @@ const HarnessSidebar: Component<HarnessSidebarProps> = (props) => {
                 class={footerIconButton}
                 title={t('nav.settings')}
                 aria-label={t('nav.settings') as string}
-                onClick={() => {
-                  navigate('/chat');
-                  openSettingsTab({ section: 'cli-tools' });
-                }}
+                onClick={() => props.onOpenSettings()}
               >
                 <Icon src="/icons/app-logo/settings-gear.svg" class="w-[18px] h-[18px]" />
               </button>
@@ -130,10 +126,7 @@ const HarnessSidebar: Component<HarnessSidebarProps> = (props) => {
           </div>
           <button
             class={railButton}
-            onClick={() => {
-              navigate('/chat');
-              openSettingsTab({ section: 'cli-tools' });
-            }}
+            onClick={() => props.onOpenSettings()}
             title={t('nav.settings') as string}
           >
             <Icon src="/icons/app-logo/settings-gear.svg" class="w-5 h-5" />

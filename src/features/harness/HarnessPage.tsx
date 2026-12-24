@@ -4,14 +4,15 @@
  * Workbench layout mirroring the chat page: collapsible left sidebar in the
  * project-workspace shape (every workspace of the selected CLI tool expands
  * into its topic submenu — no separate tool pane and no tool-less topic view)
- * and a right tab pane (topic tabs + conversation / empty state). Which CLI
- * tool runs the workbench is chosen with the input-bar tool selector (the
- * chat model-selector replica). Tool configuration and custom-ACP registration
- * live in Settings → CLI tools. Data flows through core/store/harness; the
- * global listeners (registered in Layout) keep feeding it on any page.
+ * and a right tab pane (topic tabs + the settings tab + conversation / empty
+ * state). Which CLI tool runs the workbench is chosen with the sidebar's tool
+ * dropdown above the workspace list. Tool configuration and custom-ACP
+ * registration live in the embedded settings tab (a strip tab rendering the
+ * same CLI-tools subpage as the settings page — no route change). Data flows
+ * through core/store/harness; the global listeners (registered in Layout)
+ * keep feeding it on any page.
  */
 import { Component, batch, createEffect, createMemo, createSignal, onMount, Show } from 'solid-js';
-import { useNavigate } from '@solidjs/router';
 import { Portal } from 'solid-js/web';
 import {
   loadPanelCollapsed,
@@ -20,7 +21,6 @@ import {
   savePanelWidth,
 } from '../../core/store/layout';
 import { usePanelResize } from '../../shared/hooks/usePanelResize';
-import { openSettingsTab } from '../../core/store/store';
 import {
   harnessAddWorkspace,
   harnessDeleteSession,
@@ -77,6 +77,7 @@ import HarnessChatInterface from './components/HarnessChatInterface';
 import HarnessAddWorkspaceModal from './components/HarnessAddWorkspaceModal';
 import HarnessImportSessionModal from './components/HarnessImportSessionModal';
 import HarnessInstructionModal from './components/HarnessInstructionModal';
+import HarnessToolsSettings from '../settings/components/HarnessToolsSettings';
 import {
   closeHarnessTab,
   closeHarnessTabsWhere,
@@ -89,7 +90,13 @@ import {
 import { getHarnessLogo } from './utils/harnessLogos';
 
 const HarnessPage: Component = () => {
-  const navigate = useNavigate();
+  // Tab key of the embedded settings tab (a topic id namespace never collides
+  // with this fixed key: topic ids are numeric row ids).
+  const SETTINGS_TAB_KEY = 'settings';
+  /** The settings tab exists in the strip (chat-page model: it stays until closed). */
+  const [settingsTabOpen, setSettingsTabOpen] = createSignal(false);
+  /** The settings tab is the visible view (a topic tab can be selected without closing it). */
+  const [settingsTabActive, setSettingsTabActive] = createSignal(false);
   // ===== Panel layout (same persistence/pattern as the chat page) =====
   const [leftPanelWidth, setLeftPanelWidth] = createSignal(loadPanelWidth('left'));
   const [isLeftCollapsed, setIsLeftCollapsed] = createSignal(loadPanelCollapsed('left'));
@@ -473,17 +480,37 @@ const HarnessPage: Component = () => {
   };
 
   const handleActivateTabKey = (key: string) => {
+    if (key === SETTINGS_TAB_KEY) {
+      setSettingsTabActive(true);
+      return;
+    }
+    setSettingsTabActive(false);
     const tab = harnessTabs().find((x) => x.topicId === key);
     if (tab) activateTab(tab);
   };
 
   const handleCloseTabKey = (key: string) => {
+    if (key === SETTINGS_TAB_KEY) {
+      setSettingsTabOpen(false);
+      setSettingsTabActive(false);
+      return;
+    }
     followTabRemoval(closeHarnessTab(key));
   };
 
-  /** Tab strip items: one tab per open harness topic. */
-  const tabItems = (): PageTab[] =>
-    harnessTabs().map((tab) => {
+  /**
+   * Open the embedded settings tab: it renders in place of the conversation
+   * (stays in the strip after switching to a topic tab — closing it is
+   * explicit, chat-page model).
+   */
+  const openSettingsInTab = () => {
+    setSettingsTabOpen(true);
+    setSettingsTabActive(true);
+  };
+
+  /** Tab strip items: one tab per open harness topic + the settings tab. */
+  const tabItems = (): PageTab[] => {
+    const items: PageTab[] = harnessTabs().map((tab) => {
       const tool = harnessTools().find((x) => x.id === tab.toolId);
       const ws = harnessWorkspaces().find((w) => w.id === tab.workspaceId);
       const logo = getHarnessLogo(tab.toolId);
@@ -496,9 +523,20 @@ const HarnessPage: Component = () => {
         ) : (
           <Icon name="terminal" size={14} class="shrink-0 text-[rgba(var(--text-base-rgb),0.5)]" />
         ),
-        active: currentHarnessTopicId() === tab.topicId,
+        active: !settingsTabActive() && currentHarnessTopicId() === tab.topicId,
       };
     });
+    if (settingsTabOpen()) {
+      items.push({
+        key: SETTINGS_TAB_KEY,
+        label: t('settings.cliTools'),
+        title: t('settings.cliTools'),
+        icon: <Icon src="/icons/app-logo/settings-gear.svg" class="w-3.5 h-3.5 shrink-0" />,
+        active: settingsTabActive(),
+      });
+    }
+    return items;
+  };
 
   const hasTool = () => !!currentTool();
   const hasWorkspace = () => !!currentHarnessWorkspace();
@@ -540,10 +578,8 @@ const HarnessPage: Component = () => {
         onDeleteTopic={(id) => void handleDeleteTopic(id)}
         onAddWorkspace={() => setShowAddWorkspace(true)}
         onRemoveWorkspace={(id) => void handleRemoveWorkspace(id)}
-        onToolSettings={() => {
-          navigate('/chat');
-          openSettingsTab({ section: 'cli-tools' });
-        }}
+        onToolSettings={() => openSettingsInTab()}
+        onOpenSettings={() => openSettingsInTab()}
         onEditInstruction={(workspaceId) => {
           const ws = harnessWorkspaces().find((w) => w.id === workspaceId);
           const tool = harnessTools().find((x) => x.id === ws?.toolId);
@@ -564,39 +600,48 @@ const HarnessPage: Component = () => {
         onClose={handleCloseTabKey}
       >
         <Show
-          when={currentHarnessTopicId()}
+          when={!settingsTabActive()}
           fallback={
-            <div class="flex-1 flex flex-col items-center justify-center gap-3 px-6 text-center">
-              <div class="text-sm text-[rgba(var(--text-base-rgb),0.55)]">
-                {hasTool() ? t('harness.chat.noTopic') : t('harness.chat.selectTool')}
-              </div>
-              <div class="flex items-center gap-3">
-                <Show when={!hasTool() || !hasWorkspace()}>
-                  <button
-                    class="text-xs text-pri hover:underline bg-transparent border-none cursor-pointer p-0"
-                    onClick={() => setShowAddWorkspace(true)}
-                  >
-                    {t('harness.chat.addWorkspaceHint')}
-                  </button>
-                </Show>
-                <Show when={hasTool() && hasWorkspace()}>
-                  <button class={btnSecondarySm} onClick={() => void handleAddTopic()}>
-                    <Icon name="plus" size={13} />
-                    <span>{t('harness.topic.newTopic')}</span>
-                  </button>
-                </Show>
-              </div>
+            <div class="flex-1 min-h-0 overflow-y-auto">
+              <HarnessToolsSettings />
             </div>
           }
         >
-          <HarnessChatInterface
-            inputMessage={inputMessage()}
-            setInputMessage={setInputMessage}
-            isBusy={isBusy()}
-            onSend={() => void handleSend()}
-            onStop={handleStop}
-            onOpenAddWorkspace={() => setShowAddWorkspace(true)}
-          />
+          <Show
+            when={currentHarnessTopicId()}
+            fallback={
+              <div class="flex-1 flex flex-col items-center justify-center gap-3 px-6 text-center">
+                <div class="text-sm text-[rgba(var(--text-base-rgb),0.55)]">
+                  {hasTool() ? t('harness.chat.noTopic') : t('harness.chat.selectTool')}
+                </div>
+                <div class="flex items-center gap-3">
+                  <Show when={!hasTool() || !hasWorkspace()}>
+                    <button
+                      class="text-xs text-pri hover:underline bg-transparent border-none cursor-pointer p-0"
+                      onClick={() => setShowAddWorkspace(true)}
+                    >
+                      {t('harness.chat.addWorkspaceHint')}
+                    </button>
+                  </Show>
+                  <Show when={hasTool() && hasWorkspace()}>
+                    <button class={btnSecondarySm} onClick={() => void handleAddTopic()}>
+                      <Icon name="plus" size={13} />
+                      <span>{t('harness.topic.newTopic')}</span>
+                    </button>
+                  </Show>
+                </div>
+              </div>
+            }
+          >
+            <HarnessChatInterface
+              inputMessage={inputMessage()}
+              setInputMessage={setInputMessage}
+              isBusy={isBusy()}
+              onSend={() => void handleSend()}
+              onStop={handleStop}
+              onOpenAddWorkspace={() => setShowAddWorkspace(true)}
+            />
+          </Show>
         </Show>
       </WorkbenchTabPane>
 

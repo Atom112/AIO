@@ -10,6 +10,9 @@
  *   AgentModeSelector replica: icon + label trigger, upward acrylic popup);
  * - the Claude-native permission mode rides the same HarnessModeSelect.
  *
+ * (Which CLI tool runs the workbench is chosen with the sidebar's tool
+ * dropdown above the workspace list — see HarnessToolSelect.)
+ *
  * Data sources (first non-empty wins) so the controls render eagerly:
  * 1. live: the current topic's reported option set (a driver has spawned);
  * 2. snapshot: the tool's last reported set persisted in localStorage;
@@ -51,7 +54,6 @@ import type { HarnessConfigOption } from '../../../core/store/harness';
 import HarnessModelSelect from './HarnessModelSelect';
 import HarnessModeSelect from './HarnessModeSelect';
 import HarnessThinkingSlider from './HarnessThinkingSlider';
-import HarnessToolSelect from './HarnessToolSelect';
 
 interface HarnessConfigControlsProps {
   isBusy: boolean;
@@ -269,10 +271,6 @@ const HarnessConfigControls: Component<HarnessConfigControlsProps> = (props) => 
 
   return (
     <>
-      {/* Tool selection (chat parity: the leftmost slot is the "which engine
-          runs this" choice — the model slot; here the CLI tool itself). */}
-      <HarnessToolSelect />
-
       <For each={sortedOptions()}>
         {(option) => (
           <Show when={option.kind === 'select' && option.values.length > 0}>

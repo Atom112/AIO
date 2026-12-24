@@ -1,18 +1,15 @@
 /**
- * Harness workbench sidebar: shared SidebarBrandHeader, the project-workspace
- * view (workspaces of the selected tool, each expanding into its topic
- * submenu), and the shared settings row (opens Settings → CLI tools).
- * Collapsed rail shows new-topic, workspace logos and page navigation.
+ * Harness workbench sidebar: shared SidebarBrandHeader (settings gear rides
+ * the header's right action slot, chat-page parity), the CLI-tool dropdown
+ * below the header, and the project-workspace view (workspaces of the selected
+ * tool, each expanding into its topic submenu). Collapsed rail shows
+ * new-topic, workspace logos and page navigation.
  */
 import { Component, For } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import Icon from '../../../shared/components/Icon';
 import WorkbenchSidebarPanel from '../../../shared/components/WorkbenchSidebarPanel';
-import {
-  SidebarBrandHeader,
-  SidebarSettingsRow,
-  WorkbenchModeMenu,
-} from '../../../shared/components/SidebarChrome';
+import { SidebarBrandHeader, WorkbenchModeMenu } from '../../../shared/components/SidebarChrome';
 import { openSettingsTab } from '../../../core/store/store';
 import {
   currentHarnessToolId,
@@ -22,6 +19,7 @@ import {
 } from '../../../core/store/harness';
 import { t } from '../../../core/i18n';
 import HarnessWorkspaceSidebar from './HarnessWorkspaceSidebar';
+import HarnessToolSelect from './HarnessToolSelect';
 import { ToolLogo } from './HarnessToolList';
 
 interface HarnessSidebarProps {
@@ -48,6 +46,10 @@ interface HarnessSidebarProps {
 const railButton =
   'flex items-center justify-center w-8 h-8 rounded-lg transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:bg-[var(--hover-bg)] hover:text-[rgb(var(--text-base-rgb))]';
 
+/** Rounded-square icon button used for sidebar header actions (ProjectSidebar parity). */
+const footerIconButton =
+  'flex items-center justify-center shrink-0 w-9 h-9 rounded-lg border-none bg-transparent cursor-pointer transition-colors duration-150 text-[rgba(var(--text-base-rgb),0.6)] hover:text-[rgb(var(--text-base-rgb))] hover:bg-[var(--hover-bg)]';
+
 const HarnessSidebar: Component<HarnessSidebarProps> = (props) => {
   const navigate = useNavigate();
 
@@ -64,7 +66,26 @@ const HarnessSidebar: Component<HarnessSidebarProps> = (props) => {
       collapseTitle={t('harness.sidebar.collapse')}
       expanded={
         <>
-          <SidebarBrandHeader section="harness" />
+          <SidebarBrandHeader
+            section="harness"
+            actions={
+              <button
+                type="button"
+                class={footerIconButton}
+                title={t('nav.settings')}
+                aria-label={t('nav.settings') as string}
+                onClick={() => {
+                  navigate('/chat');
+                  openSettingsTab({ section: 'cli-tools' });
+                }}
+              >
+                <Icon src="/icons/app-logo/settings-gear.svg" class="w-[18px] h-[18px]" />
+              </button>
+            }
+          />
+
+          {/* Tool dropdown: between the brand header and the workspace list. */}
+          <HarnessToolSelect />
 
           <HarnessWorkspaceSidebar
             onAddWorkspace={props.onAddWorkspace}
@@ -75,13 +96,6 @@ const HarnessSidebar: Component<HarnessSidebarProps> = (props) => {
             onRenameTopic={props.onRenameTopic}
             onDeleteTopic={props.onDeleteTopic}
             onToolSettings={props.onToolSettings}
-          />
-
-          <SidebarSettingsRow
-            onOpen={() => {
-              navigate('/chat');
-              openSettingsTab({ section: 'cli-tools' });
-            }}
           />
         </>
       }

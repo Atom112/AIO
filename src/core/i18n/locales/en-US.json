@@ -1138,6 +1138,7 @@
   "harness.sidebar.topicsSection": "Topics",
   "harness.sidebar.workspacesSection": "Workspaces",
   "harness.sidebar.noWorkspaces": "No workspaces yet",
+  "harness.sidebar.noTools": "No CLI tools detected",
   "harness.sidebar.expandTopics": "Expand topics",
   "harness.sidebar.collapseTopics": "Collapse topics",
   "harness.sidebar.noTopics": "No topics yet",

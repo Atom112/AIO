@@ -12,8 +12,8 @@ The harness workbench turns AIO into a GUI compatibility layer for CLI coding ag
 
 The page mirrors the chat page; enter via the terminal icon in the navigation bar:
 
-- **Left sidebar (project-workspace view, chat-page parity)**: one row per workspace registered under the selected CLI tool (the tool's brand logo + the workspace name, with state visible in the tool selector), each expanding into its **topic submenu** (create / rename / delete, fold state survives restarts). There is no separate tool pane and no tool-less conversation view — a topic always lives under a workspace.
-- **Tool selection**: the input bar's bottom-left **tool selector** (the same pull-up list as the chat page's model selector: white logo circle, acrylic popup with logos, state dots and a check mark on the active tool). Switching the tool re-scopes the sidebar's workspace view and applies to every session spawned afterwards.
+- **Left sidebar (project-workspace view, chat-page parity)**: below the brand header sits the **CLI-tool dropdown** (current tool's logo + name + chevron; opens downward with one row per detected tool, availability state dot and a check mark on the active one), then one row per workspace registered under the selected tool, each expanding into its **topic submenu** (create / rename / delete, fold state survives restarts). There is no separate tool pane and no tool-less conversation view — a topic always lives under a workspace. The settings gear sits in the header's right action slot (same position as the chat page) and opens Settings → CLI tools.
+- **Tool selection**: the sidebar's CLI-tool dropdown. Switching the tool re-scopes the sidebar's workspace view and applies to every session spawned afterwards.
 - **Center column**: the status bar shows tool / workspace, run state (connecting / running / idle / error) and token readouts; message bubbles reuse the chat page components (Markdown, thinking block, agent process block, diff view).
 
 Topics start as "New topic" and auto-rename to the head of the first message; manual rename is always available.

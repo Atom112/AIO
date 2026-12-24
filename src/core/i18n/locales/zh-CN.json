@@ -1138,6 +1138,7 @@
   "harness.sidebar.topicsSection": "话题",
   "harness.sidebar.workspacesSection": "工作区",
   "harness.sidebar.noWorkspaces": "暂无工作区",
+  "harness.sidebar.noTools": "未检测到 CLI 工具",
   "harness.sidebar.expandTopics": "展开话题",
   "harness.sidebar.collapseTopics": "折叠话题",
   "harness.sidebar.noTopics": "暂无话题",

@@ -22,8 +22,14 @@ const stateDot = (state: string) =>
       ? 'rgba(250,204,21,0.85)'
       : 'rgba(var(--text-base-rgb),0.35)';
 
+/** Milliseconds of the close animation before the card unmounts. */
+const CLOSE_ANIM_MS = 140;
+
 const HarnessToolSelect: Component = () => {
   const [open, setOpen] = createSignal(false);
+  /** Plays the contextMenuOut animation before the card unmounts. */
+  const [closing, setClosing] = createSignal(false);
+  let closeTimer: ReturnType<typeof setTimeout> | undefined;
   const listId = createUniqueId();
   const triggerId = createUniqueId();
   let rootRef: HTMLDivElement | undefined;
@@ -34,16 +40,28 @@ const HarnessToolSelect: Component = () => {
   const currentLabel = () => currentTool()?.name ?? t('harness.chat.noTool');
   const currentDot = () => (currentTool() ? stateDot(currentTool()!.state) : undefined);
 
+  /** Close with the out animation; safe to call from any state. */
+  const closeCard = () => {
+    if (!open()) return;
+    setClosing(true);
+    clearTimeout(closeTimer);
+    closeTimer = setTimeout(() => {
+      setOpen(false);
+      setClosing(false);
+    }, CLOSE_ANIM_MS);
+  };
+  const toggle = () => (closing() ? setOpen(false) : open() ? closeCard() : setOpen(true));
+
   const onDocClick = (e: MouseEvent) => {
     if (!open()) return;
     if (rootRef?.contains(e.target as Node)) return;
     if (cardRef?.contains(e.target as Node)) return;
-    setOpen(false);
+    closeCard();
   };
   const onKeyDown = (e: KeyboardEvent) => {
     if (!open()) return;
     if (e.key === 'Escape') {
-      setOpen(false);
+      closeCard();
       e.preventDefault();
       triggerRef?.focus();
     }
@@ -55,23 +73,27 @@ const HarnessToolSelect: Component = () => {
   onCleanup(() => {
     document.removeEventListener('click', onDocClick);
     document.removeEventListener('keydown', onKeyDown);
+    clearTimeout(closeTimer);
   });
 
   return (
     <div ref={rootRef} class="relative shrink-0 mb-2 [app-region:no-drag]">
-      {/* Trigger row: current tool's logo + name + chevron; opens downward in place.
-          NOTE: no hover background/transition here — repaint-under-cursor hit-testing
-          (WebView2) turns those into missed clicks; the button also swallows its
-          events so the header's app-region:drag never turns a click into a
-          window drag (which was bouncing the route back to /chat). */}
+      {/* Trigger row: current tool's logo + name + chevron; opens downward in
+          place. Hover highlight via a CSS class swap (not the Tailwind
+          hover: variant): repaint-under-cursor hit-testing (WebView2) turns
+          hover-transitioned backgrounds into missed clicks, so the highlight
+          is applied instantly and without a transition on the trigger. The
+          button also swallows its events so the header's app-region:drag
+          never turns a click into a window drag. */}
       <button
         ref={triggerRef}
         id={triggerId}
         type="button"
-        class="h-9 w-full flex items-center gap-2 px-2 rounded-lg border-0 bg-transparent cursor-pointer text-left"
+        class="h-9 w-full flex items-center gap-2 px-2 rounded-lg border-0 cursor-pointer text-left hover:bg-[var(--hover-bg)]"
+        classList={{ 'bg-[var(--hover-bg)]': open() }}
         onClick={(e) => {
           e.stopPropagation();
-          setOpen(!open());
+          toggle();
         }}
         onMouseDown={(e) => e.stopPropagation()}
         onMouseUp={(e) => e.stopPropagation()}
@@ -98,19 +120,25 @@ const HarnessToolSelect: Component = () => {
             title={currentTool() ? stateLabel(currentTool()!.state) : undefined}
           />
         </Show>
-        <Icon name="chevron-down" size={12} class="shrink-0 opacity-60" />
+        <span
+          class="shrink-0 transition-transform duration-200 ease-out"
+          classList={{ 'rotate-180': open() }}
+        >
+          <Icon name="chevron-down" size={12} class="opacity-60" />
+        </span>
       </button>
 
       {/* Option card: portaled to body and fixed-positioned at the trigger's
           rect. The sidebar's curtain-reveal layer (overflow-hidden + mask)
           would clip an absolutely-positioned card — that truncation both cut
-          the card's visual and made its lower rows unclickable. */}
+          the card's visual and made its lower rows unclickable. Open/close
+          ride the shared context-menu keyframes (scale + slide + fade). */}
       <Show when={open()}>
         <Portal>
           <div
             ref={cardRef}
             id={listId}
-            class="fixed z-[60] rounded-xl overflow-hidden flex flex-col"
+            class="fixed z-[60] rounded-xl overflow-hidden flex flex-col origin-top-left"
             role="listbox"
             aria-labelledby={triggerId}
             style={{
@@ -122,6 +150,9 @@ const HarnessToolSelect: Component = () => {
               'backdrop-filter': 'var(--popup-blur)',
               'box-shadow': 'var(--shadow-acrylic)',
               'max-height': '300px',
+              animation: closing()
+                ? 'contextMenuOut 0.14s ease-in forwards'
+                : 'contextMenuIn 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) forwards',
             }}
           >
             <div
@@ -151,7 +182,7 @@ const HarnessToolSelect: Component = () => {
                     title={`${tool.name} (${stateLabel(tool.state)})`}
                     onClick={() => {
                       selectHarnessTool(tool.id);
-                      setOpen(false);
+                      closeCard();
                     }}
                   >
                     <span class="flex items-center justify-center shrink-0">

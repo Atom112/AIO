@@ -8,11 +8,7 @@ import { Component, For, Show } from 'solid-js';
 import { useNavigate } from '@solidjs/router';
 import Icon from '../../shared/components/Icon';
 import WorkbenchSidebarPanel from '../../shared/components/WorkbenchSidebarPanel';
-import {
-  SidebarBrandHeader,
-  SidebarSettingsRow,
-  WorkbenchModeMenu,
-} from '../../shared/components/SidebarChrome';
+import { SidebarSettingsRow, WorkbenchModeMenu } from '../../shared/components/SidebarChrome';
 import { sidebarRow } from '../../shared/components/buttonStyles';
 import { openSettingsTab } from '../../core/store/store';
 import { appDisplayName, installedApps } from '../../core/store/apps';
@@ -65,10 +61,9 @@ const AppsSidebar: Component<AppsSidebarProps> = (props) => {
       onResize={props.onResize}
       expandTitle={t('apps.sidebar.expand')}
       collapseTitle={t('apps.sidebar.collapse')}
+      brandSection="apps"
       expanded={
         <>
-          <SidebarBrandHeader section="apps" />
-
           <div class="flex-1 min-h-0 overflow-y-auto">
             <div
               class={sidebarRow}

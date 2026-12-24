@@ -5,7 +5,7 @@
  */
 import { Component, Show, type JSX } from 'solid-js';
 import Icon from './Icon';
-import { SidebarBrandLogo } from './SidebarChrome';
+import { SidebarBrandHeader, SidebarBrandLogo } from './SidebarChrome';
 
 export interface WorkbenchSidebarPanelProps {
   width: number;
@@ -24,6 +24,14 @@ export interface WorkbenchSidebarPanelProps {
   expanded: JSX.Element;
   /** Collapsed rail content. */
   rail: JSX.Element;
+  /**
+   * Brand header section slug + actions. When provided, the header renders above
+   * the padded content wrapper using the chat sidebar's exact padding geometry,
+   * so header action buttons (gear etc.) sit at the identical absolute position
+   * across the chat/harness/apps pages.
+   */
+  brandSection?: 'chat' | 'harness' | 'apps';
+  brandActions?: JSX.Element;
 }
 
 /** Page container left inset (page root px-[6px]). */
@@ -87,7 +95,7 @@ export const WorkbenchSidebarPanel: Component<WorkbenchSidebarPanelProps> = (pro
         width: props.isCollapsed ? `${RAIL_WIDTH_PX}px` : `${props.width}%`,
         // Right padding exceeds the left by PAGE_SIDE_INSET_PX to compensate the page container's left inset
         padding: `${padTop()}px ${padX() + PAGE_SIDE_INSET_PX}px ${padY()}px ${padX()}px`,
-        '--sidebar-brand-pad-left': `${padX() + CONTENT_PAD_X_PX}px`,
+        '--sidebar-brand-pad-left': `${padX()}px`,
         transition: props.isResizing ? 'none' : 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
       }}
       onContextMenu={(e) => e.preventDefault()}
@@ -107,14 +115,22 @@ export const WorkbenchSidebarPanel: Component<WorkbenchSidebarPanelProps> = (pro
             transition: props.isResizing ? 'none' : 'opacity 0.3s ease-out',
           }}
         >
-          <div
-            class="h-full w-full flex flex-col overflow-hidden"
-            style={{
-              padding: `0 ${CONTENT_PAD_X_PX}px ${CONTENT_PAD_BOTTOM_PX}px ${CONTENT_PAD_X_PX}px`,
-              'min-width': `calc(var(--reveal-min, 0px) + ${2 * CONTENT_PAD_X_PX}px)`,
-            }}
-          >
-            {props.expanded}
+          <div class="h-full w-full flex flex-col overflow-hidden">
+            {/* Brand header sits above the padded content wrapper and uses the panel's own
+                horizontal padding (identical to the chat sidebar), so header action buttons
+                keep the same absolute position as on the chat page. */}
+            <Show when={props.brandSection} keyed>
+              {(section) => <SidebarBrandHeader section={section} actions={props.brandActions} />}
+            </Show>
+            <div
+              class="flex-1 min-h-0 flex flex-col overflow-hidden"
+              style={{
+                padding: `0 ${CONTENT_PAD_X_PX}px ${CONTENT_PAD_BOTTOM_PX}px ${CONTENT_PAD_X_PX}px`,
+                'min-width': `calc(var(--reveal-min, 0px) + ${2 * CONTENT_PAD_X_PX}px)`,
+              }}
+            >
+              {props.expanded}
+            </div>
           </div>
         </div>
       </div>

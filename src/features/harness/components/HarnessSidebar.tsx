@@ -1,14 +1,15 @@
 /**
- * Harness workbench sidebar: shared SidebarBrandHeader (settings gear rides
- * the header's right action slot, chat-page parity), the CLI-tool dropdown
- * below the header, and the project-workspace view (workspaces of the selected
- * tool, each expanding into its topic submenu). Collapsed rail shows
- * new-topic, workspace logos and page navigation.
+ * Harness workbench sidebar: brand header (settings gear rides the header's
+ * right action slot, rendered by WorkbenchSidebarPanel with chat-page padding
+ * parity), the CLI-tool dropdown below the header, and the project-workspace
+ * view (workspaces of the selected tool, each expanding into its topic
+ * submenu). Collapsed rail shows new-topic, workspace logos and page
+ * navigation.
  */
 import { Component, For } from 'solid-js';
 import Icon from '../../../shared/components/Icon';
 import WorkbenchSidebarPanel from '../../../shared/components/WorkbenchSidebarPanel';
-import { SidebarBrandHeader, WorkbenchModeMenu } from '../../../shared/components/SidebarChrome';
+import { WorkbenchModeMenu } from '../../../shared/components/SidebarChrome';
 import {
   currentHarnessToolId,
   harnessWorkspaces,
@@ -63,23 +64,20 @@ const HarnessSidebar: Component<HarnessSidebarProps> = (props) => {
       onResize={props.onResize}
       expandTitle={t('harness.sidebar.expand')}
       collapseTitle={t('harness.sidebar.collapse')}
+      brandSection="harness"
+      brandActions={
+        <button
+          type="button"
+          class={footerIconButton}
+          title={t('nav.settings')}
+          aria-label={t('nav.settings') as string}
+          onClick={() => props.onOpenSettings()}
+        >
+          <Icon src="/icons/app-logo/settings-gear.svg" class="w-[18px] h-[18px]" />
+        </button>
+      }
       expanded={
         <>
-          <SidebarBrandHeader
-            section="harness"
-            actions={
-              <button
-                type="button"
-                class={footerIconButton}
-                title={t('nav.settings')}
-                aria-label={t('nav.settings') as string}
-                onClick={() => props.onOpenSettings()}
-              >
-                <Icon src="/icons/app-logo/settings-gear.svg" class="w-[18px] h-[18px]" />
-              </button>
-            }
-          />
-
           {/* Tool dropdown: between the brand header and the workspace list. */}
           <HarnessToolSelect />
 

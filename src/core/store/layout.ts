@@ -92,11 +92,12 @@ export const saveTopicDrawerHeight = (height: number): void => {
 const HARNESS_TOOL_FOLD_KEY = 'harness-tool-fold-state';
 
 /**
- * Harness sidebar: which CLI tools have their workspace list folded.
- * Single global set keyed by tool id; storage unavailable/corrupted →
- * session-only folds (empty set).
+ * Harness sidebar: which workspaces have their topic list folded (the storage
+ * slot predates the unified workspace view, which reused the old tool-fold
+ * state). Single global set keyed by workspace id; storage
+ * unavailable/corrupted → session-only folds (empty set).
  */
-export const loadHarnessToolFoldState = (): Set<string> => {
+export const loadHarnessWorkspaceFoldState = (): Set<string> => {
   try {
     const raw = safeGet(HARNESS_TOOL_FOLD_KEY);
     if (!raw) return new Set();
@@ -107,7 +108,7 @@ export const loadHarnessToolFoldState = (): Set<string> => {
   }
 };
 
-export const saveHarnessToolFoldState = (ids: Set<string>): void => {
+export const saveHarnessWorkspaceFoldState = (ids: Set<string>): void => {
   try {
     safeSet(HARNESS_TOOL_FOLD_KEY, JSON.stringify(Array.from(ids)));
   } catch {

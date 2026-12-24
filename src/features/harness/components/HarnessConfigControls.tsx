@@ -51,6 +51,7 @@ import type { HarnessConfigOption } from '../../../core/store/harness';
 import HarnessModelSelect from './HarnessModelSelect';
 import HarnessModeSelect from './HarnessModeSelect';
 import HarnessThinkingSlider from './HarnessThinkingSlider';
+import HarnessToolSelect from './HarnessToolSelect';
 
 interface HarnessConfigControlsProps {
   isBusy: boolean;
@@ -268,6 +269,10 @@ const HarnessConfigControls: Component<HarnessConfigControlsProps> = (props) => 
 
   return (
     <>
+      {/* Tool selection (chat parity: the leftmost slot is the "which engine
+          runs this" choice — the model slot; here the CLI tool itself). */}
+      <HarnessToolSelect />
+
       <For each={sortedOptions()}>
         {(option) => (
           <Show when={option.kind === 'select' && option.values.length > 0}>

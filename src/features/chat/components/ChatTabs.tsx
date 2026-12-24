@@ -33,16 +33,11 @@ import {
   projectSettingsTabActive,
   setProjectSettingsTabActive,
   closeProjectSettingsTab,
-  toolSettingsTab,
-  toolSettingsTabActive,
-  setToolSettingsTabActive,
-  closeToolSettingsTab,
   providerSettingsTabs,
   activeProviderSettingsTabId,
   setActiveProviderSettingsTabId,
   closeProviderSettingsTab,
   openProviderSettingsTab,
-  harnessTools,
   modelsCatalog,
   providerConfigs,
   removeRecentTopicTab,
@@ -88,7 +83,6 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
   const topicKey = (tab: RecentTopicTab) => `topic:${tab.assistantId}/${tab.topicId}`;
   const SETTINGS_KEY = 'settings';
   const PROJECT_SETTINGS_KEY = 'project-settings';
-  const TOOL_SETTINGS_KEY = 'tool-settings';
 
   /** Open tabs in canonical order (topics, subagent views, diffs, settings pages). */
   const openTabKeys = (): string[] => {
@@ -99,7 +93,6 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     for (const tab of diffTabs()) keys.push(`diff:${tab.id}`);
     if (settingsTabOpen()) keys.push(SETTINGS_KEY);
     if (projectSettingsTab()) keys.push(PROJECT_SETTINGS_KEY);
-    if (toolSettingsTab()) keys.push(TOOL_SETTINGS_KEY);
     for (const tab of providerSettingsTabs()) keys.push(`provider:${tab.providerId}`);
     return keys;
   };
@@ -245,7 +238,6 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     if (
       settingsTabActive() ||
       projectSettingsTabActive() ||
-      toolSettingsTabActive() ||
       activeProviderSettingsTabId() ||
       activeDiffTabId()
     ) {
@@ -264,7 +256,6 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     // but the same-topic case skips it, e.g. returning from a settings tab).
     setSettingsTabActive(false);
     setProjectSettingsTabActive(false);
-    setToolSettingsTabActive(false);
     setActiveProviderSettingsTabId(null);
     setActiveDiffTabId(null);
     // switchToTopic resets the active view to the main conversation, so the
@@ -314,7 +305,6 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
   const isTopicActive = (tab: RecentTopicTab) =>
     !settingsTabActive() &&
     !projectSettingsTabActive() &&
-    !toolSettingsTabActive() &&
     !activeProviderSettingsTabId() &&
     !activeDiffTabId() &&
     // A subagent view of THIS topic is the visible page: its tab is active, not the topic's.
@@ -326,7 +316,6 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
   const isDiffTabActive = (tab: DiffTab) =>
     !settingsTabActive() &&
     !projectSettingsTabActive() &&
-    !toolSettingsTabActive() &&
     !activeProviderSettingsTabId() &&
     location.pathname === '/chat' &&
     activeDiffTabId() === tab.id;
@@ -336,13 +325,11 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     if (location.pathname !== '/chat') navigate('/chat');
     setSettingsTabActive(false);
     setProjectSettingsTabActive(false);
-    setToolSettingsTabActive(false);
     setActiveProviderSettingsTabId(null);
     setActiveSubagentView(null);
     setActiveDiffTabId(tab.id);
   };
   const isProjectSettingsActive = () => projectSettingsTabActive();
-  const isToolSettingsActive = () => toolSettingsTabActive();
 
   /** Live project name for the project-settings tab label. */
   const projectSettingsInfo = () => {
@@ -526,23 +513,6 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     else props.onAllTabsClosed();
   };
 
-  /** Live tool name for the CLI-tool settings tab label. */
-  const toolSettingsInfo = () => {
-    const tab = toolSettingsTab();
-    if (!tab) return null;
-    return { name: harnessTools().find((tool) => tool.id === tab.toolId)?.name ?? tab.toolId };
-  };
-
-  const closeToolSettingsTabTab = (e: MouseEvent) => {
-    e.stopPropagation();
-    const wasActive = isToolSettingsActive();
-    closeToolSettingsTab();
-    if (!wasActive) return;
-    const last = lastTopicTab();
-    if (last) void openTopicTab(last);
-    else props.onAllTabsClosed();
-  };
-
   /** Live provider name for a provider-settings tab label. */
   const providerSettingsLabel = (providerId: string) =>
     providerConfigs()[providerId]?.displayName ??
@@ -607,7 +577,6 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
           setSettingsTabOpen(true);
           setSettingsTabActive(true);
           setProjectSettingsTabActive(false);
-          setToolSettingsTabActive(false);
           setActiveProviderSettingsTabId(null);
         },
         close: closeSettingsTab,
@@ -627,30 +596,9 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
         activate: () => {
           setSettingsTabActive(false);
           setProjectSettingsTabActive(true);
-          setToolSettingsTabActive(false);
           setActiveProviderSettingsTabId(null);
         },
         close: closeProjectSettingsTabTab,
-      };
-    }
-    if (key === TOOL_SETTINGS_KEY) {
-      if (!toolSettingsTab()) return null;
-      const info = toolSettingsInfo();
-      const label = info ? `${info.name}-${t('nav.settings')}` : t('nav.settings');
-      return {
-        active: isToolSettingsActive(),
-        title: label,
-        label,
-        icon: settingsGear(),
-        widthClass: 'max-w-[260px] pl-3.5',
-        truncate: true,
-        activate: () => {
-          setSettingsTabActive(false);
-          setProjectSettingsTabActive(false);
-          setToolSettingsTabActive(true);
-          setActiveProviderSettingsTabId(null);
-        },
-        close: closeToolSettingsTabTab,
       };
     }
     if (key.startsWith('provider:')) {
@@ -668,7 +616,6 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
         activate: () => {
           setSettingsTabActive(false);
           setProjectSettingsTabActive(false);
-          setToolSettingsTabActive(false);
           openProviderSettingsTab(providerId);
         },
         close: (e) => closeProviderTab(e, providerId, index),
@@ -843,13 +790,11 @@ const ChatTabs: Component<ChatTabsProps> = (props) => {
     void currentTopicId();
     void settingsTabActive();
     void projectSettingsTabActive();
-    void toolSettingsTabActive();
     void providerSettingsTabs();
     void activeProviderSettingsTabId();
     void recentTopicTabs();
     void settingsTabOpen();
     void projectSettingsTab();
-    void toolSettingsTab();
     void activeSubagentView();
     void subagentViewTabs();
     void diffTabs();

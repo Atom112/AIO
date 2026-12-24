@@ -102,9 +102,6 @@ import {
   projectSettingsTabActive,
   setProjectSettingsTabActive,
   openProjectSettingsTab,
-  toolSettingsTab,
-  toolSettingsTabActive,
-  setToolSettingsTabActive,
   activeProviderSettingsTabId,
   setActiveProviderSettingsTabId,
   persistenceError,
@@ -123,7 +120,6 @@ import { t } from '../../core/i18n';
 import { isImageGenModel, modelSupportsReasoningEffort } from '../../core/utils/models';
 import ProjectSidebar, { PROJECT_SIDEBAR_REVEAL_INSET_PX } from './components/ProjectSidebar';
 import ProjectSettingsPanel from './components/ProjectSettingsPanel';
-import HarnessToolConfigPage from '../settings/components/HarnessToolConfigPage';
 import ProjectMcpTrustModal from './components/ProjectMcpTrustModal';
 import ChatInterface from './components/ChatInterface';
 import WelcomeScreen from './components/WelcomeScreen';
@@ -229,7 +225,6 @@ const ChatPage: Component = () => {
       [currentAssistantId, currentTopicId],
       () => {
         setProjectSettingsTabActive(false);
-        setToolSettingsTabActive(false);
         setActiveProviderSettingsTabId(null);
       },
       { defer: true },
@@ -1075,129 +1070,116 @@ const ChatPage: Component = () => {
             when={activeProviderSettingsTabId()}
             fallback={
               <Show
-                when={toolSettingsTabActive() && toolSettingsTab()}
+                when={projectSettingsTabActive() && projectSettingsTab()}
                 fallback={
                   <Show
-                    when={projectSettingsTabActive() && projectSettingsTab()}
+                    when={!settingsActive()}
                     fallback={
-                      <Show
-                        when={!settingsActive()}
+                      <Suspense
                         fallback={
-                          <Suspense
-                            fallback={
-                              <div class="p-4 text-sm text-[rgba(var(--text-base-rgb),0.5)]">
-                                {t('common.loading')}
-                              </div>
-                            }
-                          >
-                            <SettingsPageLazy />
-                          </Suspense>
+                          <div class="p-4 text-sm text-[rgba(var(--text-base-rgb),0.5)]">
+                            {t('common.loading')}
+                          </div>
                         }
                       >
-                        <Show
-                          when={activeDiffTab()}
-                          fallback={
-                            <Show
-                              when={homeView()}
-                              fallback={
-                                <>
-                                  {/* Subagent standalone conversation view: replaces the whole chat column (incl. status bar and input); the back button top-left returns to the main conversation. Rendered only while the active tab's topic is the current topic (sidebar navigation elsewhere falls back to the main view; the tab itself stays open). */}
-                                  <Show
-                                    when={
-                                      !activeSubagentView() ||
-                                      activeSubagentView()!.topicId !== currentTopicId()
-                                    }
-                                    fallback={
-                                      <SubagentConversationView topic={activeSubagentTopic()} />
-                                    }
-                                  >
-                                    <ChatInterface
-                                      activeTopic={activeTopic()}
-                                      isDraft={draftTopic()?.id === currentTopicId()}
-                                      isThinking={isThinking()}
-                                      isProcessing={isProcessing()}
-                                      isDragging={isDragging()}
-                                      typingIndex={typingIndex()}
-                                      inputMessage={inputMessage()}
-                                      setInputMessage={setInputMessage}
-                                      pendingFiles={pendingFiles()}
-                                      setPendingFiles={setPendingFiles}
-                                      handleSendMessage={handleSendMessage}
-                                      handleStopGeneration={handleStopGeneration}
-                                      handleFileUpload={handleFileUpload}
-                                      pendingApprovals={pendingApprovals()}
-                                      checkpointAvailable={!!activeCheckpoint()}
-                                      onResumeCheckpoint={() => void handleResumeTurn()}
-                                      onResolveApproval={(id) =>
-                                        setPendingApprovals((prev) =>
-                                          prev.filter((a) => a.approvalId !== id),
-                                        )
-                                      }
-                                      pendingQuestions={pendingQuestions()}
-                                      onResolveQuestion={(id) =>
-                                        setPendingQuestions((prev) =>
-                                          prev.filter((q) => q.requestId !== id),
-                                        )
-                                      }
-                                      queuedUserMessages={
-                                        queuedUserMessages().get(
-                                          `${currentAssistantId()}::${currentTopicId()}`,
-                                        ) ?? []
-                                      }
-                                      onRemoveQueuedMessage={(id) => {
-                                        const a = currentAssistantId();
-                                        const tp = currentTopicId();
-                                        if (a && tp) removeQueuedUserMessage(a, tp, id);
-                                      }}
-                                      canShare={
-                                        !!activeTopic() && draftTopic()?.id !== currentTopicId()
-                                      }
-                                      onOpenShare={() => enterSelectionMode(null)}
-                                      isSelectingMessages={isSelectingMessages()}
-                                      selectedMessageIds={selectedMessageIds()}
-                                      onToggleMessage={handleToggleMessage}
-                                      onSelectAll={handleSelectAll}
-                                      onCancelSelection={handleCancelSelection}
-                                      onConfirmSelection={handleConfirmSelection}
-                                      onBranchFromMessage={branchFromMessage}
-                                      btwOverlays={btwOverlays()}
-                                      onDismissBtw={dismissBtwOverlay}
-                                      onApproveCollabPrompt={(request) =>
-                                        void approveGuestPrompt(request)
-                                      }
-                                      onDenyCollabPrompt={(request) =>
-                                        void rejectGuestPrompt(request)
-                                      }
-                                      onCollabApprovalDecision={publishApprovalDecision}
-                                    />
-                                  </Show>
-                                </>
-                              }
-                            >
-                              <div class="flex-1 flex items-center justify-center">
-                                <WelcomeScreen showSuggestions={false} />
-                              </div>
-                            </Show>
-                          }
-                        >
-                          {(tab) => <DiffTabView tab={tab()} />}
-                        </Show>
-                      </Show>
+                        <SettingsPageLazy />
+                      </Suspense>
                     }
                   >
-                    {(tab) => (
-                      <ProjectSettingsPanel
-                        assistantId={tab().assistantId}
-                        projectId={tab().projectId}
-                      />
-                    )}
+                    <Show
+                      when={activeDiffTab()}
+                      fallback={
+                        <Show
+                          when={homeView()}
+                          fallback={
+                            <>
+                              {/* Subagent standalone conversation view: replaces the whole chat column (incl. status bar and input); the back button top-left returns to the main conversation. Rendered only while the active tab's topic is the current topic (sidebar navigation elsewhere falls back to the main view; the tab itself stays open). */}
+                              <Show
+                                when={
+                                  !activeSubagentView() ||
+                                  activeSubagentView()!.topicId !== currentTopicId()
+                                }
+                                fallback={
+                                  <SubagentConversationView topic={activeSubagentTopic()} />
+                                }
+                              >
+                                <ChatInterface
+                                  activeTopic={activeTopic()}
+                                  isDraft={draftTopic()?.id === currentTopicId()}
+                                  isThinking={isThinking()}
+                                  isProcessing={isProcessing()}
+                                  isDragging={isDragging()}
+                                  typingIndex={typingIndex()}
+                                  inputMessage={inputMessage()}
+                                  setInputMessage={setInputMessage}
+                                  pendingFiles={pendingFiles()}
+                                  setPendingFiles={setPendingFiles}
+                                  handleSendMessage={handleSendMessage}
+                                  handleStopGeneration={handleStopGeneration}
+                                  handleFileUpload={handleFileUpload}
+                                  pendingApprovals={pendingApprovals()}
+                                  checkpointAvailable={!!activeCheckpoint()}
+                                  onResumeCheckpoint={() => void handleResumeTurn()}
+                                  onResolveApproval={(id) =>
+                                    setPendingApprovals((prev) =>
+                                      prev.filter((a) => a.approvalId !== id),
+                                    )
+                                  }
+                                  pendingQuestions={pendingQuestions()}
+                                  onResolveQuestion={(id) =>
+                                    setPendingQuestions((prev) =>
+                                      prev.filter((q) => q.requestId !== id),
+                                    )
+                                  }
+                                  queuedUserMessages={
+                                    queuedUserMessages().get(
+                                      `${currentAssistantId()}::${currentTopicId()}`,
+                                    ) ?? []
+                                  }
+                                  onRemoveQueuedMessage={(id) => {
+                                    const a = currentAssistantId();
+                                    const tp = currentTopicId();
+                                    if (a && tp) removeQueuedUserMessage(a, tp, id);
+                                  }}
+                                  canShare={
+                                    !!activeTopic() && draftTopic()?.id !== currentTopicId()
+                                  }
+                                  onOpenShare={() => enterSelectionMode(null)}
+                                  isSelectingMessages={isSelectingMessages()}
+                                  selectedMessageIds={selectedMessageIds()}
+                                  onToggleMessage={handleToggleMessage}
+                                  onSelectAll={handleSelectAll}
+                                  onCancelSelection={handleCancelSelection}
+                                  onConfirmSelection={handleConfirmSelection}
+                                  onBranchFromMessage={branchFromMessage}
+                                  btwOverlays={btwOverlays()}
+                                  onDismissBtw={dismissBtwOverlay}
+                                  onApproveCollabPrompt={(request) =>
+                                    void approveGuestPrompt(request)
+                                  }
+                                  onDenyCollabPrompt={(request) => void rejectGuestPrompt(request)}
+                                  onCollabApprovalDecision={publishApprovalDecision}
+                                />
+                              </Show>
+                            </>
+                          }
+                        >
+                          <div class="flex-1 flex items-center justify-center">
+                            <WelcomeScreen showSuggestions={false} />
+                          </div>
+                        </Show>
+                      }
+                    >
+                      {(tab) => <DiffTabView tab={tab()} />}
+                    </Show>
                   </Show>
                 }
               >
                 {(tab) => (
-                  <div class="h-full overflow-y-auto">
-                    <HarnessToolConfigPage toolId={tab().toolId} />
-                  </div>
+                  <ProjectSettingsPanel
+                    assistantId={tab().assistantId}
+                    projectId={tab().projectId}
+                  />
                 )}
               </Show>
             }

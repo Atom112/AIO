@@ -12,9 +12,9 @@ The harness workbench turns AIO into a GUI compatibility layer for CLI coding ag
 
 The page mirrors the chat page; enter via the terminal icon in the navigation bar:
 
-- **Left two-level sidebar**: level 1 lists the detected CLI tools (each with its brand logo and a state dot: green = ready, yellow = auto-installable, grey = not installed; hover a tool row to fold/unfold its workspace list, add a workspace, or delete a custom tool); level 2 lists the workspace directories registered under each tool — every tool's workspace list folds/unfolds independently like the chat page's child topics, the fold state survives restarts, and adding a workspace auto-unfolds its tool.
+- **Left sidebar (project-workspace view, chat-page parity)**: one row per workspace registered under the selected CLI tool (the tool's brand logo + the workspace name, with state visible in the tool selector), each expanding into its **topic submenu** (create / rename / delete, fold state survives restarts). There is no separate tool pane and no tool-less conversation view — a topic always lives under a workspace.
+- **Tool selection**: the input bar's bottom-left **tool selector** (the same pull-up list as the chat page's model selector: white logo circle, acrylic popup with logos, state dots and a check mark on the active tool). Switching the tool re-scopes the sidebar's workspace view and applies to every session spawned afterwards.
 - **Center column**: the status bar shows tool / workspace, run state (connecting / running / idle / error) and token readouts; message bubbles reuse the chat page components (Markdown, thinking block, agent process block, diff view).
-- **Right sidebar**: the topic list of the current (tool × workspace) with create / rename / delete.
 
 Topics start as "New topic" and auto-rename to the head of the first message; manual rename is always available.
 
@@ -37,11 +37,11 @@ crush (no ACP, no machine-readable output) and aider (text-only, no session resu
 
 ### Custom ACP tools
 
-Any ACP-speaking CLI can be registered as a harness tool: click "Add custom ACP tool" at the bottom of the left sidebar and fill in a display name, the command, and its arguments (one per line, e.g. `my-agent` + `acp`). Custom tools are full peers of the built-ins (workspaces / topics / approvals / resume) and can be deleted any time. You author the command line yourself — the same trust boundary as MCP stdio servers.
+Any ACP-speaking CLI can be registered as a harness tool: open **Settings → CLI tools → "Add custom ACP tool"** and fill in a display name, the command, and its arguments (one per line, e.g. `my-agent` + `acp`). Custom tools are full peers of the built-ins (workspaces / topics / approvals / resume), can be edited or deleted any time from the same settings page, and can be deleted from the harness workspace rows as well. You author the command line yourself — the same trust boundary as MCP stdio servers.
 
 ## Workflow
 
-1. Select a tool whose state is "Ready" (or "Auto-installable") on the left.
+1. Pick the CLI tool with the input bar's tool selector (bottom-left, the logo-circle pull-up; green dot = ready, yellow = auto-installable, grey = not installed).
 2. Click "Add workspace" and register a directory via the folder picker or the AIO project list.
 3. Create a topic — selecting it connects to the CLI tool immediately (process spawn + protocol handshake, no message needed), and its config controls appear in the input bar right away. Send a message. The tool's progress (text, thinking, tool calls, file diffs) streams into the message area; when the tool pushes an execution plan, a collapsible task list appears under the status bar; while you are on other pages, running tools show up in the chat status-bar background-task menu.
 4. When the turn finishes, the reply is persisted locally in AIO; reopen the topic any time to review the full record.
@@ -73,13 +73,13 @@ Preferences (native-adapter model / thinking level, spawn-time options) persist 
 
 ### Tool setup (auth and API keys)
 
-Hover a tool row's gear icon to open its settings modal:
+All tool configuration lives in **Settings → CLI tools** (one second-level page per tool: overview, structured config, credentials, raw editors, instructions & skills, MCP). The workspace rows on the harness page keep a gear shortcut that jumps to the same page.
 
 - **Auth status**: AIO probes the tool's own config directory (e.g. `~/.claude/.credentials.json`, `~/.codex/auth.json`) and shows whether the official login/setup is done.
 - **API key** (Claude Code / Codex / Gemini CLI / Qwen Code): set the provider's API key — stored in the OS keychain (never written into the tool's own files) and injected as the matching environment variable (`ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GEMINI_API_KEY` / `DASHSCOPE_API_KEY`) when AIO spawns a session for that tool; applies to new sessions.
 - **Official docs**: one click opens the tool's auth/configuration guide.
 
-Oh My Pi / OpenCode / goose / DSH use their own login or configuration systems (no API-key injection); the modal shows detection status and the docs link.
+Oh My Pi / OpenCode / goose / DSH use their own login or configuration systems (no API-key injection); the settings page shows detection status and the docs link.
 
 ### Workspace instructions (CLAUDE.md / AGENTS.md / ...)
 
@@ -102,7 +102,7 @@ Each CLI tool reads a convention instruction file at the workspace root. Hover a
 
 ### Import an existing tool session
 
-The topic sidebar's "Import session" works by adapter family:
+The workspace submenu's "Import session" works by adapter family:
 
 - **ACP tools**: calls `session/list` to list the sessions the tool stored for this workspace (title / updated time / message count); selecting one creates an AIO topic bound to that session id, and the next connect replays it via `session/load`. Requires both `sessionCapabilities.list` and `session/load` (Oh My Pi and OpenCode verified; DSH, which can list but cannot replay history, does not offer import).
 - **Native Claude Code / Codex**: reads the CLI's own local session store (`~/.claude/projects`, `~/.codex/sessions`), lists sessions for the workspace, and seeds the display history from the user/assistant text turns; the native `--resume` / `exec resume` then restores the full context (native transcripts are text-only here — tool-call cards are not rebuilt).
